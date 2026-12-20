@@ -127,25 +127,33 @@ window.GAME_DATA = {
     //   mode: 'pad-relative' | 'face'(예전 방식: 조준 방향) / deadzone: 이 비율(중심~패드 짧은 반폭) 안에서 그리면 예전 방식
     //   reachMul: 선 제스처 최대 시전 거리 = 무기 hitbox.offset × 이 값 / circleMaxOffset: 원 제스처 최대 중심 이동(px)
     cast: { mode: 'pad-relative', deadzone: 0.15, reachMul: 1.25, circleMaxOffset: 170 },
-    holdTime: 0.30,      // 제스처 모드 진입 홀드 시간(0.25~0.45)
-    holdTol: 18,         // 홀드 중 허용 이동(패드 px, 처음 닿은 점 기준). 넘으면 그 터치는 끝까지 방향키
+    holdTime: 0.30,      // 이 시간 동안 거의 안 움직이고 누르고 있으면 조준 모드(제스처 취소)
+    holdTol: 18,         // 홀드 판정 허용 이동(패드 px). 넘게 움직이면 그 터치는 끝까지 제스처
     holdArcDelay: 0.08,  // 홀드 진행 호 표시 시작
-    stickRadius: 120,    // 손잡이 최대 반경
-    stickDeadzone: 14,   // 이 안쪽은 이동 0
-    stickFollow: true,   // 반경 밖으로 나가면 받침 원이 따라감
-    haptic: { pattern: 15, fallback: 'flash+tick' },   // 진동(ms) / 미지원 시 대체 피드백
-    gestureText: '제스처', cancelText: '취소'
+    aimDeadzone: 30,     // 조준 중 손가락이 흰 점에서 이 거리 안이면 방향 유지
+        haptic: { pattern: 15, fallback: 'flash+tick' },   // 진동(ms) / 미지원 시 대체 피드백
+    gestureText: '제스처', aimText: '조준', cancelText: '취소'
   },
 
   // ---------- 스테이지 (지금은 1개. map은 위 map을 쓴다) ----------
   stages: [
     { id: 's1', name: '임시 외길',
-      // 자동 진행(클리어 후 해금): route 'path' = map.path 중심선 / speed 'belt' = 웨이브 속도×map.speedMul(숫자면 고정 px/s)
+      // 동선 자동 이동: route 'path' = map.path 중심선 / speed 'belt' = 웨이브 속도×map.speedMul(숫자면 고정 px/s)
       // engageSpeedMul: 기본공격 영역에 적이 있을 때 전진 배율(0 = 멈춤) / engageMaxStop: 이 초를 넘게 멈추면 50% 속도로 전진
-      // resumeDelay: 방향키를 뗀 뒤 자동 전진 재개까지(초) / returnRate: 중심선 복귀 속도(px/s)
-      auto: { route: 'path', speed: 'belt', engageSpeedMul: 0, engageMaxStop: 3, resumeDelay: 1.0, returnRate: 400 } }
+      // returnRate: 중심선 복귀 속도(px/s). 이동은 항상 자동(수동 이동키 없음)
+      auto: { route: 'path', speed: 'belt', engageSpeedMul: 0, engageMaxStop: 3, returnRate: 400 } }
   ],
   save: { key: 'swordsmasher.save.v1' },
+
+  // ---------- 적 근접 공격 (접촉 피해 없음: 짧은 사정거리까지 다가와 예고 → 판정 → 후딜) ----------
+  // range: 몸 가장자리 사이 공격 시작 거리(px) / windup: 예고(패링 판정 기준 구간) / active: 판정 구간(이때 사정거리+hitTol 안이면 피해 1회)
+  // recover: 후딜 / cooldown: 다음 공격까지 / damage: 피해 / 넉백·경직·공중이면 예고 취소
+  enemyAttack: {
+    default: { range: 40, hitTol: 30, windup: 0.5, active: 0.12, recover: 0.45, cooldown: 0.7, damage: 5 },
+    grunt:  { damage: 5 },
+    runner: { damage: 4, windup: 0.35, cooldown: 0.5 },
+    shield: { damage: 8, windup: 0.65, range: 50 }
+  },
 
   // ---------- 근접 전투 (캐릭터 고정, 제자리 베기) ----------
   combat: {
