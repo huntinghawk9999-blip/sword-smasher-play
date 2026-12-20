@@ -121,6 +121,11 @@ window.GAME_DATA = {
 
   // ---------- 한 손가락 입력: 플로팅 방향키 ↔ 롱프레스 제스처 ----------
   input: {
+    padHeight: 620,      // 트랙패드 세로 길이(논리 px, 하단 홈 인디케이터 위). 줄이면 전투 화면이 그만큼 커진다
+    // 제스처 시전 방향·위치 = 패드 정중앙 흰 점 기준 제스처 중심의 상대 위치
+    //   mode: 'pad-relative' | 'face'(예전 방식: 조준 방향) / deadzone: 이 비율(중심~패드 짧은 반폭) 안에서 그리면 예전 방식
+    //   reachMul: 선 제스처 최대 시전 거리 = 무기 hitbox.offset × 이 값 / circleMaxOffset: 원 제스처 최대 중심 이동(px)
+    cast: { mode: 'pad-relative', deadzone: 0.15, reachMul: 1.25, circleMaxOffset: 170 },
     holdTime: 0.30,      // 제스처 모드 진입 홀드 시간(0.25~0.45)
     holdTol: 18,         // 홀드 중 허용 이동(패드 px, 처음 닿은 점 기준). 넘으면 그 터치는 끝까지 방향키
     holdArcDelay: 0.08,  // 홀드 진행 호 표시 시작
