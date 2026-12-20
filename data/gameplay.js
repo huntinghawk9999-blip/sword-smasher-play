@@ -94,6 +94,11 @@ window.GAME_DATA = {
       },
       // sheath: 대태도 발도·납도. drawOn = 칼집 상태에서 이 타가 나가면 발도 / drawSplit = 선딜 안 잡기·뽑기(합 = 1타 windup)
       //   sheatheTime: 납도 시간(3타는 후딜 안에 포함) / cancelSheathe: 납도 중 적이 오면 바로 발도
+      // parry: 근접 패링 창 = 판정 시작 pre ms 전 ~ 판정 끝, 퍼펙트 = 판정 시작 perfectPre ms 전 ~ perfectPost ms 후, 방향 허용 ±dirTol°
+      //   성공: 적 경직 stun초(elite eliteStun) + 넉백 knock px, 반격창 counterTime초 동안 그 적에게 스킬 위력 ×counterMul·방패 무시, 화살 반사 피해 ×reflectMul
+      //   perfect: 퍼펙트일 때 덮어쓰는 값(반사 화살 관통 pierce)
+      parry: { pre: 150, perfectPre: 60, perfectPost: 30, dirTol: 50, stun: 0.8, eliteStun: 0.5, knock: 120, counterTime: 1.0, counterMul: 1.5, reflectMul: 2.0,
+               perfect: { stun: 1.2, knock: 160, counterMul: 2.0, pierce: 1 } },
       sheath: { hand: 'left', drawOn: 0, drawSplit: [0.05, 0.07], sheatheAfter: ['comboEnd', 'reset', 'skillIdle'], sheatheTime: 0.24, cancelSheathe: true },
       hitbox: {
         H_LINE: { length: 520, width: 120, offset: 170, angle: 0, duration: 0.12, hits: 1, hitInterval: 0.1 },
@@ -102,6 +107,8 @@ window.GAME_DATA = {
       } },
     // 창: basicCombo 없음 → basic(단일 부채꼴)을 1타 콤보로 변환해 사용(창 3단 수치는 가안이라 미적용)
     spear: { name: '창', powerMul: 1.0, color: '#ffe0a0', gestureMap: { H_LINE: 'spear_sweep', DIAG: 'spear_thrust', CIRCLE: 'spear_whirl' },
+      parry: { pre: 120, perfectPre: 50, perfectPost: 25, dirTol: 40, stun: 0.9, eliteStun: 0.5, knock: 160, counterTime: 1.0, counterMul: 1.8, reflectMul: 2.0,
+               perfect: { stun: 1.2, knock: 200, counterMul: 2.2, pierce: 1 } },
       basic: { skill: 'spear_basic', shape: 'sector', radius: 360, arcDeg: 100, windup: 0.1, duration: 0.1, hits: 1 },
       hitbox: {
         H_LINE: { length: 680, width: 70,  offset: 230, angle: 0, duration: 0.14, hits: 1, hitInterval: 0.1 },
@@ -167,7 +174,15 @@ window.GAME_DATA = {
     holdArcDelay: 0.08,  // 홀드 진행 호 표시 시작
     aimDeadzone: 30,     // 조준 중 손가락이 흰 점에서 이 거리 안이면 방향 유지
         haptic: { pattern: 15, fallback: 'flash+tick' },   // 진동(ms) / 미지원 시 대체 피드백
-    gestureText: '제스처', aimText: '조준', cancelText: '취소'
+    gestureText: '제스처', aimText: '조준', cancelText: '취소',
+    // 패링(방향 탭 1안 확정 2026-12-20): 누른 시간 ≤ tap.maxMs, 이동 ≤ tap.maxMove면 탭. 판정은 누른 순간(latencyMs만큼 이르게 보정)
+    //   누른 순간이 패링 창 안이면 그 공격 피해를 tap.maxMs 동안 보류, 탭으로 끝나면 성공 / 제스처·홀드로 이어지면 보류 피해 적용
+    //   화살 창: 충돌 예상 arrowPre ms 전 ~ 충돌, 퍼펙트 arrowPerfect ms 전 ~ 충돌 / 헛패링이면 lockout초 패링 불가
+    //   (근접 창·방향 허용·보상 수치는 weapons.<w>.parry, 모두 가안 → 실기기 후 조정)
+    tap: { maxMs: 150, maxMove: 20 },
+    parry: { latencyMs: 40, lockout: 0.4, easy: false, easyWindowMul: 1.3, arrowPre: 180, arrowPerfect: 70,
+             hitstop: 90, perfectHitstop: 120, perfectSlow: { time: 0.25, scale: 0.5 },
+             vib: [15, 20, 30], perfectVib: [20, 25, 40], shake: 8, text: '패링!', perfectText: '완벽!' }
   },
 
   // ---------- 스테이지 (지금은 1개. map은 위 map을 쓴다) ----------
@@ -187,8 +202,13 @@ window.GAME_DATA = {
     default: { range: 40, hitTol: 30, windup: 0.5, active: 0.12, recover: 0.45, cooldown: 0.7, damage: 5 },
     grunt:  { damage: 5 },
     runner: { damage: 4, windup: 0.35, cooldown: 0.5 },
-    shield: { damage: 8, windup: 0.65, range: 50 }
+    shield: { damage: 8, windup: 0.65, range: 50 },
+    // 궁수(원거리 A안 확정 2026-12-20): holdRange 거리까지 다가와 멈춤 → windup(조준선 예고) → 화살 발사 → recover(후딜) → cooldown
+    archer: { kind: 'projectile', holdRange: [650, 850], windup: 0.7, recover: 1.2, cooldown: 0.9, damage: 5,
+              projectile: { speed: 750, radius: 16, life: 2.0, cutBySkill: true, cutByBasic: false } }
   },
+  // 화살 공통: 동시 최대(날아가는 화살 + 조준 중인 궁수), 예고가 겹치면 늦은 쪽을 staggerDelay초 미룸, 예고 마지막 telegraphFlash초는 흰색
+  projectiles: { maxProjectiles: 2, staggerDelay: 0.4, telegraphFlash: 0.15 },
 
   // ---------- 근접 전투 (캐릭터 고정, 제자리 베기) ----------
   combat: {

@@ -84,7 +84,8 @@ const CONFIG = {
   enemies: {
     grunt:  { tier: 'normal', hp: 8,  speed: 110, breach: 5,  xp: 4,  r: 34, size: 96,  color: '#5fbf4a' },
     runner: { tier: 'normal', hp: 6,  speed: 250, breach: 4,  xp: 5,  r: 28, size: 80,  color: '#e0503a', zigAmp: 120, zigPeriod: 0.9 },
-    shield: { tier: 'elite', hp: 12, speed: 95,  breach: 8,  xp: 10, r: 40, size: 112, color: '#9aa4b0', stun: 0.6, iconSize: 48, bounceKnock: 25 }
+    shield: { tier: 'elite', hp: 12, speed: 95,  breach: 8,  xp: 10, r: 40, size: 112, color: '#9aa4b0', stun: 0.6, iconSize: 48, bounceKnock: 25 },
+    archer: { tier: 'elite', hp: 8,  speed: 120, breach: 5,  xp: 8,  r: 30, size: 92,  color: '#b07cff' }
   },
   belt: { base: 180, growth: 0.03, max: 320 },          // L401
   spawn: { maxAlive: 80, laneJitter: 40 },              // 스테이지1 표 80(L489; 본문 L405는 120), 지터 제안
@@ -96,7 +97,8 @@ const CONFIG = {
       { dur: 16, spawns: [{ type: 'grunt',  count: 30, interval: 0.4,  lanes: [260, 540, 820] }] },
       { dur: 18, spawns: [{ type: 'shield', count: 4,  interval: 0.6,  lanes: [300, 480, 640, 820], dirs: ['h', 'v', 'h', 'v'] },
                           { type: 'grunt',  count: 18, interval: 0.6,  lanes: [200, 540, 880], delay: 1.2 }] },   // 방패벽 (GDD 5.2.4)
-      { dur: 16, spawns: [{ type: 'runner', count: 16, interval: 0.5,  lanes: [120, 960] }] }   // P1: 궁수 2 (t=2s, 6.0s 간격)
+      { dur: 16, spawns: [{ type: 'runner', count: 16, interval: 0.5,  lanes: [120, 960] },
+                          { type: 'archer', count: 2,  interval: 6.0,  lanes: [300, 780], delay: 2 }] }   // 궁수 2 (t=2s, 6.0s 간격)
     ],
     breakTime: 0.8,                                       // L481
     loopHpMul: 1.12, loopIntervalMul: 0.94, minInterval: 0.2, // SPEC §6 제안(원문은 스테이지 단위 ×1.35/×1.8…)
@@ -214,6 +216,12 @@ const PIX = {
     'kk...kwwwwk..k', '.....krrrrk...', '....krk..krk..', '...krk....krk.',
     '..kk.......kk.', '.......kdk....'
   ], { k: OUT, r: '#e0503a', R: '#ff7a5a', d: '#a02a20', y: '#ffe14a', w: '#f3c08a' }),
+  archer: makePixel([ // 보라 두건 궁수 + 활(임시 도트, 아트 나오면 교체)
+    '.....kkkk.....', '....kPPPPk....', '...kPppppPk...', '...kpeppepk..k',
+    '...kppppppk.kb', '....kppppk..kb', '..kkPPPPPPkkb.', '.kPkPppppPkPb.',
+    '.kk.kppppk.kb.', '....kPPPPk..kb', '....kp..pk...k', '...kpk..kpk...',
+    '...kk....kk...', '..............'
+  ], { k: OUT, P: '#b07cff', p: '#7a4ec4', e: '#ffe14a', b: '#c8a070' }),
   shield: makePixel([ // 회색 갑옷 + 큰 방패
     '.....kkkkkk.....', '....kAaaaaak....', '...kAaaaaaaak...', '...kavvvvvvak...',
     '...kavevvevak...', '...kaaaaaaaak...', '..kSSSSSSSSSSk..', '.kaSssssssssSak.',
@@ -222,6 +230,7 @@ const PIX = {
   ], { k: OUT, a: '#9aa4b0', A: '#c8d0da', d: '#5f6873', s: '#7d8794', S: '#d8dee6', v: '#1a1423', e: '#ff5050' })
 };
 const SPR = {};
+SPR.archer = { status: 'fallback(no png)', img: null, fallback: PIX.archer, white: makeWhite(PIX.archer) };   // 궁수는 아직 PNG 없음(404 방지로 로드 안 함)
 for (const name of ['hero', 'grunt', 'runner', 'shield']) {
   const s = SPR[name] = { status: 'loading', img: null, fallback: PIX[name], white: makeWhite(PIX[name]) };
   const img = new Image();
@@ -283,6 +292,15 @@ const SFX = {
     const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.4;
     f.frequency.setValueAtTime(300 + gi * 160, t); f.frequency.exponentialRampToValueAtTime(1800 + gi * 900, t + dur * 0.7);
     noiseSrc(t, dur).connect(f); f.connect(envGain(t, 0.025, 0.35 + gi * 0.1, dur));
+  },
+  telegraph() {   // 적 공격 예고: 작은 저음 '후우움'
+    if (!sfxOk('telegraph', 0.12)) return; const t = AC.currentTime;
+    oscSrc('sine', 90, 70, t, 0.22).connect(envGain(t, 0.04, 0.18, 0.24));
+  },
+  parry(pf) {   // 패링: 밝은 금속음(2.4k+3.6k 배음) + 낮은 clang, 퍼펙트는 +5반음·긴 잔향
+    if (!sfxOk('parry', 0.05)) return; const t = AC.currentTime, k = pf ? Math.pow(2, 5 / 12) : 1, len = pf ? 0.45 : 0.25;
+    for (const fr of [2400, 3600]) oscSrc('sine', fr * k, fr * k * 0.99, t, len).connect(envGain(t, 0.002, 0.22, len));
+    oscSrc('square', 520, 480, t, 0.12).connect(envGain(t, 0.002, 0.12, 0.14));
   },
   basicHit() {   // 기본공격 전용 적중음: 둔탁한 사인 150→60Hz + 짧은 고음 노이즈
     if (!sfxOk('basicHit', 0.04)) return; const t = AC.currentTime, k = jit();
@@ -352,7 +370,7 @@ function newGame() {
     build: GD.builds[buildIdx], target: null, targetSwitchT: 0, marker: { x: 540, y: 700, r: 40, on: false }, aimX: 540,
     cd: {}, skillFx: [], gfb: null, lastGesture: null, lastCast: null, nextId: 0, dust: [], dustT: 0,
     pl: { x: L.player.x, y: L.player.y, state: 'idle', t: 0, face: -Math.PI / 2 }, spawnQ: [], hitboxes: [], hbDbg: [], cam: null, arrived: false, maxS: 0, stage: GD.stages[0],
-    hsGap: 999, evLog: [],
+    hsGap: 999, evLog: [], proj: [], lastVolley: -9, slowScale: 0, parry: { lock: 0, pending: null, press: null, last: null, ok: 0, whiffs: 0 },
     input: { state: 'IDLE', holdT: 0, flashT: 0, ringT: 0, ang: null }, basic: { state: 'READY', t: 0, idx: 0, cdT: 0, idleT: 0, p: 0, lastHits: 0, swings: 0, face: -Math.PI / 2, log: {}, lastHitT: {}, ids: [], wstate: 'sheathed', sheT: 0, drawing: false, skillDrawn: false }, basicFx: [],
     auto: { on: true, engageT: 0 }
   };
@@ -411,8 +429,9 @@ function spawnEnemy(type, lane, dir, loop, wave, pos) {
   G.enemies.push({
     id: ++G.nextId, type, wave, x, baseX: x, y: p.y, spMul: 1 + rand(-GD.spawn.speedVar, GD.spawn.speedVar), r: c.r, size: c.size, hp, maxHp: hp, speed: c.speed,
     shieldOn: type === 'shield', shieldDir: dir, stun: 0, kb: 0, flash: 0, iconFlash: 0, atk: { st: 'idle', t: 0, cd: 0 },
-    age: rand(0, 10), phase: rand(0, Math.PI * 2), dead: false
+    age: rand(0, 10), phase: rand(0, Math.PI * 2), dead: false, counterT: 0, counterMul: 1
   });
+  const EA = GD.enemyAttack[type]; if (EA && EA.holdRange) G.enemies[G.enemies.length - 1].hold = Math.min(rand(EA.holdRange[0], EA.holdRange[1]), G.pl.y - L.hudH - 60);   // 상단 HUD에 가려지지 않게 화면 안에서 멈춤
 }
 
 /* ============================== 판정 ============================== */
@@ -795,6 +814,7 @@ function stepHitbox(H) {   // 히트박스 안 적 전부 타격(스윙당 hits�
     const pw = hitOne(e, H.sk, H.W, H.m, H.cut, res, G.pl); H.power = H.power || pw;
     H.hits++; if (!H.ids.includes(e.id)) H.ids.push(e.id);
   }
+  for (const a of G.proj) if (!a.dead && !a.reflected && a.cutBySkill && hitIn(H, a)) { a.dead = true; if (G.parry.pending && G.parry.pending.arrow === a) G.parry.pending = null; sparks(a.x, a.y, 8); emit('arrow:cut', a.id); }   // 스킬로 화살 베어냄
   if (res.length) {
     feedback(res, Math.max(H.sk.hitstop, H.m.gr.hitstop), H.m.grade === 'S'); addShake(GD.combat.hitShake);
     if (!H.anyHit) { H.anyHit = true; SFX.whoosh(H.m.gi); }
@@ -850,8 +870,8 @@ function updatePlayer(dt) {
   updateHitboxes(dt);
 }
 function hitOne(e, sk, W, m, cut, res, P) {
-  const power = calcPower(sk, W, m, e);
-  const r = applyHit(e, { power, dir: P.g.id, breaks: sk.breaks, ignoreShield: m.grade === 'S', knock: sk.knock * m.gr.knock / 60,
+  const ctr = e.counterT > 0, power = calcPower(sk, W, m, e) * (ctr ? e.counterMul : 1);   // 패링 반격창: 위력 배율·방패 무시
+  const r = applyHit(e, { power, dir: P.g.id, breaks: sk.breaks, ignoreShield: m.grade === 'S' || ctr, knock: sk.knock * m.gr.knock / 60,
     kbAng: Math.atan2(e.y - P.y, e.x - P.x), ang: cut, grade: m.grade, launch: sk.launch || 0 });
   res.push(r);
   if (r && r.type !== 'bounce') applyOnHit(e);
@@ -881,22 +901,167 @@ function enemyAtk(e) { const A = GD.enemyAttack; return e.atkCfg || (e.atkCfg = 
 function updateEnemyAtk(e, EA, d, reach, dt) {   // idle → windup(예고) → active(판정) → recover(후딜) → idle(cooldown)
   const k = e.atk; k.t += dt; if (k.cd > 0) k.cd -= dt;
   const busy = e.stun > 0 || e.kb > 1 || e.z > 0;
-  if (k.st === 'idle') { if (!busy && k.cd <= 0 && d <= reach) { k.st = 'windup'; k.t = 0; k.ang = Math.atan2(G.pl.y - e.y, G.pl.x - e.x); } }
+  if (EA.kind === 'projectile') { updateArcher(e, EA, k, d, reach, busy); return; }
+  if (k.st === 'idle') { if (!busy && k.cd <= 0 && d <= reach) { k.st = 'windup'; k.t = 0; k.ang = Math.atan2(G.pl.y - e.y, G.pl.x - e.x); SFX.telegraph(); } }
   else if (k.st === 'windup') { if (busy) { k.st = 'idle'; k.cd = 0.2; } else if (k.t >= EA.windup) { k.st = 'active'; k.t = 0; k.hit = false; } }   // 넉백·경직이면 예고 취소
   else if (k.st === 'active') {
-    if (!k.hit && d <= reach + EA.hitTol && G.invuln <= 0) { k.hit = true; G.lastEnemyHit = { id: e.id, type: e.type, dmg: EA.damage, t: G.t }; hurt(EA.damage); }
+    if (!k.hit && k.t >= EA.active - 1e-9 && d <= reach + EA.hitTol && G.invuln <= 0) {   // 피해는 판정 구간 끝에 확정(그 전까지 패링 가능)
+      k.hit = true; const pp = G.parry.pending;
+      if (pp && pp.e === e && !pp.arrow) pp.held += EA.damage;   // 패링 판정 대기 중: 피해 보류
+      else { G.lastEnemyHit = { id: e.id, type: e.type, dmg: EA.damage, t: G.t }; hurt(EA.damage); }
+    }
     if (k.t >= EA.active) { k.st = 'recover'; k.t = 0; }
   } else if (k.st === 'recover' && k.t >= EA.recover) { k.st = 'idle'; k.t = 0; k.cd = EA.cooldown; }
 }
+function updateArcher(e, EA, k, d, reach, busy) {   // idle → windup(조준선) → 발사 → recover → idle(cooldown)
+  const PJ = GD.projectiles;
+  if (k.st === 'idle') {
+    if (busy || k.cd > 0 || d > reach + 1) return;
+    const flying = G.proj.filter(a => !a.reflected && !a.dead).length + G.enemies.filter(o => !o.dead && o.atk.st === 'windup' && enemyAtk(o).kind === 'projectile').length;
+    if (flying >= PJ.maxProjectiles || G.t - G.lastVolley < PJ.staggerDelay) return;   // 동시 화살 상한 / 예고 겹침 지연
+    k.st = 'windup'; k.t = 0; G.lastVolley = G.t; SFX.telegraph();
+  } else if (k.st === 'windup') {
+    k.ang = Math.atan2(G.pl.y - e.y, G.pl.x - e.x);
+    if (busy) { k.st = 'idle'; k.cd = 0.2; }
+    else if (k.t >= EA.windup - 1e-9) {
+      const PR = EA.projectile;
+      G.proj.push({ x: e.x + Math.cos(k.ang) * e.r, y: e.y + Math.sin(k.ang) * e.r, vx: Math.cos(k.ang) * PR.speed, vy: Math.sin(k.ang) * PR.speed, r: PR.radius,
+        dmg: EA.damage, life: PR.life, from: e, cutBySkill: PR.cutBySkill, reflected: false, pierce: 0, held: false, dead: false, id: ++G.nextId });
+      k.st = 'recover'; k.t = 0;
+    }
+  } else if (k.st === 'recover' && k.t >= EA.recover - 1e-9) { k.st = 'idle'; k.t = 0; k.cd = EA.cooldown; }
+}
+function updateProj(dt) {   // 화살: 캐릭터 몸에 닿으면 피해(패링 대기 중이면 보류), 반사 화살은 적을 맞힘
+  const pr = GD.combat.playerRadius, P = G.pl;
+  for (const a of G.proj) {
+    if (a.dead || a.held) continue;
+    a.x += a.vx * dt; a.y += a.vy * dt; a.life -= dt;
+    if (a.life <= 0 || a.x < -200 || a.x > L.W + 200 || a.y < -300 || a.y > L.battleBottom + 200) { a.dead = true; continue; }
+    if (!a.reflected) {
+      if (Math.hypot(a.x - P.x, a.y - P.y) <= a.r + pr) {
+        const pp = G.parry.pending;
+        if (pp && pp.arrow === a && G.invuln <= 0) { a.held = true; pp.held += a.dmg; continue; }   // 패링 판정 대기 중: 그 자리에서 보류
+        a.dead = true; if (G.invuln <= 0) { G.lastEnemyHit = { id: a.from.id, type: 'arrow', dmg: a.dmg, t: G.t }; hurt(a.dmg); }
+      }
+    } else {
+      for (const e of G.enemies) {
+        if (e.dead || a.hitIds.includes(e.id) || Math.hypot(e.x - a.x, e.y - a.y) > a.r + e.r) continue;
+        a.hitIds.push(e.id);
+        const r = applyHit(e, { power: a.dmg, dir: 'PARRY', ignoreShield: true, knock: 60, kbAng: Math.atan2(a.vy, a.vx), ang: Math.atan2(a.vy, a.vx) + Math.PI / 2, grade: 'C', launch: 0 });
+        feedback([r], 40, false); emit('parry:reflectHit', e, a.dmg, r && r.type);
+        if (a.pierce-- <= 0) { a.dead = true; break; }
+      }
+    }
+  }
+  G.proj = G.proj.filter(a => !a.dead);
+}
+/* ---------- 패링: 공격해 오는 적 쪽 탭(누른 순간 판정) ---------- */
+function parryCfg() {
+  const W = GD.weapons[G.build.weapon], D = { pre: 150, perfectPre: 60, perfectPost: 30, dirTol: 50, stun: 0.8, eliteStun: 0.5, knock: 120, counterTime: 1.0, counterMul: 1.5, reflectMul: 2.0, perfect: {} };
+  return Object.assign({}, D, W.parry || {});
+}
+function parryCands(pt) {   // 누른 시각 pt에 창 안인 공격들: { e | arrow, ang, perfect, dist }
+  const PC = parryCfg(), IP = GD.input.parry, mul = IP.easy ? IP.easyWindowMul : 1, P = G.pl, out = [];
+  for (const e of G.enemies) {
+    if (e.dead) continue; const k = e.atk, EA = enemyAtk(e);
+    if (EA.kind === 'projectile' || (k.st !== 'windup' && k.st !== 'active')) continue;
+    const as = k.st === 'windup' ? G.t + (EA.windup - k.t) : G.t - k.t, ae = as + EA.active, rel = (pt - as) * 1000;
+    if (rel < -PC.pre * mul || pt > ae) continue;
+    out.push({ e, ang: Math.atan2(e.y - P.y, e.x - P.x), perfect: rel >= -PC.perfectPre * mul && rel <= PC.perfectPost * mul, dist: Math.hypot(e.x - P.x, e.y - P.y) });
+  }
+  for (const a of G.proj) {
+    if (a.dead || a.reflected) continue;
+    const d = Math.hypot(a.x - P.x, a.y - P.y), sp = Math.hypot(a.vx, a.vy), ti = a.held ? G.t : G.t + Math.max(0, d - a.r - GD.combat.playerRadius) / sp, rel = (ti - pt) * 1000;
+    if (rel < 0 && !a.held) continue;
+    if (rel > IP.arrowPre * mul) continue;
+    out.push({ arrow: a, e: a.from, ang: Math.atan2(a.y - P.y, a.x - P.x), perfect: rel <= IP.arrowPerfect * mul, dist: d });
+  }
+  return out;
+}
+function telegraphing() {   // 지금 날 노리는 공격 예고가 있나(헛패링 판정용)
+  return G.enemies.some(e => !e.dead && (e.atk.st === 'windup' || e.atk.st === 'active')) || G.proj.some(a => !a.dead && !a.reflected);
+}
+function parryPress(x, y) {
+  const Q = G.parry, IP = GD.input.parry; Q.press = { t: G.t, x, y }; Q.pending = null;
+  if (Q.lock > 0) return;
+  const pt = G.t - IP.latencyMs / 1000, cands = parryCands(pt); if (!cands.length) return;
+  const PCn = padCenter(), R = L.padRect, ox = x - PCn.x, oy = y - PCn.y, relR = Math.hypot(ox, oy) / Math.min((R.x1 - R.x0) / 2, (R.y1 - R.y0 - 10) / 2);
+  let best = null;
+  if (relR < GD.input.cast.deadzone) { best = cands.reduce((a, b) => a.dist <= b.dist ? a : b); best = Object.assign({}, best, { perfect: false }); }   // 흰 점 근처: 방향 없이 가장 가까운 공격, 퍼펙트 불가
+  else {
+    const ta = Math.atan2(oy, ox), df = c => { let v = Math.abs(c.ang - ta) % (Math.PI * 2); return v > Math.PI ? Math.PI * 2 - v : v; };
+    best = cands.reduce((a, b) => df(a) <= df(b) ? a : b);
+    if (df(best) * 180 / Math.PI > parryCfg().dirTol) best = null;   // 방향 불일치 → 탭으로 끝나면 헛패링
+  }
+  if (best) Q.pending = Object.assign(best, { pressT: G.t, held: 0 });
+}
+function parryRelease(x, y) {   // 탭으로 끝났을 때만 패링/헛패링
+  const Q = G.parry, T = GD.input.tap; if (!Q.press) return;
+  const tap = G.t - Q.press.t <= T.maxMs / 1000 + 1e-9 && Math.hypot(x - Q.press.x, y - Q.press.y) <= T.maxMove;
+  Q.press = null;
+  if (!tap) { parryExpire(); return; }
+  if (Q.pending) { parrySuccess(Q.pending); Q.pending = null; return; }
+  if (Q.lock <= 0 && telegraphing()) parryWhiff();
+}
+function parryExpire() {   // 제스처·홀드로 이어짐: 보류한 피해 그대로 적용
+  const Q = G.parry, p = Q.pending; Q.press = null; if (!p) return; Q.pending = null;   // 탭이 아님: 이 터치로는 헛패링도 없음
+  if (p.arrow && p.arrow.held) { p.arrow.dead = true; p.arrow.held = false; }
+  if (p.held > 0 && G.invuln <= 0) { G.lastEnemyHit = { id: p.e ? p.e.id : 0, type: p.arrow ? 'arrow' : p.e.type, dmg: p.held, t: G.t }; hurt(p.held); }
+}
+function parryWhiff() {
+  const Q = G.parry; Q.lock = GD.input.parry.lockout; Q.last = { result: 'whiff', t: G.t }; Q.whiffs++;
+  addText('헛패링', 540, L.padTop + 130, '#8a94a8', 40, 0.45); emit('parry:whiff');
+}
+function parrySuccess(p) {
+  const Q = G.parry, IP = GD.input.parry, PC = parryCfg(), pf = p.perfect, V = pf ? Object.assign({}, PC, PC.perfect) : PC, P = G.pl, e = p.e;
+  Q.last = { result: pf ? 'perfect' : 'parry', t: G.t, kind: p.arrow ? 'arrow' : 'melee', id: e ? e.id : null }; Q.ok++;
+  if (p.arrow) {   // 화살 반사: 쏜 궁수 쪽으로(죽었으면 왔던 방향 반대로)
+    const a = p.arrow, sp = Math.hypot(a.vx, a.vy) * 1.6, to = e && !e.dead ? Math.atan2(e.y - a.y, e.x - a.x) : Math.atan2(-a.vy, -a.vx);
+    Object.assign(a, { reflected: true, held: false, vx: Math.cos(to) * sp, vy: Math.sin(to) * sp, dmg: a.dmg * V.reflectMul, pierce: pf ? (V.pierce || 0) : 0, hitIds: [], life: 2 });
+  } else if (e && !e.dead) {   // 근접: 그 공격 취소 + 경직·넉백 + 반격창
+    const EA = enemyAtk(e), elite = CONFIG.enemies[e.type].tier === 'elite';
+    Object.assign(e.atk, { st: 'idle', t: 0, cd: EA.cooldown, hit: true });
+    e.stun = pf ? V.stun : (elite ? V.eliteStun : V.stun);
+    knockE(e, V.knock, Math.atan2(e.y - P.y, e.x - P.x));
+  }
+  if (e && !e.dead) { e.counterT = V.counterTime; e.counterMul = V.counterMul; P.face = Math.atan2(e.y - P.y, e.x - P.x); }   // 좌표는 고정, 방향만
+  const ang = p.ang, cx = P.x + Math.cos(ang) * 70, cy = P.y + Math.sin(ang) * 70;
+  G.fx.push({ kind: 'parry', x: cx, y: cy, t: 0, life: 0.3, perfect: pf }); sparks(cx, cy, pf ? 22 : 14);
+  addHitstop(pf ? IP.perfectHitstop : IP.hitstop, true);
+  if (pf) { G.slowT = IP.perfectSlow.time; G.slowScale = IP.perfectSlow.scale; }
+  addShake(IP.shake); vib(pf ? IP.perfectVib : IP.vib); SFX.parry(pf);
+  addText(pf ? IP.perfectText : IP.text, P.x, P.y - 240, pf ? '#ffe14a' : '#ffffff', pf ? 84 : 68, 0.6);
+  emit('parry:success', pf, Q.last.kind, e);
+}
+function drawProj() {
+  for (const a of G.proj) {
+    const an = Math.atan2(a.vy, a.vx), L2 = 46, c = a.reflected ? '#7fd8ff' : '#ffb060';
+    ctx.save(); ctx.strokeStyle = c; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.shadowColor = c; ctx.shadowBlur = a.reflected ? 16 : 6;
+    ctx.beginPath(); ctx.moveTo(a.x - Math.cos(an) * L2, a.y - Math.sin(an) * L2); ctx.lineTo(a.x, a.y); ctx.stroke();
+    ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(a.x + Math.cos(an) * 16, a.y + Math.sin(an) * 16);
+    ctx.lineTo(a.x + Math.cos(an + 2.5) * 14, a.y + Math.sin(an + 2.5) * 14); ctx.lineTo(a.x + Math.cos(an - 2.5) * 14, a.y + Math.sin(an - 2.5) * 14); ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+}
+function attackColor(e) {   // 예고 색: 마지막 telegraphFlash초는 흰색(곧 친다)
+  const k = e.atk, EA = enemyAtk(e);
+  if (k.st === 'active') return '#ff463c';
+  return k.st === 'windup' && EA.windup - k.t <= GD.projectiles.telegraphFlash ? '#ffffff' : '#ff463c';
+}
 function drawEnemyAtk(e) {   // 예고: 붉은 호가 차오름 / 판정: 붉은 베기선
   const k = e.atk; if (!k || k.st === 'idle' || k.st === 'recover') return;
-  const EA = enemyAtk(e), r = e.r + GD.combat.playerRadius + EA.range;
+  const EA = enemyAtk(e), r = e.r + GD.combat.playerRadius + EA.range, col = attackColor(e);
+  if (EA.kind === 'projectile') {   // 궁수 조준선
+    if (k.st !== 'windup') return;
+    const P = G.pl; ctx.save(); ctx.strokeStyle = col; ctx.globalAlpha = 0.55 + 0.45 * clamp(k.t / EA.windup, 0, 1); ctx.lineWidth = col === '#ffffff' ? 6 : 3; ctx.setLineDash([18, 12]);
+    ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(P.x, P.y); ctx.stroke(); ctx.setLineDash([]);
+    ctx.font = 'bold 44px ' + FONT; ctx.textAlign = 'center'; ctx.fillStyle = col; ctx.fillText('!', e.x, e.y - e.size * 0.6); ctx.restore(); return;
+  }
   ctx.save();
   if (k.st === 'windup') {
     const p = clamp(k.t / EA.windup, 0, 1);
-    ctx.strokeStyle = 'rgba(255,70,60,' + (0.35 + 0.5 * p) + ')'; ctx.lineWidth = 6 + 6 * p; ctx.lineCap = 'round';
+    ctx.strokeStyle = col === '#ffffff' ? '#ffffff' : 'rgba(255,70,60,' + (0.35 + 0.5 * p) + ')'; ctx.lineWidth = 6 + 6 * p; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.arc(e.x, e.y, r * 0.6, k.ang - 0.9 * p, k.ang + 0.9 * p); ctx.stroke();
-    ctx.font = 'bold 44px ' + FONT; ctx.textAlign = 'center'; ctx.fillStyle = '#ff463c'; ctx.fillText('!', e.x, e.y - e.size * 0.6);
+    ctx.font = 'bold 44px ' + FONT; ctx.textAlign = 'center'; ctx.fillStyle = col; ctx.fillText('!', e.x, e.y - e.size * 0.6);
   } else {
     ctx.strokeStyle = '#ff463c'; ctx.shadowColor = '#ff463c'; ctx.shadowBlur = 18; ctx.lineWidth = 12; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(e.x + Math.cos(k.ang) * e.r * 0.5, e.y + Math.sin(k.ang) * e.r * 0.5); ctx.lineTo(e.x + Math.cos(k.ang) * r, e.y + Math.sin(k.ang) * r); ctx.stroke();
@@ -1005,6 +1170,7 @@ let titleShakeT = 0;
 function inputDown(x, y, id, t) {
   const I = G.input;
   Object.assign(I, { state: 'GESTURE', id, x0: x, y0: y, x, y, holdT: 0, moved: false });
+  parryPress(x, y);
   beginStroke(id, { x, y }, t);
 }
 function inputMove(x, y, t) {
@@ -1015,6 +1181,7 @@ function inputMove(x, y, t) {
 }
 function inputUp(x, y, t, cancelled) {
   const I = G.input;
+  if (cancelled) parryExpire(); else parryRelease(x, y);
   if (I.state === 'GESTURE' && stroke) {
     if (cancelled) stroke = null;
     else {
@@ -1034,6 +1201,8 @@ function updateInput(dt) {   // 홀드 시간은 게임 루프에서 쌓는다(�
   const I = G.input;
   if (I.flashT > 0) I.flashT -= dt;
   if (I.ringT > 0) I.ringT -= dt;
+  const Q = G.parry; if (Q.lock > 0) Q.lock -= dt;
+  if (Q.pending && (G.t - Q.pending.pressT > GD.input.tap.maxMs / 1000 + 1e-9 || (Q.press && Math.hypot(I.x - Q.press.x, I.y - Q.press.y) > GD.input.tap.maxMove) || I.state === 'AIM')) parryExpire();   // 탭이 아님 → 보류 피해 적용
   if (I.state === 'GESTURE' && !I.moved && (I.holdT += dt) >= GD.input.holdTime) enterAim();
   if (I.state === 'AIM' && G.pl.state !== 'strike') G.pl.face = aimAngle();
 }
@@ -1316,6 +1485,7 @@ function update(dt) {
   G.spawnQ = G.spawnQ.filter(q => !q.done);
   updatePlayer(dt);
   updateBasic(dt);
+  updateProj(dt);
   for (const e of G.enemies) {
     if (e.dead) continue;
     e.age += dt;
@@ -1328,7 +1498,8 @@ function update(dt) {
     const self = e.stun > 0 || e.kb > 0 ? 0 : e.speed * (e.spMul || 1);   // 넉백 중 접근 정지
     if (e.stun > 0) e.stun -= dt;
     const P = G.pl, dx = P.x - e.x, dy = P.y - e.y, d = Math.hypot(dx, dy) || 1;
-    const EA = enemyAtk(e), reach = e.r + GD.combat.playerRadius + EA.range, inReach = d <= reach;
+    if (e.counterT > 0) e.counterT -= dt;
+    const EA = enemyAtk(e), reach = EA.kind === 'projectile' ? e.hold : e.r + GD.combat.playerRadius + EA.range, inReach = d <= reach;
     let vx = inReach || e.atk.st !== 'idle' ? 0 : dx / d * self, vy = inReach || e.atk.st !== 'idle' ? 0 : dy / d * self;   // 사정거리까지만 다가감(공격 중 정지)
     if (e.type === 'runner' && self > 0 && !inReach && e.atk.st === 'idle') {   // 러너: 진행 방향의 수직으로 지그재그
       const c = CONFIG.enemies.runner, wv = Math.cos(e.phase + e.age * 2 * Math.PI / c.zigPeriod) * c.zigAmp * 2 * Math.PI / c.zigPeriod;
@@ -1411,6 +1582,7 @@ function drawBattle() {
   const list = G.enemies.slice().sort((a, b) => a.y - b.y);
   for (const e of list) drawEnemy(e);
   for (const e of list) drawEnemyAtk(e);
+  drawProj();
   // 두 동강
   for (const h of G.halves) {
     const a = 1 - h.t / h.life, S = h.size;
@@ -1420,6 +1592,10 @@ function drawBattle() {
     ctx.clip(); ctx.rotate(-h.ang);
     ctx.imageSmoothingEnabled = false; ctx.drawImage(h.img, -S / 2, -S / 2, S, S);
     ctx.restore(); ctx.restore();
+  }
+  for (const f of G.fx) if (f.kind === 'parry') {   // 패링 흰 불꽃 링
+    const k = f.t / f.life; ctx.save(); ctx.globalAlpha = 1 - k; ctx.strokeStyle = f.perfect ? '#ffe14a' : '#ffffff'; ctx.lineWidth = 10 * (1 - k) + 2;
+    ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 20; ctx.beginPath(); ctx.arc(f.x, f.y, 20 + (f.perfect ? 110 : 80) * k, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
   }
   for (const f of G.fx) if (f.kind === 'slit') {
     const k = f.t / f.life; ctx.save(); ctx.globalAlpha = 1 - k; ctx.translate(f.x, f.y); ctx.rotate(f.ang);
@@ -1615,8 +1791,14 @@ function drawInputUI() {   // 제스처(분홍) / 조준(노랑) 테두리 + 홀
     ctx.beginPath(); ctx.moveTo(PC.x, PC.y); ctx.lineTo(I.x, I.y); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = 'rgba(255,210,74,0.25)'; ctx.beginPath(); ctx.arc(I.x, I.y, 46, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
   }
-  { const PC = padCenter();   // 패드 정중앙 기준점(흰 점)
-    ctx.save(); ctx.fillStyle = '#ffffff'; ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 10; ctx.beginPath(); ctx.arc(PC.x, PC.y, 8, 0, Math.PI * 2); ctx.fill();
+  { const PC = padCenter(), lk = G.parry.lock > 0;   // 패드 정중앙 기준점(흰 점, 헛패링 잠금 중엔 회색) + 날 노리는 공격 방향 표식
+    ctx.save();
+    for (const e of G.enemies) if (!e.dead && (e.atk.st === 'windup' || e.atk.st === 'active')) {
+      const a = Math.atan2(e.y - G.pl.y, e.x - G.pl.x); ctx.strokeStyle = attackColor(e); ctx.lineWidth = 8; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(PC.x, PC.y, 44, a - 0.3, a + 0.3); ctx.stroke();
+    }
+    for (const a0 of G.proj) if (!a0.dead && !a0.reflected) { const a = Math.atan2(a0.y - G.pl.y, a0.x - G.pl.x); ctx.strokeStyle = '#ffb060'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(PC.x, PC.y, 44, a - 0.22, a + 0.22); ctx.stroke(); }
+    ctx.fillStyle = lk ? '#6a7080' : '#ffffff'; ctx.shadowColor = lk ? '#6a7080' : '#ffffff'; ctx.shadowBlur = 10; ctx.beginPath(); ctx.arc(PC.x, PC.y, 8, 0, Math.PI * 2); ctx.fill();
     ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(PC.x, PC.y, 22, 0, Math.PI * 2); ctx.stroke();
     if (I.state === 'GESTURE' && stroke && stroke.padPts.length > 1) {   // 그리는 중: 흰 점 → 제스처 중심 방향 표시
       const a = padAim(stroke.padPts);
@@ -1821,7 +2003,7 @@ function frame(now) {
       if (G.hitstop > 0) { G.hitstop = Math.max(0, G.hitstop - st * 1000); G.hsGap = 0; }
       else {
         G.hsGap += st;
-        let ts = 1; if (G.slowT > 0) { ts = CONFIG.waves.clearSlowScale; G.slowT -= st; }
+        let ts = 1; if (G.slowT > 0) { ts = G.slowScale || CONFIG.waves.clearSlowScale; G.slowT -= st; if (G.slowT <= 0) G.slowScale = 0; }
         update(st * ts);
       }
     }
