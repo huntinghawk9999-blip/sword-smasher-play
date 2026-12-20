@@ -236,13 +236,15 @@ const sprImg = n => SPR[n].img || SPR[n].fallback;
 
 /* ============================== 오디오 (Web Audio 합성) ============================== */
 let AC = null, master = null, noiseBuf = null;
-const sfxLast = {};
+const sfxLast = {}, voiceEnds = [], sfxLog = [];
+const jit = () => 1 + (Math.random() * 2 - 1) * GD.feel.audio.pitchJitter;   // 피치 흔들기 ±4%
 function ensureAudio() {
   try {
     if (!AC) {
       const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
       AC = new A();
-      const comp = AC.createDynamicsCompressor();
+      const comp = AC.createDynamicsCompressor(), FA = GD.feel.audio;
+      comp.threshold.value = FA.compThreshold; comp.ratio.value = FA.compRatio; comp.attack.value = FA.compAttack; comp.release.value = FA.compRelease;
       master = AC.createGain(); master.gain.value = CONFIG.audio.master;
       master.connect(comp); comp.connect(AC.destination);
       noiseBuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
@@ -254,7 +256,10 @@ function ensureAudio() {
 function sfxOk(name, gap) {
   if (!AC || AC.state !== 'running') return false;
   const t = AC.currentTime; if (sfxLast[name] && t - sfxLast[name] < (gap || 0.03)) return false;
-  sfxLast[name] = t; return true;
+  const FA = GD.feel.audio; while (voiceEnds.length && voiceEnds[0] <= t) voiceEnds.shift();
+  if (voiceEnds.length >= FA.maxVoices) return false;   // 동시 발음 상한
+  voiceEnds.push(t + FA.voiceLife); voiceEnds.sort((a, b) => a - b);
+  sfxLast[name] = t; sfxLog.push(name); if (sfxLog.length > 200) sfxLog.shift(); return true;
 }
 function envGain(t0, a, peak, dur) {
   const g = AC.createGain();
@@ -278,6 +283,12 @@ const SFX = {
     const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.4;
     f.frequency.setValueAtTime(300 + gi * 160, t); f.frequency.exponentialRampToValueAtTime(1800 + gi * 900, t + dur * 0.7);
     noiseSrc(t, dur).connect(f); f.connect(envGain(t, 0.025, 0.35 + gi * 0.1, dur));
+  },
+  basicHit() {   // 기본공격 전용 적중음: 둔탁한 사인 150→60Hz + 짧은 고음 노이즈
+    if (!sfxOk('basicHit', 0.04)) return; const t = AC.currentTime, k = jit();
+    oscSrc('sine', 150 * k, 60 * k, t, 0.09).connect(envGain(t, 0.003, 0.45, 0.1));
+    const f = AC.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 3000 * k;
+    noiseSrc(t, 0.03).connect(f); f.connect(envGain(t, 0.002, 0.12, 0.035));
   },
   thump() {
     if (!sfxOk('thump')) return; const t = AC.currentTime;
@@ -341,7 +352,8 @@ function newGame() {
     build: GD.builds[buildIdx], target: null, targetSwitchT: 0, marker: { x: 540, y: 700, r: 40, on: false }, aimX: 540,
     cd: {}, skillFx: [], gfb: null, lastGesture: null, lastCast: null, nextId: 0, dust: [], dustT: 0,
     pl: { x: L.player.x, y: L.player.y, state: 'idle', t: 0, face: -Math.PI / 2 }, spawnQ: [], hitboxes: [], hbDbg: [], cam: null, arrived: false, maxS: 0, stage: GD.stages[0],
-    input: { state: 'IDLE', holdT: 0, flashT: 0, ringT: 0, ang: null }, basic: { state: 'READY', t: 0, lastHits: 0, swings: 0, face: -Math.PI / 2, log: {}, ids: [] },
+    hsGap: 999, evLog: [],
+    input: { state: 'IDLE', holdT: 0, flashT: 0, ringT: 0, ang: null }, basic: { state: 'READY', t: 0, idx: 0, cdT: 0, idleT: 0, p: 0, lastHits: 0, swings: 0, face: -Math.PI / 2, log: {}, lastHitT: {}, ids: [], wstate: 'sheathed', sheT: 0, drawing: false, skillDrawn: false }, basicFx: [],
     auto: { on: true, engageT: 0 }
   };
   G.cam = newCam();
@@ -459,7 +471,7 @@ function applyHit(e, info) {
       addText('짠!', e.x, e.y - e.size * 0.7, '#ffffff', 64);
       if (!info.ignoreShield) return { type: 'break', e };
     } else {
-      e.kb += CONFIG.enemies.shield.bounceKnock; e.kbAng = info.kbAng ?? -Math.PI / 2; e.iconFlash = 0.3;
+      knockE(e, CONFIG.enemies.shield.bounceKnock * (info.bounceMul || 1), info.kbAng ?? -Math.PI / 2); e.iconFlash = 0.3;
       sparks(e.x, e.y + 10, 12);
       addText('쨍', e.x, e.y - e.size * 0.7, '#ffe14a', 56);
       if (G.bounceToasts < CONFIG.ui.bounceToastCount) { G.bounceToasts++; addText('방향이 달라!', 540, 520, '#ff8080', 72, 1.0); }
@@ -469,9 +481,22 @@ function applyHit(e, info) {
   e.hp -= info.power; e.flash = 0.09;
   if (G.dmgNums < CONFIG.particles.maxDamageNums) addText(String(Math.round(info.power)), e.x + rand(-20, 20), e.y - e.r - 10, '#fff', 40, 0.5, true);
   if (e.hp <= 0) { killEnemy(e, info.ang); return { type: 'kill', e, broke }; }
-  e.kb += info.knock * (GD.knockScale ?? 1); e.kbAng = info.kbAng ?? -Math.PI / 2;
+  knockE(e, info.knock * (GD.knockScale ?? 1), info.kbAng ?? -Math.PI / 2);
   if (info.launch) { e.zv = info.launch; e.stun = Math.max(e.stun, 0.55); }   // 올려베기: 띄우기
   return { type: broke ? 'break' : 'hit', e };
+}
+function knockE(e, dist, ang) {   // 넉백 시작: 남은 거리와 더하지 않고 max + 남은×restack, 상한 max. e.kb = 남은 거리
+  const K = GD.feel.knock, rem = e.kb > 0 ? e.kb : 0;
+  const D = Math.min(K.max, rem > 0 ? Math.max(rem, dist) + rem * K.restack : dist);
+  if (!(D > 0)) return;
+  Object.assign(e, { kb: D, kbD: D, kbAng: ang, kbT: 0, kbDur: clamp(K.t0 + D / K.perPx, K.tMin, K.tMax) });
+}
+function stepKnock(e, dt) {   // easeOutCubic: x(t) = D·(1 − (1 − t/T)^3)
+  if (!(e.kb > 0)) return;
+  const ease = u => 1 - Math.pow(1 - clamp(u, 0, 1), 3), x0 = e.kbD * ease(e.kbT / e.kbDur);
+  e.kbT += dt; const x1 = e.kbD * ease(e.kbT / e.kbDur), mv = x1 - x0;
+  e.x += Math.cos(e.kbAng) * mv; e.y += Math.sin(e.kbAng) * mv;
+  e.kb = e.kbT >= e.kbDur - 1e-9 ? 0 : e.kbD - x1;
 }
 function killEnemy(e, ang) {
   e.dead = true; G.kills++;
@@ -494,7 +519,11 @@ function addPart(x, y, vx, vy, color, size, life, grav) {
 function shards(x, y, color, n) { for (let i = 0; i < n; i++) addPart(x, y, rand(-650, 650), rand(-700, 200), i % 2 ? color : '#ffffff', rand(8, 18), 0.45, 1600); }
 function sparks(x, y, n) { for (let i = 0; i < n; i++) { const a = rand(0, Math.PI * 2), v = rand(300, 800); addPart(x, y, Math.cos(a) * v, Math.sin(a) * v, i % 2 ? '#ffe14a' : '#ffffff', rand(4, 8), 0.22, 0); } }
 
-function addHitstop(ms) { if (ms > 0) G.hitstop = Math.min(CONFIG.hitstop.cap, G.hitstop + ms); }
+function addHitstop(ms, isS) {   // 합산하지 않고 최대값. 직전 히트스톱이 끝난 지 chainWindow 안이면 chainMul배
+  if (!(ms > 0)) return; const H = GD.feel.hitstop;
+  if (G.hitstop <= 0 && G.hsGap < H.chainWindow) ms *= H.chainMul;
+  G.hitstop = Math.max(G.hitstop, Math.min(isS ? H.capS : H.cap, ms));
+}
 function addShake(a) { if (a > G.shakeAmp || G.shakeT <= 0) { G.shakeAmp = a; } G.shakeT = CONFIG.shake.decay; }
 function addCombo(n) {
   if (n <= 0) return;
@@ -508,7 +537,7 @@ function addCombo(n) {
   }
 }
 // 한 번의 처리에서 나온 히트 결과들을 묶어 타격감 적용
-function feedback(res, gradeHs, isS, extraHs) {
+function feedback(res, gradeHs, isS, extraHs, basic) {   // basic: { vib, shake } — 기본공격은 적중 진동·떨림 0(타별 값만), 처치만 짧은 진동
   res = res.filter(Boolean); if (!res.length) return;
   let k = 0, h = 0, b = 0, bo = 0;
   for (const r of res) { if (r.type === 'kill') { k++; if (r.broke) b++; } else if (r.type === 'hit') h++; else if (r.type === 'break') b++; else if (r.type === 'bounce') bo++; }
@@ -518,8 +547,17 @@ function feedback(res, gradeHs, isS, extraHs) {
   if (bo && !k && !b && !h) hs = Math.max(hs, H.bounce);
   if (k || h) hs = Math.max(hs, gradeHs || 0);
   if (extraHs) hs = Math.max(hs, extraHs);
-  addHitstop(hs);
+  addHitstop(hs, isS);
   const SH = CONFIG.shake;
+  if (basic) {
+    if (basic.shake && (k || h || b)) addShake(basic.shake);
+    addCombo(k + h + b + b * CONFIG.combo.shieldBreakBonus);
+    if (k || h) SFX.basicHit();
+    if (k) SFX.kill();
+    if (b) SFX.shieldBreak(); else if (bo) SFX.clang();
+    const v = Math.max(k ? GD.feel.basic.killVib : 0, (k || h) ? basic.vib || 0 : 0); if (v) vib(v);
+    return;
+  }
   if (isS) addShake(SH.S); else if (k >= 3) addShake(SH.multi); else if (k || h || b) addShake(SH.normal);
   addCombo(k + h + b + b * CONFIG.combo.shieldBreakBonus);
   if (k || h) SFX.thump();
@@ -770,7 +808,7 @@ function castGesture(g, m, pts) {
   const sk = GD.skills[skillId], hb = W.hitbox[g.id];
   if ((G.cd[skillId] || 0) > 0) return { cool: true };
   G.cd[skillId] = sk.cooldown;
-  if (G.basic.state === 'WINDUP' && GD.basicAttack.skillCancelsWindup) { G.basic.state = 'READY'; G.basic.t = 0; }   // 스킬 우선: 기본공격 예고 취소(쿨타임 안 씀)
+  basicOnSkill();   // 스킬 우선: 선딜이면 그 타 취소(순서 유지), 판정·후딜이면 판정 종료
   updateTarget(0);
   const P = G.pl, t = G.target;
   const aim = padAim(pts);   // 패드 중앙 흰 점 기준으로 그린 쪽으로 즉시 돌아섬(위치는 그대로)
@@ -1009,55 +1047,136 @@ function enterAim() {
 
 /* ============================== 기본공격: 범위 진입 시 자동 발동, 광역 ============================== */
 // READY → (영역 안 적 감지) WINDUP → HIT(duration 동안 영역 안 전부, 같은 적 hits회) → COOLDOWN(skill.cooldown) → READY
-function basicTargets() {
-  const B = GD.weapons[G.build.weapon].basic, P = G.pl;
-  return B ? G.enemies.filter(e => !e.dead && Math.hypot(e.x - P.x, e.y - P.y) <= B.radius + e.r * CONFIG.hit.radiusMul) : [];
+function emit(name, ...args) {   // 훅: basic:* / weapon:state. G.evLog에 기록(테스트·연출 연결용), HOOKS[name] 구독자 호출
+  G.evLog.push({ n: name, t: G.t, a: args }); if (G.evLog.length > 400) G.evLog.shift();
+  for (const f of HOOKS[name] || []) f(...args);
 }
-function inBasic(e, B, face) {
-  const P = G.pl, er = e.r * CONFIG.hit.radiusMul, dx = e.x - P.x, dy = e.y - P.y, d = Math.hypot(dx, dy);
-  if (d > B.radius + er) return false;
-  if (B.shape === 'circle') return true;
-  let da = Math.atan2(dy, dx) - face; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
-  return Math.abs(da) <= B.arcDeg / 2 * Math.PI / 180 + Math.atan2(er, Math.max(d, 1));
+const HOOKS = {};
+function onHook(name, f) { (HOOKS[name] || (HOOKS[name] = [])).push(f); }
+const _comboCache = {};
+function comboOf(wid) {   // basicCombo 없으면 기존 basic(단일 부채꼴/원)을 1타 콤보로 변환(하위 호환)
+  const W = GD.weapons[wid]; if (W.basicCombo) return W.basicCombo;
+  const B = W.basic; if (!B) return null;
+  const sk = GD.skills[B.skill], c = _comboCache[wid];
+  if (c && c.key === JSON.stringify([B, sk.cooldown])) return c.combo;
+  const half = B.shape === 'circle' ? 180 : B.arcDeg / 2;
+  const combo = { resetAfter: 0, cycle: [{ id: 'basic', skill: B.skill, arc: { kind: 'arc', from: -half, to: half, dir: 'cw', rIn: 0, rOut: B.radius, bladeWidth: 46, curve: 'linear' },
+    timing: { source: 'data', windup: B.windup, active: B.duration, recovery: 0, next: B.windup + B.duration + sk.cooldown }, hits: B.hits || 1, hitInterval: 0.1,
+    fx: { color: '#e8f4ff', width: 46, trail: 0.35, life: 0.14 } }] };
+  _comboCache[wid] = { key: JSON.stringify([B, sk.cooldown]), combo }; return combo;
+}
+const EASE = { linear: p => p, easeOutQuad: p => 1 - (1 - p) * (1 - p) };
+function arcGeom(arc, face, p0 = 0, p1 = 1) {   // 호 명세 + 바라보는 방향 + 진행도 → 화면 도형 { cx, cy, rIn, rOut, a0, a1, dir } (a0·a1 화면 절대각, curve 적용)
+  const cv = EASE[arc.curve] || EASE.linear, d2r = Math.PI / 180, th = p => (arc.from + (arc.to - arc.from) * cv(clamp(p, 0, 1))) * d2r;
+  return { cx: G.pl.x, cy: G.pl.y, rIn: arc.rIn || 0, rOut: arc.rOut, a0: face + th(p0), a1: face + th(p1), dir: arc.dir };
+}
+function inArc(e, g) {   // 거리 rIn−er ~ rOut+er, 각도 a0~a1 구간(적 각반경 포함)
+  const er = e.r * CONFIG.hit.radiusMul, dx = e.x - g.cx, dy = e.y - g.cy, d = Math.hypot(dx, dy);
+  if (d < g.rIn - er || d > g.rOut + er) return false;
+  if (Math.abs(g.a1 - g.a0) >= Math.PI * 2 - 1e-6) return true;
+  const lo = Math.min(g.a0, g.a1), hi = Math.max(g.a0, g.a1), ae = Math.atan2(er, Math.max(d, 1)), a = Math.atan2(dy, dx);
+  for (const k of [-2, -1, 0, 1, 2]) { const x = a + k * Math.PI * 2; if (x + ae >= lo && x - ae <= hi) return true; }
+  return false;
+}
+function comboHit(i) { const C = comboOf(G.build.weapon); return C && C.cycle[(i ?? G.basic.idx) % C.cycle.length]; }
+function basicTargets() {   // 다음에 나갈 타의 사정거리 고리(rIn~rOut) 안 적(방향 무관 — 자동 조준이 그쪽으로 돌림)
+  const h = comboHit(); if (!h) return [];
+  const P = G.pl, a = h.arc;
+  return G.enemies.filter(e => { if (e.dead) return false; const er = e.r * CONFIG.hit.radiusMul, d = Math.hypot(e.x - P.x, e.y - P.y); return d <= a.rOut + er && d >= (a.rIn || 0) - er; });
+}
+function setWeaponState(next) { const S = G.basic; if (S.wstate === next) return; emit('weapon:state', S.wstate, next); S.wstate = next; }
+function sheathe(reason) {   // 납도 시작(sheath 있는 무기만)
+  const SH = GD.weapons[G.build.weapon].sheath; if (!SH || G.basic.wstate !== 'drawn') return;
+  setWeaponState('sheathing'); G.basic.sheT = 0; emit('basic:sheatheStart', reason);
+}
+function basicReset(reason) {
+  const S = G.basic; S.idx = 0; S.idleT = 0; emit('basic:comboReset', reason);
+  sheathe('reset');
+}
+function basicOnSkill() {   // 제스처 스킬 시전 순간 호출
+  const S = G.basic, SH = GD.weapons[G.build.weapon].sheath;
+  if (S.state === 'WINDUP' && GD.basicAttack.skillCancelsWindup) { emit('basic:cancel', S.idx + 1, 'windup'); S.state = 'READY'; S.t = 0; S.cdT = 0; S.drawing = false; }
+  else if (S.state === 'ACTIVE') { emit('basic:cancel', S.idx + 1, 'active'); endActive(true); }
+  if (SH && S.wstate !== 'drawn') { if (S.wstate === 'sheathing') emit('basic:sheatheCancel', S.sheT / SH.sheatheTime); setWeaponState('drawn'); }   // 스킬은 칼을 뽑아서(시간 추가 없음)
+  S.skillDrawn = !!SH;
+}
+function startHit(face) {
+  const S = G.basic, h = comboHit(), SH = GD.weapons[G.build.weapon].sheath;
+  Object.assign(S, { state: 'WINDUP', t: 0, face, startT: G.t, drawing: false });
+  if (SH && S.idx === SH.drawOn && S.wstate !== 'drawn') {   // 칼집에서 발도
+    const from = S.wstate === 'sheathing';
+    if (from) emit('basic:sheatheCancel', S.sheT / SH.sheatheTime);
+    S.drawing = true; setWeaponState('sheathed'); emit('basic:drawStart', S.idx + 1, face, from);
+  }
+  emit('basic:windupStart', S.idx + 1, face, h.arc);
+}
+function endActive(cut) {
+  const S = G.basic, h = comboHit();
+  if (!cut) sweepBasic(1);
+  S.lastHits = S.ids.length; emit('basic:activeEnd', S.idx + 1, S.ids.length);
+  G.basicFx.push({ arc: h.arc, fx: h.fx, face: S.face, p: cut ? S.p : 1, t: 0, life: h.fx.life, hit: S.ids.length > 0 });
+  if (!S.ids.length) SFX.whoosh(0);
+  S.state = 'RECOVERY'; S.t = 0;
 }
 function updateBasic(dt) {
-  const BA = GD.basicAttack, W = GD.weapons[G.build.weapon], B = W.basic, S = G.basic, P = G.pl;
-  if (!BA.enabled || !B) return;
-  const sk = GD.skills[B.skill];
+  const BA = GD.basicAttack, C = comboOf(G.build.weapon), S = G.basic, P = G.pl, SH = GD.weapons[G.build.weapon].sheath;
+  if (!BA.enabled || !C) return;
+  if (S.wstate === 'sheathing' && (S.sheT += dt) >= SH.sheatheTime - 1e-9) { setWeaponState('sheathed'); emit('basic:sheatheEnd'); }   // 납도 끝
+  if (S.skillDrawn && P.state !== 'strike') { S.skillDrawn = false; if (S.idx === 0 && S.state === 'READY') sheathe('skill'); }   // 스킬 끝: 순서가 1타면 납도
+  const h = comboHit(), T = h.timing;
   S.t += dt;
   if (S.state === 'READY') {
-    if (P.state === 'strike') return;   // 스킬 모션 중엔 시작 안 함(스킬 우선)
-    if (G.input.state === 'AIM') {   // 수동 조준: 바라보는 방향 범위 안에 적이 있을 때만
-      if (!G.enemies.some(e => !e.dead && inBasic(e, B, P.face))) return;
-      Object.assign(S, { state: 'WINDUP', t: 0, face: P.face }); return;
+    if (S.cdT > 0) S.cdT -= dt;
+    if (P.state === 'strike') return;   // 스킬 모션 중엔 시작 안 함(스킬 우선), resetAfter 시계도 멈춤
+    if (S.idx !== 0 && C.resetAfter > 0 && (S.idleT += dt) >= C.resetAfter - 1e-9) { basicReset('timeout'); return; }
+    if (S.cdT > 1e-9) return;
+    if (G.input.state === 'AIM') {   // 수동 조준: 바라보는 방향의 다음 타 호 안에 적이 있을 때만
+      const g = arcGeom(h.arc, P.face, 0, 1);
+      if (G.enemies.some(e => !e.dead && inArc(e, g))) startHit(P.face);
+      return;
     }
     const list = basicTargets(); if (!list.length) return;
     const t = G.target && list.includes(G.target) ? G.target : list.reduce((a, b) => Math.hypot(a.x - P.x, a.y - P.y) <= Math.hypot(b.x - P.x, b.y - P.y) ? a : b);
     P.face = Math.atan2(t.y - P.y, t.x - P.x);   // 방향만 돌림(위치 불변)
-    Object.assign(S, { state: 'WINDUP', t: 0, face: P.face });
+    startHit(P.face);
   } else if (S.state === 'WINDUP') {
-    if (S.t >= B.windup) { Object.assign(S, { state: 'HIT', t: 0, log: {}, hitN: 0, ids: [] }); S.swings++; stepBasic(sk, B, W); }
-  } else if (S.state === 'HIT') {
-    if (S.t < B.duration) stepBasic(sk, B, W);
-    else {
-      S.lastHits = S.ids.length; S.state = 'COOLDOWN'; S.t = 0;
-      const a = B.arcDeg * Math.PI / 360, n = 14, pts = [];   // 휘두름 궤적(부채꼴 호 / 원)
-      for (let i = 0; i <= n; i++) { const an = B.shape === 'circle' ? i / n * Math.PI * 2 : S.face - a + 2 * a * i / n; pts.push({ x: P.x + Math.cos(an) * B.radius * 0.8, y: P.y + Math.sin(an) * B.radius * 0.8 }); }
-      G.skillFx.push({ pts, w: 46, closed: B.shape === 'circle', hit: S.ids.length > 0, t: 0, life: 0.18, gi: 1 });
-      if (!S.ids.length) SFX.whoosh(0);
+    if (S.t >= T.windup - 1e-9) {
+      S.t -= T.windup; Object.assign(S, { state: 'ACTIVE', log: {}, lastHitT: {}, ids: [], p: 0 }); S.swings++;
+      emit('basic:activeStart', S.idx + 1, S.face, h.arc);
+      if (S.drawing) { S.drawing = false; setWeaponState('drawn'); emit('basic:drawEnd'); }
+      else if (SH && S.wstate !== 'drawn') setWeaponState('drawn');
+      sweepBasic(Math.min(1, S.t / T.active));
     }
-  } else if (S.state === 'COOLDOWN' && S.t >= sk.cooldown) { S.state = 'READY'; S.t = 0; }
-}
-function stepBasic(sk, B, W) {
-  const S = G.basic, P = G.pl, BA = GD.basicAttack, gr = CONFIG.speed.grades.find(g => g.g === BA.grade) || CONFIG.speed.grades[0], m = { grade: gr.g, gr, gi: 1 }, res = [];
-  for (const e of G.enemies) {
-    if (e.dead || !inBasic(e, B, S.face)) continue;
-    const lg = S.log[e.id]; if (lg >= (B.hits || 1)) continue;
-    S.log[e.id] = (lg || 0) + 1; S.hitN++; if (!S.ids.includes(e.id)) S.ids.push(e.id);
-    const r = applyHit(e, { power: calcPower(sk, W, m, e), dir: 'BASIC', breaks: sk.breaks, ignoreShield: false, knock: sk.knock, kbAng: Math.atan2(e.y - P.y, e.x - P.x), ang: S.face + Math.PI / 2, grade: m.grade, launch: 0 });
-    res.push(r); if (r && r.type !== 'bounce') applyOnHit(e);
+  } else if (S.state === 'ACTIVE') {
+    if (S.t >= T.active - 1e-9) { S.t -= T.active; endActive(false); }
+    else sweepBasic(S.t / T.active);
+  } else if (S.state === 'RECOVERY') {
+    const last = S.idx === C.cycle.length - 1 && C.cycle.length > 1;
+    if (last && SH && S.wstate === 'drawn' && S.t >= T.recovery - SH.sheatheTime - 1e-9) sheathe('comboEnd');   // 마지막 타 후딜 안에서 납도
+    if (S.t >= T.recovery - 1e-9) {
+      emit('basic:recoveryEnd', S.idx + 1);
+      S.cdT = Math.max(0, T.next - (T.windup + T.active + T.recovery)) - (S.t - T.recovery);
+      S.state = 'READY'; S.t = 0; S.idleT = 0; S.idx = (S.idx + 1) % C.cycle.length;
+    }
   }
-  if (res.length) { feedback(res, sk.hitstop, false); SFX.whoosh(1); S.lastHits = S.ids.length; }
+}
+function sweepBasic(pNow) {   // 직전 진행도 ~ 지금 진행도 사이 칼날이 지난 구간 안 적만 타격(터널링 없음)
+  const S = G.basic, h = comboHit(), P = G.pl, W = GD.weapons[G.build.weapon], sk = GD.skills[h.skill], BA = GD.basicAttack;
+  const gr = CONFIG.speed.grades.find(g => g.g === BA.grade) || CONFIG.speed.grades[0], m = { grade: gr.g, gr, gi: 1 }, res = [];
+  const g = arcGeom(h.arc, S.face, S.p, pNow), gAll = arcGeom(h.arc, S.face, 0, pNow);
+  emit('basic:sweep', pNow, g.a1);
+  for (const e of G.enemies) {
+    if (e.dead) continue;
+    const n = S.log[e.id] || 0; if (n >= (h.hits || 1)) continue;
+    if (n === 0 ? !inArc(e, g) : (G.t - S.lastHitT[e.id] < h.hitInterval || !inArc(e, gAll))) continue;   // 다단: 두 번째부터는 지나간 영역 안 존재로
+    S.log[e.id] = n + 1; S.lastHitT[e.id] = G.t; if (!S.ids.includes(e.id)) S.ids.push(e.id);
+    const ea = Math.atan2(e.y - P.y, e.x - P.x), power = calcPower(sk, W, m, e);
+    const r = applyHit(e, { power, dir: 'BASIC', breaks: sk.breaks, ignoreShield: false, knock: sk.knock, bounceMul: sk.bounceMul, kbAng: ea, ang: ea + Math.PI / 2, grade: m.grade, launch: 0 });
+    res.push(r); if (r && r.type !== 'bounce') applyOnHit(e);
+    if (r) emit('basic:hit', e, S.idx + 1, r.type === 'bounce' ? 0 : power);
+  }
+  S.p = pNow;
+  if (res.length) { feedback(res, sk.hitstop, false, 0, h.feel || {}); S.lastHits = S.ids.length; }
 }
 function updateRun(dt) {
   const D = GD.world.dust;
@@ -1206,7 +1325,7 @@ function update(dt) {
       if (e.hp <= 0) { killEnemy(e, -Math.PI / 2); addCombo(1); SFX.kill(); continue; }
       if (e.burn.t <= 0) e.burn = null;
     }
-    const self = e.stun > 0 ? 0 : e.speed * (e.spMul || 1);
+    const self = e.stun > 0 || e.kb > 0 ? 0 : e.speed * (e.spMul || 1);   // 넉백 중 접근 정지
     if (e.stun > 0) e.stun -= dt;
     const P = G.pl, dx = P.x - e.x, dy = P.y - e.y, d = Math.hypot(dx, dy) || 1;
     const EA = enemyAtk(e), reach = e.r + GD.combat.playerRadius + EA.range, inReach = d <= reach;
@@ -1216,7 +1335,7 @@ function update(dt) {
       vx += -dy / d * wv; vy += dx / d * wv;
     }
     e.x += vx * dt; e.y += vy * dt;
-    if (e.kb > 0) { const mv = Math.min(e.kb, Math.max(2, e.kb * 14 * dt)); e.x += Math.cos(e.kbAng) * mv; e.y += Math.sin(e.kbAng) * mv; e.kb -= mv; }
+    stepKnock(e, dt);
     if (e.zv || e.z > 0) { e.z = (e.z || 0) + e.zv * dt; e.zv -= 2600 * dt; if (e.z <= 0) { e.z = 0; e.zv = 0; } }   // 올려베기로 뜬 높이
     e.x = clamp(e.x, -160, L.W + 160); e.y = clamp(e.y, -160, L.battleBottom + 140);
     if (e.flash > 0) e.flash -= dt;
@@ -1510,29 +1629,54 @@ function drawInputUI() {   // 제스처(분홍) / 조준(노랑) 테두리 + 홀
     ctx.beginPath(); ctx.arc(I.gx, I.gy, 40 + 90 * k, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
   }
 }
-function drawBasicArea() {   // 기본공격 영역: 예고(WINDUP)·타격(HIT) 때만, ?hitbox=1이면 항상 점선
-  const B = GD.weapons[G.build.weapon].basic, S = G.basic, P = G.pl, BA = GD.basicAttack;
-  if (!B || !BA.enabled) return;
-  const engaged = S.state === 'WINDUP' || S.state === 'HIT', face = engaged ? S.face : P.face, a = B.arcDeg * Math.PI / 360;
-  const aiming = G.input.state === 'AIM' && app === 'play';
-  if (aiming && B.shape !== 'circle') {   // 조준 중: 칼 궤적(꼬리 옅게 → 끝 밝게) + 부채꼴 가이드
-    const f = P.face, n = 18;
-    ctx.save(); ctx.beginPath(); ctx.moveTo(P.x, P.y); ctx.arc(P.x, P.y, B.radius, f - a, f + a); ctx.closePath();
-    ctx.fillStyle = 'rgba(255,225,120,0.08)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,225,120,0.35)'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.lineCap = 'round'; ctx.shadowColor = '#ffe178'; ctx.shadowBlur = 16;
+function arcPath(g, rIn, rOut) {   // 고리 부채꼴 경로(a0→a1 방향 그대로)
+  const ccw = g.a1 < g.a0; ctx.beginPath();
+  ctx.arc(g.cx, g.cy, rOut, g.a0, g.a1, ccw);
+  if (rIn > 0) ctx.arc(g.cx, g.cy, rIn, g.a1, g.a0, !ccw); else if (Math.abs(g.a1 - g.a0) < Math.PI * 2 - 1e-6) ctx.lineTo(g.cx, g.cy);
+  ctx.closePath();
+}
+function drawBlade(g, w, color, alpha) {   // 칼날 띠: 외경 안쪽 bladeWidth, 진행 방향 끝으로 갈수록 밝게
+  const n = 14, rr = g.rOut - w / 2;
+  ctx.save(); ctx.lineCap = 'butt'; ctx.shadowColor = color; ctx.shadowBlur = 18;
+  for (let i = 0; i < n; i++) {
+    const t0 = g.a0 + (g.a1 - g.a0) * i / n, t1 = g.a0 + (g.a1 - g.a0) * (i + 1) / n, k = (i + 1) / n;
+    ctx.globalAlpha = alpha * (0.15 + 0.85 * k); ctx.strokeStyle = color; ctx.lineWidth = w * (0.45 + 0.55 * k);
+    ctx.beginPath(); ctx.arc(g.cx, g.cy, rr, t0, t1, t1 < t0); ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawBasicArea() {   // 기본공격 호 하나로: 선딜 예고 / 판정 칼날 / 홀드 가이드(다음 타) / ?hitbox=1 점선
+  const C = comboOf(G.build.weapon), S = G.basic, P = G.pl, BA = GD.basicAttack;
+  if (!C || !BA.enabled) return;
+  const h = comboHit();
+  if (S.state === 'WINDUP') {   // 선딜 예고: 이번 타 전체 호를 옅게
+    const g = arcGeom(h.arc, S.face, 0, 1); ctx.save(); arcPath(g, g.rIn, g.rOut);
+    ctx.fillStyle = 'rgba(255,225,120,' + (0.06 + 0.1 * clamp(S.t / h.timing.windup, 0, 1)) + ')'; ctx.fill(); ctx.restore();
+  }
+  if (S.state === 'ACTIVE') { const g = arcGeom(h.arc, S.face, Math.max(0, S.p - h.fx.trail), S.p); drawBlade(g, h.fx.width, h.fx.color, 1); }
+  for (const f of G.basicFx) { const g = arcGeom(f.arc, f.face, Math.max(0, f.p - f.fx.trail), f.p); drawBlade(g, f.fx.width, f.fx.color, (1 - f.t / f.life) * (f.hit ? 1 : 0.5)); }
+  if (G.input.state === 'AIM' && app === 'play') {   // 홀드 가이드: 다음 타 전체 호 + 회전 방향 그라데이션 + 끝 화살촉 + 타수
+    const g = arcGeom(h.arc, P.face, 0, 1), n = 24;
+    ctx.save(); arcPath(g, g.rIn, g.rOut); ctx.fillStyle = 'rgba(255,225,120,0.08)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,225,120,0.35)'; ctx.lineWidth = 2; ctx.stroke();
+    const rm = (g.rIn + g.rOut) / 2, bw = Math.max(10, (g.rOut - g.rIn) * 0.25);
+    ctx.shadowColor = '#ffe178'; ctx.shadowBlur = 14;
     for (let i = 0; i < n; i++) {
-      const t0 = f - a + 2 * a * i / n, t1 = f - a + 2 * a * (i + 1) / n, k = (i + 1) / n;
-      ctx.strokeStyle = 'rgba(255,240,190,' + (0.15 + 0.75 * k) + ')'; ctx.lineWidth = 6 + 16 * k;
-      ctx.beginPath(); ctx.arc(P.x, P.y, B.radius - 12, t0, t1); ctx.stroke();
+      const t0 = g.a0 + (g.a1 - g.a0) * i / n, t1 = g.a0 + (g.a1 - g.a0) * (i + 1) / n, k = (i + 1) / n;
+      ctx.strokeStyle = 'rgba(255,240,190,' + (0.12 + 0.7 * k) + ')'; ctx.lineWidth = bw * (0.5 + 0.5 * k);
+      ctx.beginPath(); ctx.arc(g.cx, g.cy, rm, t0, t1, t1 < t0); ctx.stroke();
     }
+    const sg = g.a1 >= g.a0 ? 1 : -1, ex = g.cx + Math.cos(g.a1) * rm, ey = g.cy + Math.sin(g.a1) * rm, ta = g.a1 + sg * Math.PI / 2;   // 끝 화살촉(진행 방향)
+    ctx.fillStyle = '#fff0be'; ctx.beginPath(); ctx.moveTo(ex + Math.cos(ta) * 34, ey + Math.sin(ta) * 34);
+    ctx.lineTo(ex + Math.cos(g.a1) * 26, ey + Math.sin(g.a1) * 26); ctx.lineTo(ex - Math.cos(g.a1) * 26, ey - Math.sin(g.a1) * 26); ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0; ctx.font = 'bold 40px ' + FONT; ctx.textAlign = 'center'; ctx.fillStyle = '#ffe178';
+    const sx = g.cx + Math.cos(g.a0) * (g.rOut + 34), sy = g.cy + Math.sin(g.a0) * (g.rOut + 34);
+    ctx.fillText(['Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ'][S.idx % C.cycle.length] || String(S.idx + 1), sx, sy + 14);
     ctx.restore();
   }
-  if (!engaged && !(showHitbox || debug)) return;
-  ctx.save(); ctx.beginPath();
-  if (B.shape === 'circle') ctx.arc(P.x, P.y, B.radius, 0, Math.PI * 2); else { ctx.moveTo(P.x, P.y); ctx.arc(P.x, P.y, B.radius, face - a, face + a); ctx.closePath(); }
-  if (engaged) { ctx.fillStyle = S.state === 'HIT' ? 'rgba(255,225,120,0.22)' : 'rgba(255,225,120,0.1)'; ctx.fill(); }
-  if (showHitbox || debug) { ctx.setLineDash([12, 10]); ctx.strokeStyle = 'rgba(255,225,120,0.7)'; ctx.lineWidth = 3; ctx.stroke(); }
-  ctx.restore();
+  if (showHitbox || debug) {   // 디버그: 이번(또는 다음) 타 호 외곽 점선
+    const g = arcGeom(h.arc, S.state === 'READY' ? P.face : S.face, 0, 1);
+    ctx.save(); arcPath(g, g.rIn, g.rOut); ctx.setLineDash([12, 10]); ctx.strokeStyle = 'rgba(255,225,120,0.7)'; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
+  }
 }
 function drawAutoArrow() {   // 자동 진행 중: 캐릭터 앞 길 위 진행 방향 화살표(옅게)
   if (!G.auto.on || app !== 'play') return;
@@ -1674,14 +1818,16 @@ function frame(now) {
     acc = Math.min(CONFIG.sim.maxAccum, acc + rdt);
     while (acc >= st && app === 'play') {
       acc -= st;
-      if (G.hitstop > 0) G.hitstop = Math.max(0, G.hitstop - st * 1000);
+      if (G.hitstop > 0) { G.hitstop = Math.max(0, G.hitstop - st * 1000); G.hsGap = 0; }
       else {
+        G.hsGap += st;
         let ts = 1; if (G.slowT > 0) { ts = CONFIG.waves.clearSlowScale; G.slowT -= st; }
         update(st * ts);
       }
     }
   } else if (app === 'over' || app === 'clear') overT += rdt;
   if (titleShakeT > 0) titleShakeT -= rdt;
+  if (G && G.basicFx) { for (const f of G.basicFx) f.t += rdt; G.basicFx = G.basicFx.filter(f => f.t < f.life); }
   updateFx(rdt);
   render();
   requestAnimationFrame(frame);

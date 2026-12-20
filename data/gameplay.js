@@ -57,7 +57,10 @@ window.GAME_DATA = {
     spear_sweep: { name: '휩쓸기',   mul: 0.9, cooldown: 0.14, knock: 90,  hitstop: 40, breaks: ['h'] },
     spear_thrust:{ name: '찌르기',   mul: 1.6, cooldown: 0.16, knock: 170, hitstop: 50, breaks: ['d'] },
     // 기본공격(자동 발동·광역): 범위·모양은 무기 basic에. 속도 등급은 basicAttack.grade로 고정
-    sword_basic: { name: '기본 베기',   mul: 0.5,  cooldown: 1.42, knock: 50, hitstop: 20, breaks: [] },
+    // 검 기본공격 3단(기본공격 3단 기획 확정 2026-12-20). knock = 넉백 거리(px, knockScale 적용 전), bounceMul = 방패 튕김 넉백 배율
+    sword_basic1: { name: '발도 우로베기', mul: 0.40, knock: 50,  hitstop: 20, breaks: [] },
+    sword_basic2: { name: '좌로베기',      mul: 0.40, knock: 50,  hitstop: 20, breaks: [] },
+    sword_basic3: { name: '회전베기',      mul: 0.80, knock: 100, hitstop: 60, breaks: [], bounceMul: 1.5 },
     spear_basic: { name: '기본 찌르기', mul: 0.55, cooldown: 1.73, knock: 60, hitstop: 20, breaks: [] },
     spear_whirl: { name: '회전창',   mul: 1.1, cooldown: 0.45, knock: 70,  hitstop: 50, breaks: ['v'] }
   },
@@ -68,13 +71,36 @@ window.GAME_DATA = {
     //   length: 궤적 긴 쪽을 이 길이(px)로 맞춤(원형은 지름) / width: 띠 두께 / offset: 캐릭터 앞 거리(원형은 캐릭터 중심)
     //   angle: 궤적 추가 회전(°) / duration: 판정 지속(초) / hits: 같은 적을 스윙당 몇 번 / hitInterval: 다단히트 간격(초)
     sword: { name: '검', powerMul: 1.0, color: '#cfe8ff', gestureMap: { H_LINE: 'sword_sweep', DIAG: 'sword_slash', CIRCLE: 'sword_upper' },
-      // basic: 기본공격 영역(캐릭터 기준 고정). shape sector(부채꼴, arcDeg) | circle. 영역에 적이 1마리라도 들어오면 windup 뒤 영역 안 전부 타격
-      basic: { skill: 'sword_basic', shape: 'sector', radius: 280, arcDeg: 160, windup: 0.08, duration: 0.1, hits: 1 },
+      // basicCombo: 기본공격 콤보(다음 타 호 안에 적이 있으면 자동 발동, 1→2→3→1)
+      //   arc: from/to = 바라보는 방향 기준 각도(°, +=화면 시계), dir cw|ccw, rIn~rOut 고리, curve = 칼날 진행 곡선, bladeWidth = 이펙트 띠 폭
+      //   timing: windup(선딜)·active(판정)·recovery(후딜) 초, next = 이 타 시작 → 다음 타 시작 최소 간격
+      //   resetAfter: 후딜 끝부터 이 시간 안에 다음 타가 안 나오면 1타로 / feel.vib·shake: 이 타 적중 시만(없으면 0)
+      basicCombo: {
+        resetAfter: 1.2, resetOnHurt: false,
+        cycle: [
+          { id: 'drawSlashR', skill: 'sword_basic1',
+            arc: { kind: 'arc', from: -80, to: 80, dir: 'cw', rIn: 40, rOut: 280, bladeWidth: 46, curve: 'easeOutQuad' },
+            timing: { source: 'data', windup: 0.12, active: 0.10, recovery: 0.18, next: 1.0 }, hits: 1, hitInterval: 0,
+            fx: { color: '#e8f4ff', width: 46, trail: 0.35, life: 0.14 } },
+          { id: 'slashL', skill: 'sword_basic2',
+            arc: { kind: 'arc', from: 80, to: -80, dir: 'ccw', rIn: 40, rOut: 280, bladeWidth: 46, curve: 'easeOutQuad' },
+            timing: { source: 'data', windup: 0.10, active: 0.10, recovery: 0.20, next: 1.1 }, hits: 1, hitInterval: 0,
+            fx: { color: '#e8f4ff', width: 46, trail: 0.35, life: 0.14 } },
+          { id: 'spin', skill: 'sword_basic3',
+            arc: { kind: 'arc', from: -90, to: 270, dir: 'cw', rIn: 0, rOut: 360, bladeWidth: 64, curve: 'easeOutQuad' },
+            timing: { source: 'data', windup: 0.20, active: 0.24, recovery: 0.36, next: 1.8 }, hits: 1, hitInterval: 0,
+            fx: { color: '#fff4c8', width: 64, trail: 0.35, life: 0.18 }, feel: { vib: 12, shake: 4 } }
+        ]
+      },
+      // sheath: 대태도 발도·납도. drawOn = 칼집 상태에서 이 타가 나가면 발도 / drawSplit = 선딜 안 잡기·뽑기(합 = 1타 windup)
+      //   sheatheTime: 납도 시간(3타는 후딜 안에 포함) / cancelSheathe: 납도 중 적이 오면 바로 발도
+      sheath: { hand: 'left', drawOn: 0, drawSplit: [0.05, 0.07], sheatheAfter: ['comboEnd', 'reset', 'skillIdle'], sheatheTime: 0.24, cancelSheathe: true },
       hitbox: {
         H_LINE: { length: 520, width: 120, offset: 170, angle: 0, duration: 0.12, hits: 1, hitInterval: 0.1 },
         DIAG:   { length: 560, width: 100, offset: 160, angle: 0, duration: 0.12, hits: 1, hitInterval: 0.1 },
         CIRCLE: { length: 400, width: 110, offset: 0,   angle: 0, duration: 0.2,  hits: 2, hitInterval: 0.1 }
       } },
+    // 창: basicCombo 없음 → basic(단일 부채꼴)을 1타 콤보로 변환해 사용(창 3단 수치는 가안이라 미적용)
     spear: { name: '창', powerMul: 1.0, color: '#ffe0a0', gestureMap: { H_LINE: 'spear_sweep', DIAG: 'spear_thrust', CIRCLE: 'spear_whirl' },
       basic: { skill: 'spear_basic', shape: 'sector', radius: 360, arcDeg: 100, windup: 0.1, duration: 0.1, hits: 1 },
       hitbox: {
@@ -108,6 +134,15 @@ window.GAME_DATA = {
 
   // ---------- 기본공격 공통 ----------
   knockScale: 2.0,   // 모든 공격 넉백 거리 배율(2026-12-20 1.0→2.0). 개별 knock 값은 그대로 두고 여기서 일괄 조정
+  // 타격감 P0(타격감 기획): 히트스톱은 합산 대신 최대값, 끝난 지 chainWindow 안 재발생은 chainMul배, 1회 상한 cap(S등급 capS)
+  //   knock: 넉백 시간 T = clamp(t0 + 거리/perPx, tMin, tMax)초, easeOutCubic, 거리 상한 max, 맞는 중 재피격은 max(남은, 새) + 남은×restack
+  //   basic: 기본공격 적중 진동·떨림 0(타별 feel만), 처치 진동 killVib / audio: 마스터 컴프레서·동시 발음 상한·피치 흔들기
+  feel: {
+    hitstop: { cap: 110, capS: 120, chainWindow: 0.12, chainMul: 0.6 },
+    knock: { t0: 0.16, perPx: 1000, tMin: 0.18, tMax: 0.40, max: 360, restack: 0.2 },
+    basic: { killVib: 9 },
+    audio: { compThreshold: -18, compRatio: 4, compAttack: 0.003, compRelease: 0.12, maxVoices: 12, voiceLife: 0.3, pitchJitter: 0.04 }
+  },
   basicAttack: { enabled: true, aim: 'target-in-area', skillCancelsWindup: true, grade: 'C', showArea: 'engaged' },
 
   // ---------- 이동 (방향키 = 카메라/월드 이동, 캐릭터 화면 좌표는 고정) ----------
