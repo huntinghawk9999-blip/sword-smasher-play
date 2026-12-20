@@ -57,8 +57,8 @@ window.GAME_DATA = {
     spear_sweep: { name: '휩쓸기',   mul: 0.9, cooldown: 0.14, knock: 90,  hitstop: 40, breaks: ['h'] },
     spear_thrust:{ name: '찌르기',   mul: 1.6, cooldown: 0.16, knock: 170, hitstop: 50, breaks: ['d'] },
     // 기본공격(자동 발동·광역): 범위·모양은 무기 basic에. 속도 등급은 basicAttack.grade로 고정
-    sword_basic: { name: '기본 베기',   mul: 0.5,  cooldown: 0.6,  knock: 50, hitstop: 20, breaks: [] },
-    spear_basic: { name: '기본 찌르기', mul: 0.55, cooldown: 0.75, knock: 60, hitstop: 20, breaks: [] },
+    sword_basic: { name: '기본 베기',   mul: 0.5,  cooldown: 1.42, knock: 50, hitstop: 20, breaks: [] },
+    spear_basic: { name: '기본 찌르기', mul: 0.55, cooldown: 1.73, knock: 60, hitstop: 20, breaks: [] },
     spear_whirl: { name: '회전창',   mul: 1.1, cooldown: 0.45, knock: 70,  hitstop: 50, breaks: ['v'] }
   },
 
@@ -107,6 +107,7 @@ window.GAME_DATA = {
   ],
 
   // ---------- 기본공격 공통 ----------
+  knockScale: 2.0,   // 모든 공격 넉백 거리 배율(2026-12-20 1.0→2.0). 개별 knock 값은 그대로 두고 여기서 일괄 조정
   basicAttack: { enabled: true, aim: 'target-in-area', skillCancelsWindup: true, grade: 'C', showArea: 'engaged' },
 
   // ---------- 이동 (방향키 = 카메라/월드 이동, 캐릭터 화면 좌표는 고정) ----------

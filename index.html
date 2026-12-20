@@ -470,7 +470,7 @@ function applyHit(e, info) {
   e.hp -= info.power; e.flash = 0.09;
   if (G.dmgNums < CONFIG.particles.maxDamageNums) addText(String(Math.round(info.power)), e.x + rand(-20, 20), e.y - e.r - 10, '#fff', 40, 0.5, true);
   if (e.hp <= 0) { killEnemy(e, info.ang); return { type: 'kill', e, broke }; }
-  e.kb += info.knock; e.kbAng = info.kbAng ?? -Math.PI / 2;
+  e.kb += info.knock * (GD.knockScale ?? 1); e.kbAng = info.kbAng ?? -Math.PI / 2;
   if (info.launch) { e.zv = info.launch; e.stun = Math.max(e.stun, 0.55); }   // 올려베기: 띄우기
   return { type: broke ? 'break' : 'hit', e };
 }
