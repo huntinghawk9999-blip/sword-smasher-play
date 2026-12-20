@@ -1,0 +1,192 @@
+/* =====================================================================
+   스워드스매셔 — 게임플레이 데이터 (제스처·자동 조준·스킬·무기·장비·스킨·월드 연출)
+   밸런싱은 이 파일만 고친다. index.html CONFIG는 입력·레이아웃·적·웨이브 등 기존 수치.
+   JSON이 아니라 JS인 이유: index.html을 file://로 바로 열면 fetch(JSON)가 막힌다.
+   좌표 단위: 논리 px(1080×2340). 각도: 도(°).
+   ===================================================================== */
+window.GAME_DATA = {
+  // ---------- 제스처 인식 (손을 뗄 때 1회 판정) ----------
+  gestures: {
+    minLength: 140,            // 경로 길이 이 미만이면 FAIL('짧음')
+    circle: {
+      minRotationDeg: 260,     // 누적 회전각(부호 무시) 이상
+      maxClosure: 0.5,         // 시작-끝 거리 / 바운딩박스 긴 변 이하 (닫힌 정도)
+      minAspect: 0.4,          // 바운딩박스 짧은 변 / 긴 변 이상 (납작한 원 거절)
+      minDiam: 90, maxDiam: 900
+    },
+    line: {
+      minStraightness: 0.82,   // 순변위 / 경로 길이 이상이면 직선
+      minNet: 160              // 순변위 최소
+    },
+    horizontal: { maxAngle: 27 },              // |수평 대비 각| ≤ 27° → H_LINE  (밸런스 2026-12-19: 22→27, 거친 ㅡ(±20°+끝갈고리) 정답률 92→95%+)
+    diag: { minAngle: 28, maxAngle: 68, allowBackslash: true },  // '\'도 DIAG로 받을지 (밸런스 2026-12-19: minAngle 25→28, ㅡ 상한과 사각지대 없이 맞물리게)
+    onFail: 'feedback',        // 'feedback' = 패드에 실패 표시 / 'ignore' = 조용히 무시
+    labels: {                  // 화면 표시용
+      H_LINE: { icon: 'ㅡ', color: '#7fd8ff' },
+      DIAG:   { icon: '/',  color: '#ffd24a' },
+      CIRCLE: { icon: 'o',  color: '#ff7ae0' },
+      FAIL:   { icon: '×',  color: '#ff6a6a' }
+    },
+    failText: { short: '너무 짧아요', vertical: '세로선은 없어요', ambiguous: '모양이 애매해요', backslash: '역사선(\\)은 꺼져 있어요', cooldown: '쿨타임' }
+  },
+
+  // ---------- 자동 조준 ----------
+  targeting: {
+    tierRank: { boss: 3, elite: 2, normal: 1 },
+    // 위에서부터 비교. order: desc=클수록 강함, asc=작을수록 우선. tieOnly=true면 현재 타깃과 비교할 때 쓰지 않음(왔다 갔다 방지)
+    criteria: [
+      { key: 'tier',     order: 'desc' },
+      { key: 'maxHp',    order: 'desc' },      // 'hp'(남은 HP)로 바꿀 수 있음
+      { key: 'distance', order: 'asc', tieOnly: true }
+    ],
+    range: 1400,               // 플레이어로부터 최대 거리
+    minY: 150,                 // 이 y보다 위(화면 밖·HUD 뒤)면 조준 안 함
+    markerLerp: 18,            // 조준 마크 이동 속도(클수록 빠름)
+    noTargetAim: { x: 540, y: 700 }   // 적이 없을 때 헛스윙 방향
+  },
+
+  // ---------- 스킬 (판정 형태별 공통 인터페이스) ----------
+  // shape: sweep(가로 띠) | line(선분, 관통) | circle(원)
+  // origin: target(타깃 중심) | player(플레이어 중심)
+  // breaks: 방패병 방향 중 이 스킬이 깨는 것 (h=↔ ㅡ, d=⤢ /, v=○ o)
+  skills: {
+    // 위력·쿨타임·넉백·히트스톱·방패 파훼. 판정 영역(모양·크기)은 무기의 hitbox가 정한다. launch: 띄우기 세기
+    sword_sweep: { name: '가로베기', mul: 1.0, cooldown: 0.1,  knock: 110, hitstop: 45, breaks: ['h'] },
+    sword_slash: { name: '참격',     mul: 1.3, cooldown: 0.1,  knock: 130, hitstop: 50, breaks: ['d'] },
+    sword_upper: { name: '올려베기', mul: 1.5, cooldown: 0.25, knock: 60,  hitstop: 60, breaks: ['v'], launch: 950 },
+    spear_sweep: { name: '휩쓸기',   mul: 0.9, cooldown: 0.14, knock: 90,  hitstop: 40, breaks: ['h'] },
+    spear_thrust:{ name: '찌르기',   mul: 1.6, cooldown: 0.16, knock: 170, hitstop: 50, breaks: ['d'] },
+    // 기본공격(자동 발동·광역): 범위·모양은 무기 basic에. 속도 등급은 basicAttack.grade로 고정
+    sword_basic: { name: '기본 베기',   mul: 0.5,  cooldown: 0.6,  knock: 50, hitstop: 20, breaks: [] },
+    spear_basic: { name: '기본 찌르기', mul: 0.55, cooldown: 0.75, knock: 60, hitstop: 20, breaks: [] },
+    spear_whirl: { name: '회전창',   mul: 1.1, cooldown: 0.45, knock: 70,  hitstop: 50, breaks: ['v'] }
+  },
+
+  // ---------- 무기: 제스처 → 스킬 매핑 + 무기 배율 ----------
+  weapons: {
+    // hitbox[제스처]: 패드에 실제로 그린 궤적 모양을 그대로 키워 만든 판정 띠. 같은 제스처라도 무기마다 범위·모양이 다르다
+    //   length: 궤적 긴 쪽을 이 길이(px)로 맞춤(원형은 지름) / width: 띠 두께 / offset: 캐릭터 앞 거리(원형은 캐릭터 중심)
+    //   angle: 궤적 추가 회전(°) / duration: 판정 지속(초) / hits: 같은 적을 스윙당 몇 번 / hitInterval: 다단히트 간격(초)
+    sword: { name: '검', powerMul: 1.0, color: '#cfe8ff', gestureMap: { H_LINE: 'sword_sweep', DIAG: 'sword_slash', CIRCLE: 'sword_upper' },
+      // basic: 기본공격 영역(캐릭터 기준 고정). shape sector(부채꼴, arcDeg) | circle. 영역에 적이 1마리라도 들어오면 windup 뒤 영역 안 전부 타격
+      basic: { skill: 'sword_basic', shape: 'sector', radius: 280, arcDeg: 160, windup: 0.08, duration: 0.1, hits: 1 },
+      hitbox: {
+        H_LINE: { length: 520, width: 120, offset: 170, angle: 0, duration: 0.12, hits: 1, hitInterval: 0.1 },
+        DIAG:   { length: 560, width: 100, offset: 160, angle: 0, duration: 0.12, hits: 1, hitInterval: 0.1 },
+        CIRCLE: { length: 400, width: 110, offset: 0,   angle: 0, duration: 0.2,  hits: 2, hitInterval: 0.1 }
+      } },
+    spear: { name: '창', powerMul: 1.0, color: '#ffe0a0', gestureMap: { H_LINE: 'spear_sweep', DIAG: 'spear_thrust', CIRCLE: 'spear_whirl' },
+      basic: { skill: 'spear_basic', shape: 'sector', radius: 360, arcDeg: 100, windup: 0.1, duration: 0.1, hits: 1 },
+      hitbox: {
+        H_LINE: { length: 680, width: 70,  offset: 230, angle: 0, duration: 0.14, hits: 1, hitInterval: 0.1 },
+        DIAG:   { length: 760, width: 60,  offset: 280, angle: 0, duration: 0.1,  hits: 1, hitInterval: 0.1 },
+        CIRCLE: { length: 520, width: 90,  offset: 0,   angle: 0, duration: 0.3,  hits: 3, hitInterval: 0.09 }
+      } }
+  },
+
+  // ---------- 장비: 효과 목록 (trigger별 공통 훅) ----------
+  // trigger 'calc'  : 위력 계산 시 조건 충족하면 powerMul 곱함. cond: comboGte / targetTier
+  // trigger 'onHit' : 맞힐 때 상태이상 부여. status: burn(dps, dur)
+  equipment: {
+    fire_charm:  { name: '화염 부적',   effects: [{ trigger: 'onHit', status: 'burn', dps: 3, dur: 2.0 }] },
+    hunter_ring: { name: '사냥꾼 반지', effects: [{ trigger: 'calc', cond: { comboGte: 10 }, powerMul: 1.2 }] }
+  },
+
+  // ---------- 스킨: 외형만. 성능 키가 있으면 로더가 지우고 경고한다 ----------
+  skins: {
+    default: { name: '기본', sprite: 'hero', filter: 'none' },
+    crimson: { name: '진홍', sprite: 'hero', filter: 'hue-rotate(140deg) saturate(1.4)' }
+  },
+
+  // ---------- 빌드 프리셋 (타이틀에서 탭으로 순환) ----------
+  builds: [
+    { weapon: 'sword', equipment: ['fire_charm', 'hunter_ring'], skin: 'default' },
+    { weapon: 'spear', equipment: ['fire_charm', 'hunter_ring'], skin: 'default' },
+    { weapon: 'sword', equipment: [], skin: 'crimson' },
+    { weapon: 'spear', equipment: [], skin: 'crimson' }
+  ],
+
+  // ---------- 기본공격 공통 ----------
+  basicAttack: { enabled: true, aim: 'target-in-area', skillCancelsWindup: true, grade: 'C', showArea: 'engaged' },
+
+  // ---------- 이동 (방향키 = 카메라/월드 이동, 캐릭터 화면 좌표는 고정) ----------
+  move: {
+    speed: 300,        // 방향키 최대 이동 속도(월드 px/s)
+    curve: 1.5,        // 크기 곡선: 출력 = 크기^curve (살짝 밀면 천천히)
+    edgeMargin: 80,    // 길 가장자리 여유(월드 px)
+    maxBack: 300,      // 최대 진행도 대비 후진 허용 거리
+    arriveTol: 40,     // 끝점 도착 판정 거리
+    faceMove: true     // 조준 대상이 없으면 이동 방향으로 몸을 돌림
+  },
+
+  // ---------- 한 손가락 입력: 플로팅 방향키 ↔ 롱프레스 제스처 ----------
+  input: {
+    holdTime: 0.30,      // 제스처 모드 진입 홀드 시간(0.25~0.45)
+    holdTol: 18,         // 홀드 중 허용 이동(패드 px, 처음 닿은 점 기준). 넘으면 그 터치는 끝까지 방향키
+    holdArcDelay: 0.08,  // 홀드 진행 호 표시 시작
+    stickRadius: 120,    // 손잡이 최대 반경
+    stickDeadzone: 14,   // 이 안쪽은 이동 0
+    stickFollow: true,   // 반경 밖으로 나가면 받침 원이 따라감
+    haptic: { pattern: 15, fallback: 'flash+tick' },   // 진동(ms) / 미지원 시 대체 피드백
+    gestureText: '제스처', cancelText: '취소'
+  },
+
+  // ---------- 스테이지 (지금은 1개. map은 위 map을 쓴다) ----------
+  stages: [
+    { id: 's1', name: '임시 외길',
+      // 자동 진행(클리어 후 해금): route 'path' = map.path 중심선 / speed 'belt' = 웨이브 속도×map.speedMul(숫자면 고정 px/s)
+      // engageSpeedMul: 기본공격 영역에 적이 있을 때 전진 배율(0 = 멈춤) / engageMaxStop: 이 초를 넘게 멈추면 50% 속도로 전진
+      // resumeDelay: 방향키를 뗀 뒤 자동 전진 재개까지(초) / returnRate: 중심선 복귀 속도(px/s)
+      auto: { route: 'path', speed: 'belt', engageSpeedMul: 0, engageMaxStop: 3, resumeDelay: 1.0, returnRate: 400 } }
+  ],
+  save: { key: 'swordsmasher.save.v1' },
+
+  // ---------- 근접 전투 (캐릭터 고정, 제자리 베기) ----------
+  combat: {
+    swingTime: 0.2,            // 베기 모션 시간(초). 캐릭터 좌표는 절대 바뀌지 않는다
+    faceTurn: 14,              // 대기 중 조준 적 방향으로 몸을 돌리는 속도
+    playerRadius: 46, hitShake: 4,
+    whiffText: '헛스윙'
+  },
+
+  // ---------- 적 스폰 (사방·불규칙) ----------
+  spawn: {
+    sides: { top: 0.4, left: 0.2, right: 0.2, bottom: 0.2 },   // 가장자리별 등장 비중
+    edgeMargin: 70,                  // 화면 밖에서 등장하는 거리
+    clusterMin: 1, clusterMax: 4,    // 한 번에 나오는 무리 크기
+    clusterSpread: 160,              // 무리 안 흩어짐(px)
+    clusterStagger: 0.25,            // 무리 안 등장 시차(초)
+    intervalJitter: 0.45,            // 스폰 간격 ±비율
+    speedVar: 0.25                   // 개체 이동 속도 ±비율
+  },
+
+  // ---------- 임시 외길 맵 (정식 맵 데이터로 교체 예정) ----------
+  map: {
+    name: '임시 외길',
+    // 고정 쿼터뷰(yaw 45°) 기준: 월드 ↑(0,-1) = 화면 ↗ 대각선 / (1,-1) = 화면 → 가로 / (-1,-1) = 화면 ↑ / (-1,0) = 화면 ↖ 대각선 / (-1,1) = 화면 ← 가로
+    path: [[0, 0], [0, -1600], [1131, -2731], [1131, -3931], [282, -4780], [-1118, -4780], [-2249, -3649], [-3249, -3649], [-3956, -4356]],   // 월드 좌표 꼭짓점(시작→끝)
+    smooth: 3,                 // 꺾임 다듬기 횟수(클수록 완만한 곡선)
+    width: 640,                // 길 폭(월드 px)
+    view: { yaw: 45, tilt: 0.58 },   // 쿼터뷰: 바닥 회전각(°)·세로 눕힘 비율(작을수록 더 눕힘)
+    speedMul: 1.0,             // 카메라 전진 속도 = 웨이브 벨트 속도 × 이 값
+    groundLock: 0.4,           // 적이 땅에 붙어 카메라 이동만큼 밀리는 비율(1 = 완전 고정 지형)
+    pathSpawn: 0.45,           // 스폰 중 길 앞쪽(안쪽 진행 구간)에서 나오는 비율, 나머지는 가장자리
+    spawnAhead: [450, 800],    // 길 앞쪽 스폰 거리 범위(월드 px)
+    minAheadDot: 0.2,          // 가장자리 스폰 허용 방향: 진행 방향과의 cos ≥ 이 값(0 = 옆까지, 뒤쪽은 항상 금지)
+    endLabel: '도착!'
+  },
+
+  // ---------- 월드 이동감 연출 ----------
+  world: {
+    scrollAxis: 'vertical',    // 현재 vertical만 구현 (적이 위→아래, 플레이어 하단 고정)
+    farSpeedMul: 0.12,         // 먼 배경(산·하늘) 스크롤 배율
+    sideSpeedMul: 1.0,         // 옆 지형(기둥·나무)
+    floorTile: 120,            // 바닥 타일 간격
+    groundTile: 220,           // 쿼터뷰 잔디 바둑판 크기
+    roadDepth: 22,             // 길 두께(옆면) 표시 높이
+    sideGap: 260,              // 옆 지형 오브젝트 간격
+    run: { freq: 9, bob: 7, lean: 0.05 },           // 달리기 모션
+    dust: { interval: 0.09, life: 0.45, size: [10, 22] },
+    speedLines: { count: 10, minBelt: 200, alpha: 0.18 }
+  }
+};
