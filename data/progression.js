@@ -8,7 +8,8 @@ window.GAME_PROG = {
     power: { base: 100, rate: 1.028 },   // 권장 전투력(스테이지 선택 표시)
     steel: { base: 1,   step: 20 }       // STEEL(N) = 1 + ⌊N/20⌋
   },
-  block: {    // 10칸 묶음 안 위치별 역할(1~10). 맵의 마지막 칸은 보스
+  block: {
+    devOpenMaps: true,   // 개발·테스트용: 다음 맵 1칸을 앞 맵 보스 없이 열어 둠(출시 전 false)    // 10칸 묶음 안 위치별 역할(1~10). 맵의 마지막 칸은 보스
     size: 10, mapSize: 100,
     roles: { 3: 'branch', 7: 'branch', 10: 'midboss' },   // 나머지 'normal'
     length: { normal: [2400, 3000], branch: [3000, 3600], midboss: 1600, boss: 1200 },   // midboss·boss는 공터 앞 동선

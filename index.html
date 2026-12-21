@@ -127,6 +127,7 @@ const GD = window.GAME_DATA;
 const GP = window.GAME_PROG, GACHA = window.GAME_GACHA;
 GD.stages = window.GAME_SEGMENTS.samples;   // 견본 스테이지(s1~s4). 실제 칸은 stageInfo('map01:n') → buildStage
 Object.assign(GD.items, GACHA.items);
+Object.assign(GD.zones, GD.zones2);
 const tierOf = e => e.tier || CONFIG.enemies[e.type].tier || 'normal';   // 정예·대장은 적마다 tier를 따로 가짐
 { const S = GP.slots.bar, R = L.padRect; L.slotBar = S; L.padTop = Math.round(L.H * 2 / 3); Object.assign(R, { x0: 0, x1: L.W, y0: L.padTop, y1: S.y - S.gap }); L.battleBottom = L.railTop = L.railBottom = L.H; }   // 트랙패드 박스 없음: 전투 화면이 전체, 하단 1/3이 보이지 않는 입력 영역(기준점은 슬롯 줄 위 영역의 정중앙)   // 패드 높이 → 레일·전투 화면 경계 자동 계산
 function padCenter() { const R = L.padRect; return { x: (R.x0 + R.x1) / 2, y: (R.y0 + 10 + R.y1) / 2 }; }   // 그려지는 패드(위 10px 여백 제외)의 정중앙
@@ -1574,19 +1575,33 @@ function roadRuns(P, M, a, b) {   // 폭이 같은 구간끼리 묶은 점 목�
   for (const q of subPts(P, a, b)) { const w = roadW(q.s, M); if (cur && cur.w === w) cur.pts.push(q); else { if (cur) cur.pts.push(q); cur = { w, pts: [q] }; out.push(cur); } }
   return out;
 }
+const BGI = {};
+function bgImg(id) {   // 배경 이미지: 로드 전·실패면 null(그 자리는 Canvas 폴백)
+  let b = BGI[id]; if (!b) { const im = new Image(); b = BGI[id] = { im, ok: false, bad: false }; im.onload = () => { if (im.naturalWidth > 0) b.ok = true; else b.bad = true; }; im.onerror = () => { b.bad = true; }; im.src = GD.bgImages.dir + id + '.png'; }
+  return b.ok ? b.im : null;
+}
+function bgSize(id, im) { const D = GD.bgImages.items[id] || {}, a = im ? im.width / im.height : 0.7; return D.w ? { w: D.w, h: D.w / a } : { w: (D.h || 200) * a, h: D.h || 200 }; }
 const BAND = {};
 function bandFor(Z) {   // 1~3층(하늘·먼 산·중경)은 구역마다 한 번 오프스크린에 그려 두고 가로로 밀기만 한다(아래쪽은 투명하게 지면으로 녹임)
-  if (BAND[Z.sky]) return BAND[Z.sky];
+  const MI = Z.mid.img ? bgImg(Z.mid.img) : null, key = Z.sky + (MI ? ':img' : '');
+  if (BAND[key]) return BAND[key];
   const W = L.W, H = 330, mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
-  const fade = g => { g.globalCompositeOperation = 'destination-in'; const f = g.createLinearGradient(0, 0, 0, H); f.addColorStop(0, '#000'); f.addColorStop(0.72, '#000'); f.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = f; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over'; };
+  const fade = g => { g.globalCompositeOperation = 'destination-in'; const f = g.createLinearGradient(0, 0, 0, H); f.addColorStop(0, '#000'); f.addColorStop(0.72, '#000'); f.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = f; g.fillRect(0, 0, g.canvas.width, H); g.globalCompositeOperation = 'source-over'; };
   const sky = mk(), far = mk(), mid = mk(); let g = sky.getContext('2d');
   const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, Z.sky[0]); gr.addColorStop(1, Z.sky[1]); g.fillStyle = gr; g.fillRect(0, 0, W, H);
-  g.fillStyle = 'rgba(255,255,255,0.18)'; for (let i = 0; i < 5; i++) { g.beginPath(); g.ellipse(hash(i + 40) * W, 170 + hash(i + 50) * 50, 120 + hash(i + 60) * 90, 10, 0, 0, Math.PI * 2); g.fill(); }   // 구름 띠
+  if (Z.stars) { g.fillStyle = 'rgba(232,236,244,0.7)'; for (let i = 0; i < 60; i++) g.fillRect(hash(i + 300) * W, hash(i + 400) * 200, 2 + (i % 3 === 0), 2 + (i % 3 === 0)); }
+  if (Z.moon) { g.fillStyle = 'rgba(232,236,244,0.9)'; g.beginPath(); g.arc(880, 70, 34, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = Z.stars ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.18)'; for (let i = 0; i < 5; i++) { g.beginPath(); g.ellipse(hash(i + 40) * W, 170 + hash(i + 50) * 50, 120 + hash(i + 60) * 90, 10, 0, 0, Math.PI * 2); g.fill(); }   // 구름 띠
   fade(g);
   g = far.getContext('2d'); g.fillStyle = Z.far; g.beginPath(); g.moveTo(0, H);   // 먼 산: 주기 W인 사인 합(이음새 없음)
   for (let x = 0; x <= W; x += 8) { const t = x / W * Math.PI * 2; g.lineTo(x, 215 - 40 * Math.sin(t * 2 + 1) - 26 * Math.sin(t * 5 + 2) - 10 * Math.sin(t * 11)); }
   g.lineTo(W, H); g.closePath(); g.fill(); fade(g);
   g = mid.getContext('2d'); g.fillStyle = Z.mid.color; const K = Z.mid.kind;
+  if (MI) {   // 생성 중경 띠: 가로 W로 맞추고 아래 맞춤, 두 번째 칸은 좌우 반전(이음새가 거울처럼 맞물림). 그림은 그대로
+    mid.width = W * 2; g = mid.getContext('2d'); const dh = MI.height * W / MI.width, y = H - dh;
+    g.drawImage(MI, 0, y, W, dh); g.save(); g.translate(W * 2, 0); g.scale(-1, 1); g.drawImage(MI, 0, y, W, dh); g.restore(); fade(g);
+    return BAND[key] = { sky, far, mid };
+  }
   for (const ox of [-W, 0, W]) {   // 좌우로 한 번씩 더 그려 이음새 없게
     if (K === 'bamboo') for (let i = 0; i < 40; i++) { const x = ox + i * 27 + hash(i) * 12, top = 150 + hash(i + 9) * 80; g.fillRect(x, top, 7, H - top); }
     else if (K === 'roofs') for (let i = 0; i < 8; i++) { const x = ox + i * 135 + hash(i) * 30, y = 250 + hash(i + 3) * 20; g.fillRect(x + 10, y, 80, H - y); g.beginPath(); g.moveTo(x - 14, y + 4); g.lineTo(x + 50, y - 38); g.lineTo(x + 114, y + 4); g.closePath(); g.fill(); }
@@ -1594,7 +1609,7 @@ function bandFor(Z) {   // 1~3층(하늘·먼 산·중경)은 구역마다 한 �
     else if (K === 'castle') { g.fillRect(ox, 268, W, H); for (let i = 0; i < 27; i++) g.fillRect(ox + i * 40, 256, 22, 14); g.fillRect(ox + 640, 170, 120, 100); g.beginPath(); g.moveTo(ox + 610, 176); g.lineTo(ox + 700, 128); g.lineTo(ox + 790, 176); g.closePath(); g.fill(); g.fillRect(ox + 660, 110, 80, 22); g.beginPath(); g.moveTo(ox + 640, 114); g.lineTo(ox + 700, 84); g.lineTo(ox + 760, 114); g.closePath(); g.fill(); }
   }
   g.fillRect(0, 296, W, H); fade(g);
-  return BAND[Z.sky] = { sky, far, mid };
+  return BAND[key] = { sky, far, mid };
 }
 function drawWorld() {   // 4층 지면·길(투영) + 1~3층 원경(화면) + 진행도. 5층 소품은 G.props에 모아 drawBattle에서 적과 같이 그린다
   const Wd = GD.world, M = MAP, Z = M.zone || ZONE0, B = L.battleBottom, C = G.cam, P = G.pl;
@@ -1648,19 +1663,23 @@ function drawWorld() {   // 4층 지면·길(투영) + 1~3층 원경(화면) + �
     const q = pathAt(d), nx = -Math.sin(q.ang), ny = Math.cos(q.ang), n = Math.round(d / SG);
     for (const sd of [-1, 1]) {
       const hh = hash(n * 2 + (sd > 0 ? 1 : 0)), off = sd * (roadW(d) / 2 + 90 + hh * 220), wx = q.x + nx * off, wy = q.y + ny * off, p = toScreen(wx, wy, C);
+      if (Z.props) { if (p.x > -260 && p.x < L.W + 260 && p.y > -150 && p.y < B + 600 && !onAlt(wx, wy)) props.push(imgPropAt(Z, d, n, sd, hh, p, toScreen(q.x, q.y, C))); continue; }
       if (p.x > -100 && p.x < L.W + 100 && p.y > -150 && p.y < B + 250 && !onAlt(wx, wy)) props.push(propOf(hh < 0.55 ? kind : (kind === 'banner' ? 'rock' : kind === 'rock' ? 'tree' : 'rock'), p.x, p.y, hh, n * 2 + sd));
     }
   }
+  if (Z.gate && Math.abs(Z.gate.at - C.s) < 2600 && Z.gate.at < PATH.len - 400) { const q = pathAt(Z.gate.at), p = toScreen(q.x, q.y, C); props.push(imgProp(Z.gate.img, p.x, p.y + 30, 0, 0)); }   // 길을 가로지르는 대문(유곽)
   if (PATH.len - C.s < 3000 && G.stage.endProp) {   // 끝점 소품: 길 양쪽 기둥 위치를 투영해서 세운다
     const E = pathAt(PATH.len), nx = -Math.sin(E.ang), ny = Math.cos(E.ang), w = roadW(PATH.len) / 2, at = o => toScreen(E.x + nx * o, E.y + ny * o, C), K = G.stage.endProp;
     if (K === 'torii' || K === 'gate') { const l = at(-w - 30), r = at(w + 30); props.push(Object.assign(propOf(K, (l.x + r.x) / 2, Math.max(l.y, r.y), 0, 0), { l, r, w: Math.abs(l.x - r.x) / 2 + 60, h: 320 })); }
     else if (K === 'lantern') for (const sd of [-1, 1]) { const p = at(sd * (w + 70)); props.push(Object.assign(propOf('lantern', p.x, p.y, 0.5, sd), { k: 1.7, w: 55, h: 230 })); }
+    else if (K.startsWith('img:')) { const id = K.slice(4), D = GD.bgImages.items[id]; const p = D.w > 600 ? at(0) : at(w + 230); props.push(imgProp(id, p.x, p.y + (D.w > 600 ? 30 : 0), 0, 0)); }
     else if (K === 'tower') { const p = at(w + 230); props.push(Object.assign(propOf('tower', p.x, p.y, 0, 0), { w: 90, h: 360 })); }
   }
   G.props = props;
+  if (Z.night) drawNight(Z, props);
   // 1~3층 원경: 화면 위쪽 띠. 먼 산 ×0.12, 중경 ×0.4로 카메라 가로 이동을 따라 밀림
   if (Z.sky) {
-    const Bd = bandFor(Z), cx = (C.x - C.y) * Math.SQRT1_2, slide = (img, k) => { const ox = ((-cx * k) % L.W + L.W) % L.W; ctx.drawImage(img, ox - L.W, 0); ctx.drawImage(img, ox, 0); };
+    const Bd = bandFor(Z), cx = (C.x - C.y) * Math.SQRT1_2, slide = (img, k) => { const w = img.width, ox = ((-cx * k) % w + w) % w; ctx.drawImage(img, ox - w, 0); ctx.drawImage(img, ox, 0); };
     ctx.drawImage(Bd.sky, 0, 0); slide(Bd.far, Wd.farSpeedMul); slide(Bd.mid, 0.4);
   }
   const g = ctx.createLinearGradient(0, 0, 0, 500);
@@ -1669,6 +1688,28 @@ function drawWorld() {   // 4층 지면·길(투영) + 1~3층 원경(화면) + �
   const pr = C.s / PATH.len, by = L.hudH + 16;   // 진행도
   ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(140, by, 800, 14); ctx.fillStyle = '#7fffb0'; ctx.fillRect(140, by, 800 * pr, 14);
   ctx.font = '26px ' + FONT; ctx.textAlign = 'center'; ctx.fillStyle = '#eef4ee'; ctx.fillText(M.name + '  ·  남은 ' + Math.ceil((PATH.len - C.s) / 60) + 'm', 540, by + 46);
+}
+function imgProp(id, x, y, hh, n) { const im = bgImg(id), S = bgSize(id, im); return { kind: 'img', img: id, x, y, hh, n, w: S.w / 2, h: S.h, dw: S.w, dh: S.h, k: 1 }; }
+function imgPropAt(Z, d, n, sd, hh, p, rc) {   // 건물은 2칸에 1개(양쪽 엇갈림), 사이엔 작은 소품. 길보다 화면 아래쪽(120px 넘게)이면 낮은 소품만
+  const P = Z.props, pick = a => a[Math.floor(hh * 7919) % a.length], big = (n + (sd > 0 ? 1 : 0)) % 2 === 0;
+  let id = big ? pick(P.big) : pick(P.small);
+  if (p.y - rc.y > 120 && bgSize(id, bgImg(id)).h > 130) id = pick(P.low);
+  return imgProp(id, p.x, p.y, hh, n * 2 + sd);
+}
+let NIGHT = null;
+function drawNight(Z, props) {   // 어둠 막(캐릭터 둘레 360은 절반) + 등불 소품 밑 빛 웅덩이(최대 24). 블렌드 모드 없이 source-over만
+  const N = Z.night, B = L.battleBottom;
+  if (!NIGHT || NIGHT.d !== N.dark) {
+    const c = document.createElement('canvas'); c.width = L.W; c.height = B; const g = c.getContext('2d'), P = L.player;
+    g.fillStyle = 'rgba(10,12,28,' + N.dark + ')'; g.fillRect(0, 0, L.W, B);
+    g.globalCompositeOperation = 'destination-out'; const rg = g.createRadialGradient(P.x, P.y, 0, P.x, P.y, 360); rg.addColorStop(0, 'rgba(0,0,0,0.5)'); rg.addColorStop(0.8, 'rgba(0,0,0,0.5)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, L.W, B);
+    const pc = document.createElement('canvas'); pc.width = 256; pc.height = 148; const pg = pc.getContext('2d'), pr = pg.createRadialGradient(128, 128, 0, 128, 128, 128);
+    pr.addColorStop(0, 'rgba(255,179,90,0.42)'); pr.addColorStop(1, 'rgba(255,179,90,0)'); pg.setTransform(1, 0, 0, 148 / 256, 0, 0); pg.fillStyle = pr; pg.fillRect(0, 0, 256, 256);
+    NIGHT = { d: N.dark, mask: c, pool: pc };
+  }
+  ctx.drawImage(NIGHT.mask, 0, 0);
+  let k = 0; for (const o of props) if (o.kind === 'img' && N.lights.includes(o.img) && k++ < 24) { const s = o.dw / 256 * 1.6 + 0.6; ctx.drawImage(NIGHT.pool, o.x - 128 * s, o.y - 74 * s, 256 * s, 148 * s); }
 }
 function propOf(kind, x, y, hh, n) {   // w·h: 가림 판정용 대략 크기(화면 px)
   const S = { bamboo: [40, 270], lantern: [30, 130], banner: [30, 220], rock: [30, 50], tree: [45, 120], torii: [200, 320], gate: [200, 240], tower: [90, 360] }[kind] || [40, 120];
@@ -1681,6 +1722,14 @@ function propAlpha(o, ens) {   // 캐릭터(반지름 360 안 앞쪽 소품)나 
   return 1;
 }
 function drawProp(o, al) {
+  if (o.kind === 'img') {
+    const im = bgImg(o.img);
+    if (im) { ctx.save(); ctx.globalAlpha = al; ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(o.x, o.y, o.dw * 0.38, o.dw * 0.38 * VIEW.tilt, 0, 0, Math.PI * 2); ctx.fill(); ctx.drawImage(im, o.x - o.dw / 2, o.y - o.dh, o.dw, o.dh); ctx.restore(); return; }
+    const fb = (GD.bgImages.items[o.img] || {}).fb || 'tree';
+    if (fb === 'house') { ctx.save(); ctx.globalAlpha = al; const w = o.dw * 0.8, h = o.dh * 0.75, Z = MAP.zone || ZONE0; ctx.fillStyle = Z.side; ctx.fillRect(o.x - w / 2, o.y - h, w, h); ctx.fillStyle = Z.mid.color; ctx.beginPath(); ctx.moveTo(o.x - w / 2 - 30, o.y - h + 10); ctx.lineTo(o.x, o.y - o.dh); ctx.lineTo(o.x + w / 2 + 30, o.y - h + 10); ctx.closePath(); ctx.fill(); ctx.fillStyle = 'rgba(255,208,138,0.55)'; ctx.fillRect(o.x - w / 4, o.y - h * 0.7, w / 2, h * 0.18); ctx.restore(); return; }
+    o = Object.assign({}, o, { kind: fb, k: 1 });
+    if (fb === 'gate' || fb === 'torii') { o.l = { x: o.x - o.dw / 2, y: o.y }; o.r = { x: o.x + o.dw / 2, y: o.y }; }
+  }
   const { x, y, hh } = o, k = o.k || 1; ctx.save(); ctx.globalAlpha = al;
   ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(x, y, 40 * k, 40 * k * VIEW.tilt, 0, 0, Math.PI * 2); ctx.fill();
   const R = (cx, cy, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(cx - w / 2, cy - h, w, h); }, beam = (a, b, dy, lw, c, ext) => { const dx = (b.x - a.x) * ext, dyy = (b.y - a.y) * ext; ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(a.x - dx, a.y - dyy - dy); ctx.lineTo(b.x + dx, b.y + dyy - dy); ctx.stroke(); };
@@ -1720,9 +1769,19 @@ function drawProp(o, al) {
   }
   ctx.restore();
 }
+function drawFGImgs(F, t) {   // 전경 이미지는 화면 위 140~400 띠와 좌우 가장자리에만
+  const C = G.cam, cx = (C.x - C.y) * Math.SQRT1_2 * 1.2;
+  for (const id of F.imgs) {
+    const im = bgImg(id); if (!im) continue;
+    if (id === 'lanternline') { const w = 900, h = im.height * w / im.width, per = 1180, ox = ((-cx) % per + per) % per; for (let x = ox - per; x < L.W; x += per) ctx.drawImage(im, x + 140, L.hudH + 30, w, h); }
+    else if (id === 'petals') { const h = 260, w = im.width * h / im.height; ctx.drawImage(im, L.W - w * 0.62, L.hudH - 60, w * 0.62, h * 0.62 * 1.0); ctx.save(); ctx.scale(-1, 1); ctx.drawImage(im, -w * 0.5, L.hudH - 50, w * 0.5, h * 0.5); ctx.restore(); }   // 가지가 잘린 쪽(원본 오른쪽·위)을 화면 가장자리에 붙임
+    else if (id === 'embers') { const w = L.W, h = im.height * w / im.width; ctx.save(); ctx.beginPath(); ctx.rect(0, L.hudH, L.W, 280); ctx.clip(); ctx.globalAlpha = 0.8; for (let yy = L.hudH - (t * 40) % h; yy < L.hudH + 280; yy += h) ctx.drawImage(im, 0, yy, w, h); ctx.restore(); }
+  }
+}
 function drawFG() {   // 6층 전경: 화면 위 140~400 띠와 좌우 가장자리 100px에만(캐릭터·기본공격 범위는 비움). 시간으로 위치를 계산해 상태 없음
   const Z = MAP.zone; if (!Z || !Z.fg) return;
   const F = Z.fg, t = G.t, H = L.battleBottom - L.hudH;
+  if (F.imgs) drawFGImgs(F, t);
   ctx.save(); ctx.fillStyle = F.color;
   for (let i = 0; i < 30; i++) {
     const h1 = hash(i * 7 + 1), h2 = hash(i * 7 + 2), h3 = hash(i * 7 + 3), zone = i % 3, run = h2 * 1000 + t * (24 + h3 * 30);
@@ -1731,6 +1790,7 @@ function drawFG() {   // 6층 전경: 화면 위 140~400 띠와 좌우 가장자
     else { x = (zone === 1 ? 0 : L.W - 100) + h1 * 100; y = L.hudH + (run * 2) % H; }
     x += Math.sin(t * (0.8 + h2) + i) * 14;
     if (F.kind === 'firefly') { ctx.globalAlpha = 0.35 + 0.55 * Math.max(0, Math.sin(t * (1.5 + h3) + i * 2)); ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill(); }
+    else if (F.kind === 'ember') { ctx.globalAlpha = 0.5 + 0.4 * Math.sin(t * 3 + i); ctx.fillRect(x, (y - t * 30 % 260 + 260) % 260 + L.hudH, 4, 4); }
     else if (F.kind === 'dust') { ctx.globalAlpha = 0.45; ctx.fillRect(x, y, 5 + h3 * 4, 5 + h3 * 4); }
     else { ctx.globalAlpha = 0.75; ctx.save(); ctx.translate(x, y); ctx.rotate(t * (1 + h3) + i); ctx.beginPath(); ctx.ellipse(0, 0, F.kind === 'petal' ? 7 : 12, F.kind === 'petal' ? 5 : 4, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
   }
@@ -2381,7 +2441,7 @@ function weaponInfo(wid) {   // 무기 데이터에서 바로 읽는 사거리·
 function stageInfo(id) { return GD.stages.find(st => st.id === id) || (/^map\d+:\d+$/.test(id || '') ? buildStage(...id.split(':')) : null); }   // 'map01:37' = 맵 1의 37칸
 function stageOpen(id) {   // 1칸은 열림(다음 맵은 앞 맵 보스를 깨야), 나머지는 앞 칸을 깨야 열림
   const st = stageInfo(id); if (!st || !st.n) return !!st; if (st.n > 1) return !!SAVE.cleared[st.mapId + ':' + (st.n - 1)];
-  const i = GAME_MAP_ORDER.indexOf(st.mapId); return i <= 0 || !!SAVE.cleared[GAME_MAP_ORDER[i - 1] + ':' + GP.block.mapSize];
+  const i = GAME_MAP_ORDER.indexOf(st.mapId); return i <= 0 || GP.block.devOpenMaps || !!SAVE.cleared[GAME_MAP_ORDER[i - 1] + ':' + GP.block.mapSize];
 }
 function drawTabBar(active) {
   ctx.fillStyle = '#121017'; ctx.fillRect(0, 2080, L.W, 260); ctx.fillStyle = '#3a3545'; ctx.fillRect(0, 2080, L.W, 2);

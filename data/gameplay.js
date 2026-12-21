@@ -202,6 +202,25 @@ window.GAME_DATA = {
     cliff:  { sky: ['#585c63', '#a3a7ad'], far: '#44474e', mid: { kind: 'crags', color: '#2e3035' }, grass: '#1d1d21', check: 'rgba(255,255,255,0.03)', road: '#3b352d', edge: '#6a6052', side: '#100e0e', prop: 'rock', fg: { kind: 'dust', color: '#b9a888' } },
     hill:   { sky: ['#9a6a4a', '#e0c39a'], far: '#6a523f', mid: { kind: 'castle', color: '#372b25' }, grass: '#25211a', check: 'rgba(255,220,160,0.045)', road: '#403a30', edge: '#7a6c56', side: '#16130e', prop: 'banner', fg: { kind: 'petal', color: '#f2b7c4' } }
   },
+  // 2챕터 성하 마을(기획: 기와 거리·유곽 배경 기획안). props: big=건물(2칸에 1개)·small=그 사이·low=길보다 화면 아래쪽 가장자리용(130px 이하)
+  // night: 어둠 막 알파(캐릭터 둘레 360은 절반) + lights 소품 밑 빛 웅덩이 / mid.img·fg.imgs: assets/bg/ch2 이미지(실패 시 Canvas 폴백)
+  zones2: {
+    machi:  { sky: ['#7a4a52', '#e0a477'], far: '#5a4a48', mid: { kind: 'roofs', color: '#3a3436', img: 'mid_dusk' }, grass: '#2a2422', check: 'rgba(255,220,180,0.04)', road: '#8a7862', edge: '#b9a58a', side: '#16110e',
+              props: { big: ['machiya'], small: ['nobori', 'andon'], low: ['andon'] }, fg: { kind: 'petal', color: '#f2b7c4', imgs: ['petals'] } },
+    canal:  { sky: ['#3e3a5c', '#b0707a'], far: '#3a3450', mid: { kind: 'roofs', color: '#2c2a38', img: 'mid_dusk' }, grass: '#2a2a36', check: 'rgba(140,170,220,0.05)', road: '#7a7066', edge: '#9a8e80', side: '#141018',
+              props: { big: ['machiya_night', 'yanagi'], small: ['chochin'], low: ['andon'] }, night: { dark: 0.2, lights: ['chochin', 'andon', 'machiya_night'] }, fg: { kind: 'firefly', color: '#e8f27a' } },
+    yukaku: { sky: ['#141522', '#3a2a44'], far: '#241e30', mid: { kind: 'roofs', color: '#1d1a26', img: 'mid_night' }, grass: '#2c2626', check: 'rgba(255,200,140,0.035)', road: '#6e655f', edge: '#8a7f78', side: '#100c12', stars: true,
+              props: { big: ['chaya'], small: ['chochin'], low: ['andon'] }, gate: { at: 1200, img: 'omon' }, night: { dark: 0.45, lights: ['chochin', 'andon', 'chaya'] }, fg: { kind: 'ember', color: '#ffcf7a', imgs: ['lanternline', 'embers'] } },
+    roof:   { sky: ['#0f1424', '#2c3550'], far: '#1c2234', mid: { kind: 'castle', color: '#11141e', img: 'mid_night' }, grass: '#1a1d2a', check: 'rgba(200,210,255,0.03)', road: '#56596a', edge: '#6c6f7c', side: '#0a0c12', stars: true, moon: true,
+              props: { big: ['onigawara'], small: ['chochin'], low: ['andon'] }, night: { dark: 0.4, lights: ['chochin', 'andon'] }, fg: { kind: 'petal', color: '#f2b7c4', imgs: ['petals'] } }
+  },
+  // 배경 이미지(assets/bg/<dir>/<id>.png). 화면 크기: w 또는 h 하나만 주면 원본 비율로. fb: 로드 실패 시 Canvas 폴백 모양
+  bgImages: { dir: 'assets/bg/ch2/', items: {
+    machiya: { h: 460, fb: 'house' }, machiya_night: { h: 460, fb: 'house' }, chaya: { h: 480, fb: 'house' }, nobori: { h: 200, fb: 'banner' },
+    andon: { h: 100, fb: 'lantern' }, chochin: { h: 200, fb: 'lantern' }, yanagi: { h: 300, fb: 'tree' }, onigawara: { h: 170, fb: 'house' },
+    omon: { w: 760, fb: 'gate' }, bridge_rail: { w: 420, fb: 'gate' }, yagura: { h: 380, fb: 'tower' },
+    mid_dusk: {}, mid_night: {}, lanternline: {}, petals: {}, embers: {}
+  } },
   save: { key: 'swordsmasher.save.v1' },
 
   // ---------- 적 근접 공격 (접촉 피해 없음: 짧은 사정거리까지 다가와 예고 → 판정 → 후딜) ----------
