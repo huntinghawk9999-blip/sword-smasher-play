@@ -198,6 +198,29 @@ window.GAME_DATA = {
   // ---------- 적 근접 공격 (접촉 피해 없음: 짧은 사정거리까지 다가와 예고 → 판정 → 후딜) ----------
   // range: 몸 가장자리 사이 공격 시작 거리(px) / windup: 예고(패링 판정 기준 구간) / active: 판정 구간(이때 사정거리+hitTol 안이면 피해 1회)
   // recover: 후딜 / cooldown: 다음 공격까지 / damage: 피해 / 넉백·경직·공중이면 예고 취소
+  // ---------- 로비·캐릭터·가방 UI (기획안 '기본 게임 구성·UI 흐름' 2026-12-21) ----------
+  // 이번 단계는 화면과 장착까지. 전투력·보상·강화·분해·드롭·자동 시전은 자리만(다음 단계에서 밸런스와 함께)
+  items: {
+    odachi_basic: { slot: 'weapon',    weapon: 'sword', name: '수련용 대태도', rarity: 1, atk: 10 },
+    spear_basic:  { slot: 'weapon',    weapon: 'spear', name: '수련용 창',     rarity: 1, atk: 10 },
+    cloth_armor:  { slot: 'armor',     name: '남색 전투복', rarity: 1, hp: 20 },
+    fire_charm:   { slot: 'accessory', name: '화염 부적',   rarity: 2, equip: 'fire_charm' },    // equipment 효과 훅 그대로
+    hunter_ring:  { slot: 'accessory', name: '사냥꾼 반지', rarity: 2, equip: 'hunter_ring' }
+  },
+  slots: [ { key: 'weapon', name: '무기', type: 'weapon' }, { key: 'armor', name: '방어구', type: 'armor' },
+           { key: 'acc1', name: '장신구 1', type: 'accessory' }, { key: 'acc2', name: '장신구 2', type: 'accessory' } ],
+  rarity: { 1: { name: '일반', color: '#99aaaa' }, 2: { name: '희귀', color: '#4ea8ff' }, 3: { name: '영웅', color: '#c06bff' }, 4: { name: '전설', color: '#ffb43a' } },
+  ui: {
+    startInv: ['odachi_basic', 'spear_basic', 'cloth_armor', 'fire_charm', 'hunter_ring'],
+    startEquip: { weapon: 'odachi_basic', armor: 'cloth_armor', acc1: 'fire_charm', acc2: 'hunter_ring' },
+    chapter: '챕터 1',
+    stageSlots: [ { id: 's1', code: '1-1' }, { code: '1-2', name: '갈림길' }, { code: '1-3', name: '무너진 외길' }, { code: '1-4', name: '궁수 언덕' } ],   // id 없는 칸 = 준비 중(잠김)
+    stageEnemies: { s1: ['grunt', 'runner', 'shield', 'archer'] },
+    lobbyHeroSize: 900,
+    bagFilters: [['all', '전체'], ['weapon', '무기'], ['armor', '방어구'], ['accessory', '장신구'], ['material', '재료']],
+    tabs: [['char', '캐릭터'], ['bag', '가방'], ['lobby', '출격'], ['shop', '상점'], ['quest', '도전']]
+  },
+
   // ---------- 캐릭터 프레임 애니메이션 ----------
   // dirs: 방향(e se s sw w nw n ne)별 가로 시트 PNG(정사각 프레임을 가로로 이어 붙임, 프레임 수 = 가로/세로). 방향 추가 = 여기에 한 줄.
   //   없는 방향은 좌우 반전(sw↔se, w↔e, nw↔ne) → 그래도 없으면 각도가 가장 가까운 방향으로 그림. 시트가 하나도 안 읽히면 예전 정지 그림+흔들기.
@@ -205,7 +228,8 @@ window.GAME_DATA = {
   anims: {
     hero: {
       run: { fps: 11, ref: 2048, scale: 1.0, bounce: [0, 24, 0, -40, 0, 24, 0, -40],
-             dirs: { se: 'assets/sprites/hero_run_se.png' } }   // 원본 assets/concepts/main_character/dot_run_se8 (2048px 8장 → 256px 시트)
+             dirs: { se: 'assets/sprites/hero_run_se.png' } },  // 원본 assets/concepts/main_character/dot_run_se8 (2048px 8장 → 256px 시트)
+      idle: { fps: 1, ref: 2048, scale: 1.0, bounce: [0], dirs: { se: 'assets/sprites/hero_idle_se.png' } }   // 로비·캐릭터 창용 대기 도트(dot_idle/gemini_idle_v5, 512px 1장)
     }
   },
 
