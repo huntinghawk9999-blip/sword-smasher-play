@@ -2911,7 +2911,8 @@ function statLines() {   // 공격력·최대 HP·사거리·콤보 간격
 function drawGear() {
   UI.skin = MA.ok; uiBg(null); topBar();
   // 캐릭터 무대(보기 전용, 누르면 캐릭터 모음)
-  if (UI.skin) nine('panel_stage', 40, 160, 1000, 600, 110, 60); else uiBox(40, 160, 1000, 600, '#16151c', '#3a3545'); drawHeroAt(540, 190, 560);
+  if (UI.skin) nine('panel_stage', 40, 160, 1000, 600, 110, 60); else uiBox(40, 160, 1000, 600, '#16151c', '#3a3545');
+  drawHeroAt(540, UI.skin ? 160 : 190, 560);   // 도트 UI: 발을 무대 91% 높이(A안 시안)로 올려 아래 테두리에 닿지 않게, 크기는 그대로
   const S = statLines(), sk = UI.skin; uiText('전투력 ' + powerOf().toLocaleString(), sk ? 100 : 70, sk ? 250 : 230, sk ? 46 : 40, sk ? INK : '#efedf2', 'left', true); uiText('공격력 ' + S.atk + ' · HP ' + S.hp, sk ? 980 : 1010, sk ? 250 : 230, 32, sk ? INK2 : '#a8a2b2', 'right', sk);
   hit('stageHero', 40, 160, 1000, 600, () => goScreen('char'));
   // 장착 칸 4개 한 줄
@@ -3036,7 +3037,8 @@ function drawChar() {
   const CH = GD.ui.characters, owned = CH.filter(c => c.own), sel = charOf(UI.charSel) || owned[0], f = UI.rosterFilter || 'all';
   // 무대(보기 전용): 좌우로 쓸면 다음 보유 캐릭터
   const sk = UI.skin, sx = sk ? 100 : 70; if (sk) nine('panel_stage', 40, 160, 1000, 740, 110, 60); else uiBox(40, 160, 1000, 740, '#16151c', '#3a3545');
-  if (sel.own) { drawHeroAt(540, 280, 600, 0, SAVE.charSkin[sel.id]); uiText(sel.name, sx, 250, 44, sk ? INK : '#efedf2', 'left', true); uiText('무기 계열: ' + sel.weaponType + ' · 스킨 ' + sel.skins.length + ' / ' + sel.skins.length, sx, 305, 30, sk ? INK2 : '#a8a2b2', 'left', sk); }
+  if (sel.own) { drawHeroAt(540, sk ? 258 : 280, 600, 0, SAVE.charSkin[sel.id]);   // 도트 UI: 발을 무대 93% 높이(A안 시안)로
+    uiText(sel.name, sx, 250, 44, sk ? INK : '#efedf2', 'left', true); uiText('무기 계열: ' + sel.weaponType + ' · 스킨 ' + sel.skins.length + ' / ' + sel.skins.length, sx, 305, 30, sk ? INK2 : '#a8a2b2', 'left', sk); }
   else { if (!(sk && maPic(MA.img.silhouette_locked, 540, 300, 560))) { ctx.save(); ctx.filter = 'brightness(0) opacity(0.6)'; drawHeroAt(540, 280, 600); ctx.restore(); } uiText(sel.name, sx, 250, 44, sk ? INK2 : '#77727f', 'left', true); uiText('획득처: ' + (sel.from || '준비 중'), sx, 305, 30, sk ? INK2 : '#77727f', 'left', sk); }
   UI.swipe = dir => { if (owned.length < 2) return toast('보유한 캐릭터가 하나예요'); const i = owned.indexOf(sel); UI.charSel = owned[(i + dir + owned.length) % owned.length].id; };
   // 칩 + 보유 수
