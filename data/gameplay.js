@@ -260,7 +260,14 @@ window.GAME_DATA = {
     startEquip: { weapon: 'odachi_basic', armor: 'cloth_armor', acc1: 'fire_charm', acc2: 'hunter_ring' },
     lobbyHeroSize: 900,
     bagFilters: [['all', '전체'], ['weapon', '무기'], ['armor', '방어구'], ['accessory', '장신구'], ['material', '재료']],
-    tabs: [['char', '캐릭터'], ['bag', '가방'], ['lobby', '출격'], ['gacha', '뽑기'], ['quest', '도전']]
+    tabs: [['char', '캐릭터'], ['bag', '장비'], ['lobby', '출격'], ['gacha', '뽑기'], ['quest', '도전']],
+    // 캐릭터 모음: own 없는 칸은 실루엣 + 획득처. 장비는 계정 공용 4칸. skins는 GD.skins 키
+    characters: [ { id: 'heroine', name: '대태도 여검사', weaponType: '대태도', skins: ['default', 'crimson'], own: true },
+                  { id: 'hero_m', name: '남자 주인공', from: '준비 중' } ],
+    rosterSlots: 6,
+    gearSorts: [['rarity', '등급순'], ['lv', '강화순'], ['new', '최근 획득순']],
+    bulkGrades: [1, 2],   // 일괄 분해 등급 체크(일반·희귀)
+    holdRepeat: { delay: 0.45, every: 0.12 }   // 강화 길게 누르기
   },
 
   // ---------- 캐릭터 프레임 애니메이션 ----------

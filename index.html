@@ -1357,15 +1357,21 @@ function arrive() {   // 끝점 도달: 클리어 기록 저장 + 클리어 화�
 
 /* ============================== 저장 (localStorage) ============================== */
 function loadSave() {   // v3: 진행(cleared 'map01:n')·재화(cur: 다이아는 유상·무상 따로)·뽑기 천장·자동 스킬. v1은 장비·골드·강철만 옮김
-  const def = { v: 3, cleared: {}, autoOn: false, autoSkills: GP.auto.defaultSkills.slice(), inv: GD.ui.startInv.slice(), equip: Object.assign({}, GD.ui.startEquip), skin: 'default',
+  const def = { v: 4, char: 'heroine', charSkin: {}, locked: [], fresh: [], gearSort: 'rarity', cleared: {}, autoOn: false, autoSkills: GP.auto.defaultSkills.slice(), inv: GD.ui.startInv.slice(), equip: Object.assign({}, GD.ui.startEquip), skin: 'default',
     lv: {}, cur: { gold: 0, steel: 0, seal: 0, diaPaid: 0, diaFree: 0 }, gacha: { pity: 0, tickets: 0, midKills: 0, total: 0 }, sealDay: { d: '', n: 0 }, last: 'map01:1' };
   try {
     const d = JSON.parse(localStorage.getItem(GD.save.key) || 'null');
-    if (d && d.v === 3) return Object.assign(def, d, { cur: Object.assign(def.cur, d.cur), gacha: Object.assign(def.gacha, d.gacha), sealDay: Object.assign(def.sealDay, d.sealDay), lv: Object.assign({}, d.lv), autoSkills: Array.isArray(d.autoSkills) ? d.autoSkills : def.autoSkills });
-    if (d && d.v === 1) return Object.assign(def, { inv: d.inv || def.inv, equip: d.equip || def.equip, skin: d.skin || def.skin, cur: Object.assign(def.cur, { gold: d.gold || 0, steel: d.steel || 0 }) });
-    return def;
+    if (d && (d.v === 3 || d.v === 4)) return migrate4(Object.assign(def, d, { v: 4, locked: Array.isArray(d.locked) ? d.locked : [], fresh: Array.isArray(d.fresh) ? d.fresh : [], charSkin: Object.assign({}, d.charSkin), cur: Object.assign(def.cur, d.cur), gacha: Object.assign(def.gacha, d.gacha), sealDay: Object.assign(def.sealDay, d.sealDay), lv: Object.assign({}, d.lv), autoSkills: Array.isArray(d.autoSkills) ? d.autoSkills : def.autoSkills }));
+    if (d && d.v === 1) return migrate4(Object.assign(def, { inv: d.inv || def.inv, equip: d.equip || def.equip, skin: d.skin || def.skin, cur: Object.assign(def.cur, { gold: d.gold || 0, steel: d.steel || 0 }) }));
+    return migrate4(def);
   }
-  catch (e) { console.warn('save load failed', e.message); return def; }
+  catch (e) { console.warn('save load failed', e.message); return migrate4(def); }
+}
+function migrate4(S) {   // v4 정리: 없는 캐릭터면 첫 캐릭터, 캐릭터 스킨 = 예전 전체 스킨, 사라진 장비 id는 잠금·새 표시에서 뺌
+  const C = GD.ui.characters; if (!C.some(c => c.id === S.char && c.own)) S.char = C[0].id;
+  if (!S.charSkin[S.char]) S.charSkin[S.char] = GD.skins[S.skin] ? S.skin : 'default'; S.skin = S.charSkin[S.char];
+  S.locked = S.locked.filter(id => S.inv.includes(id)); S.fresh = S.fresh.filter(id => S.inv.includes(id)); if (!GD.ui.gearSorts.some(([k]) => k === S.gearSort)) S.gearSort = 'rarity';
+  return S;
 }
 function writeSave() { try { localStorage.setItem(GD.save.key, JSON.stringify(SAVE)); } catch (e) { console.warn('save write failed', e.message); } }
 let SAVE = loadSave();
@@ -1980,7 +1986,7 @@ function onDown(e) {
   e.preventDefault(); ensureAudio();
   const p = toLogical(e.clientX, e.clientY);
   if (app === 'title') { Object.assign(BTN, TITLE_BTN); if (inButton(p)) { buildIdx = (buildIdx + 1) % GD.builds.length; return; } goScreen('lobby'); return; }   // 빌드 버튼은 디버그용
-  if (app !== 'play') { if (app === 'over' || app === 'clear') { if (overT <= 0.4) return; if (inButton(p)) { resultPrimary(); return; } } uiTap(p); return; }
+  if (app !== 'play') { if (app === 'over' || app === 'clear') { if (overT <= 0.4) return; if (inButton(p)) { resultPrimary(); return; } uiTap(p); return; } uiDown(p, e); return; }
   if (p.y < L.hudH) { hudTap(p); return; }
   const si = slotAt(p); if (si >= 0) { slotTap(si); return; }   // 슬롯은 제스처·조준을 시작하지 않음
   const I = G.input;
@@ -1989,6 +1995,7 @@ function onDown(e) {
   inputDown(p.x, p.y, e.pointerId, e.timeStamp || performance.now());
 }
 function onMove(e) {
+  if (UI.pd && app !== 'play') { const p = toLogical(e.clientX, e.clientY); uiMove(p); return; }
   const I = G && G.input;
   if (!I || I.state === 'IDLE' || e.pointerId !== I.id) return;
   e.preventDefault();
@@ -1997,6 +2004,7 @@ function onMove(e) {
   for (const ev of evs) { const p = toLogical(ev.clientX, ev.clientY); inputMove(p.x, p.y, ev.timeStamp || e.timeStamp || performance.now()); }
 }
 function onUp(e, cancelled) {
+  if (UI.pd && app !== 'play') { const p = toLogical(e.clientX, e.clientY); uiUp(p, cancelled); return; }
   const I = G && G.input;
   if (!I || I.state === 'IDLE' || e.pointerId !== I.id) return;
   const p = toLogical(e.clientX, e.clientY);
@@ -2519,14 +2527,31 @@ function drawOverlay() {
 /* ============================== 화면(로비·스테이지·캐릭터·가방·결과·일시정지) ==============================
    캔버스 하나에 그리고, 버튼은 그릴 때 UI.btns에 등록(나중에 그린 것이 위). 조작 버튼은 y 1300 아래, 정보는 위 */
 const UI = { btns: [], t: 0, toast: null, shakeT: 0, sheet: null, charTab: 'equip', bagFilter: 'all', sel: null, from: null, confirm: null, stageSel: null, preview: null };
-const SCREENS = { lobby: drawLobby, stage: drawStageSel, char: drawChar, bag: drawBag, gacha: drawGacha };
-function goScreen(n, from) { app = n; UI.sheet = null; UI.sel = null; UI.confirm = null; UI.from = from || null; if (n === 'stage') { const l = stageInfo(SAVE.last); UI.stageSel = l && l.n ? l.id : 'map01:1'; UI.mapSel = stageInfo(UI.stageSel).mapId; } }
+const SCREENS = { lobby: drawLobby, stage: drawStageSel, char: drawChar, bag: drawGear, gacha: drawGacha };
+function goScreen(n, from) { app = n; UI.sheet = null; UI.sel = null; UI.confirm = null; UI.from = from || null; UI.bulk = null; UI.hold = null; UI.pd = null; UI.charView = 'roster'; UI.charSel = SAVE.char; UI.cmpTab = 'stat'; UI.gridScroll = 0; if (n === 'stage') { const l = stageInfo(SAVE.last); UI.stageSel = l && l.n ? l.id : 'map01:1'; UI.mapSel = stageInfo(UI.stageSel).mapId; } }
 function toast(t) { UI.toast = { text: t, t: 1.4 }; }
 function uiTap(p) {
   for (let i = UI.btns.length - 1; i >= 0; i--) { const b = UI.btns[i]; if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) { if (b.fn) { SFX.tick && SFX.tick(); b.fn(); } return b.id; } }
   return null;
 }
 function hit(id, x, y, w, h, fn) { UI.btns.push({ id, x, y, w, h, fn }); }
+const btnFlag = k => { UI.btns[UI.btns.length - 1][k] = true; };   // lazy: 뗄 때 실행(목록 칸) · hold: 길게 누르면 반복(fn이 false면 멈춤)
+function btnAt(p) { for (let i = UI.btns.length - 1; i >= 0; i--) { const b = UI.btns[i]; if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) return b; } return null; }
+function uiDown(p, e) {
+  const b = btnAt(p); UI.pd = { x0: p.x, y0: p.y, x: p.x, y: p.y, moved: false, sy: UI.gridScroll || 0, b, scroll: UI.scrollRect && p.y >= UI.scrollRect.y && p.y <= UI.scrollRect.y + UI.scrollRect.h };
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  if (b && !b.lazy && b.fn) { SFX.tick && SFX.tick(); const res = b.fn(); if (b.hold && res !== false) UI.hold = { fn: b.fn, next: UI.t + GD.ui.holdRepeat.delay }; }
+}
+function uiMove(p) {
+  const D = UI.pd; D.x = p.x; D.y = p.y; if (!D.moved && Math.hypot(p.x - D.x0, p.y - D.y0) > 24) { D.moved = true; UI.hold = null; }
+  if (D.moved && D.scroll && !UI.sel) UI.gridScroll = clamp(D.sy - (p.y - D.y0), 0, UI.scrollMax || 0);
+}
+function uiUp(p, cancelled) {
+  const D = UI.pd; UI.pd = null; UI.hold = null; if (cancelled) return; const dx = p.x - D.x0, dy = p.y - D.y0;
+  if (!D.moved) { if (D.b && D.b.lazy && D.b.fn) { SFX.tick && SFX.tick(); D.b.fn(); } return; }
+  if (UI.swipe && Math.abs(dx) > 120 && Math.abs(dx) > Math.abs(dy) * 1.3) UI.swipe(dx < 0 ? 1 : -1, D);   // 좌우 쓸기: 다음(-) / 이전(+)
+  else if (UI.swipeDown && dy > 160 && dy > Math.abs(dx) * 1.3) UI.swipeDown(D);
+}
 function uiText(t, x, y, size, color, align, bold, maxW) { ctx.font = (bold ? 'bold ' : '') + size + 'px ' + FONT; ctx.fillStyle = color; ctx.textAlign = align || 'center'; ctx.fillText(t, x, y, maxW); }
 function uiBox(x, y, w, h, fill, stroke, r, dash) {
   roundRect(x, y, w, h, r == null ? 18 : r); if (fill) { ctx.fillStyle = fill; ctx.fill(); }
@@ -2550,11 +2575,13 @@ function uiBg(title) {
   if (title != null) { ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, L.W, 140); ctx.fillStyle = '#333'; ctx.fillRect(0, 139, L.W, 2); if (title) uiText(title, 540, 92, 48, '#efedf2', 'center', true); }
 }
 function heroImg() { const a = ANIM['hero.idle.se']; return a && a.img ? a.img : sprImg('hero'); }
-function drawHeroAt(cx, top, size, bob) {   // 대기 도트(top~top+size 정사각 칸, 발이 아래) + 숨쉬기(세로 1.2%)
-  const sk = GD.skins[SAVE.skin] || GD.skins.default, f = sk.filter && sk.filter !== 'none' ? sk.filter : 'none', k = 1 + 0.012 * Math.sin(UI.t * 2.4);
+function drawHeroAt(cx, top, size, bob, skin, mot) {   // 대기 도트(top~top+size 정사각 칸, 발이 아래) + 숨쉬기(세로 1.2%). skin·mot(run)은 미리보기용
+  const sk = GD.skins[skin || SAVE.skin] || GD.skins.default, f = sk.filter && sk.filter !== 'none' ? sk.filter : 'none', k = 1 + 0.012 * Math.sin(UI.t * 2.4);
   ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(cx, top + size * 0.95, size * 0.2, size * 0.035, 0, 0, Math.PI * 2); ctx.fill();
   ctx.translate(cx, top + size + (bob || 0)); ctx.scale(1, k); if (f !== 'none') ctx.filter = f;
-  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(heroImg(), -size / 2, -size, size, size); ctx.restore();
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  const ra = mot === 'run' && ANIM['hero.run.se']; if (ra && ra.img) { const h = ra.img.naturalHeight, fr = Math.floor(UI.t * 12) % ra.n; ctx.drawImage(ra.img, fr * h, 0, h, h, -size / 2, -size, size, size); } else ctx.drawImage(heroImg(), -size / 2, -size, size, size);
+  ctx.restore();
 }
 const itemOf = id => {   // 강화 단계(SAVE.lv)만큼 공격력·HP ×(1 + statPer×단계), 이름 뒤 +N
   const it = GD.items[id], lv = SAVE.lv && SAVE.lv[id]; if (!it || !lv) return it; const k = 1 + GP.upgrade.statPer * lv;
@@ -2568,6 +2595,8 @@ function upgradeItem(id) {   // 골드로 +1. +5→+6·+10→+11은 강철 조�
 }
 function salvageItem(id) {   // 분해: 장착 안 한 장비 → 강철 조각(등급별)
   if (Object.values(SAVE.equip).includes(id)) return toast('장착 중인 장비는 분해할 수 없어요');
+  if (SAVE.locked.includes(id)) return toast('잠긴 장비는 분해할 수 없어요');
+  SAVE.fresh = SAVE.fresh.filter(x => x !== id);
   const it = GD.items[id], st = GP.upgrade.salvage[it.rarity] || 0; SAVE.inv = SAVE.inv.filter(x => x !== id); delete SAVE.lv[id]; SAVE.cur.steel += st; writeSave(); return st;
 }
 function promoteItem(id) {   // 승급: 보스 인장으로 같은 부위(무기는 같은 무기 종류) 한 등급 위 장비로 바꿈. 강화 단계·장착 칸 유지
@@ -2575,7 +2604,7 @@ function promoteItem(id) {   // 승급: 보스 인장으로 같은 부위(무기
   const cand = poolOf(it.rarity + 1).filter(x => GD.items[x].slot === it.slot && GD.items[x].weapon === it.weapon && !SAVE.inv.includes(x)); if (!cand.length) return toast('올라갈 장비를 이미 다 가지고 있어요');
   if (SAVE.cur.seal < cost) return toast('보스 인장 ' + cost + '개가 필요해요');
   const nid = cand[randi(0, cand.length - 1)]; SAVE.cur.seal -= cost; SAVE.inv[SAVE.inv.indexOf(id)] = nid; if (SAVE.lv[id]) { SAVE.lv[nid] = SAVE.lv[id]; delete SAVE.lv[id]; }
-  for (const k in SAVE.equip) if (SAVE.equip[k] === id) SAVE.equip[k] = nid; writeSave(); UI.sel = nid; toast('승급 → ' + itemOf(nid).name);
+  for (const k in SAVE.equip) if (SAVE.equip[k] === id) SAVE.equip[k] = nid; for (const A of [SAVE.locked, SAVE.fresh]) { const i = A.indexOf(id); if (i >= 0) A[i] = nid; } writeSave(); UI.sel = nid; toast('승급 → ' + itemOf(nid).name);
 }
 const rarCol = it => (GD.rarity[it.rarity] || GD.rarity[1]).color;
 function equipName(slotKey) { const it = itemOf(SAVE.equip[slotKey]); return it ? it.name : '비어 있음'; }
@@ -2593,13 +2622,13 @@ function stageOpen(id) {   // 1칸은 열림(다음 맵은 앞 맵 보스를 깨
   const i = GAME_MAP_ORDER.indexOf(st.mapId); return i <= 0 || GP.block.devOpenMaps || !!SAVE.cleared[GAME_MAP_ORDER[i - 1] + ':' + GP.block.mapSize];
 }
 function drawTabBar(active) {
-  ctx.fillStyle = '#121017'; ctx.fillRect(0, 2080, L.W, 260); ctx.fillStyle = '#3a3545'; ctx.fillRect(0, 2080, L.W, 2);
-  GD.ui.tabs.forEach(([k, name], i) => {
+  const T = GD.ui.tabs, y = L.H - 160; ctx.fillStyle = '#121017'; ctx.fillRect(0, y, L.W, 160); ctx.fillStyle = '#3a3545'; ctx.fillRect(0, y, L.W, 2);
+  T.forEach(([k, name], i) => {
     const x = i * 216, on = k === active, lock = k === 'quest';
-    if (on) { ctx.fillStyle = 'rgba(224,65,58,0.18)'; ctx.fillRect(x, 2082, 216, 178); ctx.fillStyle = '#e0413a'; ctx.fillRect(x + 40, 2082, 136, 6); }
-    uiText(name, x + 108, 2185, k === 'lobby' ? 44 : 38, lock ? '#5e5866' : (on ? '#ff6b5e' : '#efedf2'), 'center', true);
-    if (lock) uiText('준비 중', x + 108, 2230, 24, '#5e5866');
-    hit('tab:' + k, x, 2082, 216, 178, () => lock ? toast(name + '은(는) 다음 업데이트에 열려요') : goScreen(k));
+    if (on) { ctx.fillStyle = 'rgba(224,65,58,0.18)'; ctx.fillRect(x, y + 2, 216, 158); ctx.fillStyle = '#e0413a'; ctx.fillRect(x + 40, y + 2, 136, 6); }
+    uiText(name, x + 108, y + (lock ? 82 : 96), k === 'lobby' ? 44 : 38, lock ? '#5e5866' : (on ? '#ff6b5e' : '#efedf2'), 'center', true);
+    if (lock) uiText('준비 중', x + 108, y + 126, 24, '#5e5866');
+    hit('tab:' + k, x, y + 2, 216, 158, () => lock ? toast(name + '은(는) 다음 업데이트에 열려요') : goScreen(k));
   });
 }
 /* ---------- 로비 ---------- */
@@ -2674,7 +2703,7 @@ function spendDia(n) { const C = SAVE.cur; if (diaTotal() < n) return false; con
 function poolOf(r) { return GACHA.pool.filter(id => itemOf(id) && itemOf(id).rarity === r); }
 function rollItem(r) { let p = []; for (let k = r; k >= 1 && !p.length; k--) p = poolOf(k); return p[randi(0, p.length - 1)]; }
 function rollRarity(min) { const RS = GACHA.rates; let sum = 0; for (const k in RS) if (+k >= (min || 1)) sum += RS[k]; let x = Math.random() * sum; for (const k in RS) if (+k >= (min || 1) && (x -= RS[k]) < 0) return +k; return 4; }
-function addItem(id) { const it = itemOf(id); if (SAVE.inv.includes(id)) { const s = GACHA.dupSteel[it.rarity] || 0; SAVE.cur.steel += s; return { id, dup: true, steel: s }; } SAVE.inv.push(id); return { id }; }   // 중복은 강철 조각으로
+function addItem(id) { const it = itemOf(id); if (SAVE.inv.includes(id)) { const s = GACHA.dupSteel[it.rarity] || 0; SAVE.cur.steel += s; return { id, dup: true, steel: s }; } SAVE.inv.push(id); SAVE.fresh.push(id); return { id }; }   // 중복은 강철 조각으로
 function gachaPull(n, ticket) {   // n회: 천장(pity회째 전설, 전설이 나오면 0으로) · 10회는 희귀 이상 1개 보장
   if (ticket) { if (SAVE.gacha.tickets < 1) return toast('뽑기권이 없어요'); SAVE.gacha.tickets--; }
   else if (!spendDia(n === 10 ? GACHA.cost.ten : GACHA.cost.one * n)) return toast('다이아가 부족해요');
@@ -2735,127 +2764,251 @@ function drawRates() {   // 확률표: gacha.js 값을 그대로 표시(장비 �
   hit('ratesClose', 0, 0, L.W, L.H, () => { UI.rates = false; });
 }
 /* ---------- 캐릭터 창 ---------- */
-const SLOT_POS = { weapon: [60, 330], armor: [60, 570], acc1: [820, 330], acc2: [820, 570] };
-function drawChar() {
-  uiBg('캐릭터');
-  uiBtn('tabEquip', 240, 160, 300, 100, '장비', UI.charTab === 'equip' ? 'cy' : 'sub', () => { UI.charTab = 'equip'; UI.sheet = null; });
-  uiBtn('tabSkin', 540, 160, 300, 100, '스킨', UI.charTab === 'skin' ? 'cy' : 'sub', () => { UI.charTab = 'skin'; UI.sheet = null; });
-  if (UI.charTab === 'skin') { drawSkinTab(); drawTabBar('char'); return; }
-  drawHeroAt(540, 290, 560);
-  for (const S of GD.slots) {
-    const [x, y] = SLOT_POS[S.key], it = itemOf(SAVE.equip[S.key]), wpn = S.key === 'weapon';
-    uiBox(x, y, 200, 200, '#1d1b24', it ? (wpn ? '#e0413a' : rarCol(it)) : '#4a4555', 18, !it);
-    if (wpn && it) { ctx.save(); ctx.strokeStyle = '#e0413a'; ctx.lineWidth = 6; roundRect(x, y, 200, 200, 18); ctx.stroke(); ctx.restore(); }
-    uiText(S.name, x + 100, y + 60, 30, '#a8a2b2', 'center', true); uiText(it ? it.name : '비어 있음', x + 100, y + 125, 30, it ? '#efedf2' : '#77727f', 'center', true, 186);
-    hit('slot:' + S.key, x, y, 200, 200, () => { UI.sheet = S.key; });
-  }
-  // 스탯 4줄
-  const wid = equipBuild().weapon, wi = weaponInfo(wid), atk = ['weapon', 'armor', 'acc1', 'acc2'].reduce((a, k) => a + ((itemOf(SAVE.equip[k]) || {}).atk || 0), 0);
-  const hp = CONFIG.player.maxHp + ['weapon', 'armor', 'acc1', 'acc2'].reduce((a, k) => a + ((itemOf(SAVE.equip[k]) || {}).hp || 0), 0);
-  uiBox(60, 900, 960, 240, '#1d1b24', '#4a4555');
-  uiText('공격력 ' + atk + '   ·   최대 HP ' + hp, 100, 990, 40, '#efedf2', 'left', true, 880);
-  uiText('기본공격 사거리 ' + wi.range + '   ·   콤보 간격 ' + wi.gap.toFixed(1) + '초', 100, 1080, 40, '#efedf2', 'left', true, 880);
-  // 무기 미리보기(정지 그림): 콤보 호 겹침 + 바깥 원 = 사거리, 칩을 누르면 그 스킬 판정 띠
-  uiBox(60, 1170, 960, 480, '#14121a', '#7fd8ff');
-  const cx = 540, cy = 1440, k = 200 / Math.max(1, wi.range), cols = ['rgba(127,216,255,0.35)', 'rgba(255,107,94,0.30)', 'rgba(255,210,74,0.22)'];
-  ctx.save(); ctx.beginPath(); ctx.rect(60, 1170, 960, 480); ctx.clip();
-  wi.cyc.forEach((h, i) => { const a = h.arc, d = Math.PI / 180, f = -Math.PI / 2, a0 = f + a.from * d, a1 = f + a.to * d;
-    ctx.fillStyle = cols[i % 3]; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, a.rOut * k, a0, a1, a.dir === 'ccw'); ctx.closePath(); ctx.fill(); });
-  ctx.setLineDash([12, 10]); ctx.strokeStyle = '#7fd8ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx, cy, wi.range * k, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-  if (UI.preview) { const hb = GD.weapons[wid].hitbox[UI.preview]; if (hb) { ctx.save(); ctx.translate(cx, cy); ctx.rotate(UI.preview === 'DIAG' ? -Math.PI / 4 : 0); ctx.fillStyle = 'rgba(255,60,240,0.4)'; ctx.strokeStyle = '#ff3cf0'; ctx.lineWidth = 3;
-    if (UI.preview === 'CIRCLE') { ctx.beginPath(); ctx.arc(0, 0, hb.length / 2 * k, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); } else { ctx.fillRect(-hb.length / 2 * k, -(hb.offset || 0) * k - hb.width / 2 * k, hb.length * k, hb.width * k); } ctx.restore(); } }
-  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx, cy, 10, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-  uiText(GD.weapons[wid].name + ' 기본공격 ' + wi.cyc.length + '타 · 바깥 원 = 사거리 ' + wi.range, 100, 1230, 30, '#7fd8ff', 'left', true, 880);
-  [['H_LINE', 'ㅡ'], ['DIAG', '/'], ['CIRCLE', 'o']].forEach(([g, sym], i) => {
-    const sid = GD.weapons[wid].gestureMap[g]; uiBtn('chip:' + g, 80 + i * 315, 1680, 290, 90, sym + ' ' + (sid ? GD.skills[sid].name : '—'), UI.preview === g ? 'cy' : 'sub', () => { UI.preview = UI.preview === g ? null : g; });
-  });
-  uiText('AUTO ' + GP.auto.maxSkills + '칸', 80, 1843, 34, '#a8a2b2', 'left', true);
-  [['H_LINE', 'ㅡ'], ['DIAG', '/'], ['CIRCLE', 'o']].forEach(([g, sym], i) => { const A = SAVE.autoSkills, on = A.includes(g);
-    uiBtn('autoSk:' + g, 290 + i * 250, 1790, 230, 80, (on ? '✓ ' : '') + sym, on ? 'on' : 'sub', () => { if (on) A.splice(A.indexOf(g), 1); else if (A.length >= GP.auto.maxSkills) return toast('자동 시전은 ' + GP.auto.maxSkills + '칸까지예요'); else A.push(g); writeSave(); }); });
-  if (UI.from === 'result') uiBtn('retry', 60, 1900, 960, 150, '이 장비로 재도전', 'main', () => restart());
-  drawTabBar('char');
-  if (UI.sheet) drawSlotSheet(UI.sheet);
+/* ---------- 장비·캐릭터 공용 ---------- */
+const SLOT_ROW = { y: 790, h: 210, w: 235, xs: [40, 295, 550, 805] };   // 장착 칸 한 줄(캐릭터 아래)
+const GRID = { y: 1120, h: 900, w: 235, ch: 205, gap: 20, xs: [40, 295, 550, 805] };   // 장비 격자 4열
+const slotType = k => GD.slots.find(x => x.key === k).type;
+const itemScore = it => it ? (it.atk || 0) * 10 + (it.hp || 0) * 2 + (it.equip ? 50 : 0) : -1;   // 전투력 합산과 같은 식
+const equippedIn = id => Object.keys(SAVE.equip).find(k => SAVE.equip[k] === id);
+function topBar() {   // 재화 줄(표시 전용)
+  ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, L.W, 140); ctx.fillStyle = '#333'; ctx.fillRect(0, 139, L.W, 2);
+  const C = SAVE.cur; [['골드', C.gold, '#ffd24a'], ['강철', C.steel, '#c8d0da'], ['인장', C.seal, '#ff8a6a'], ['다이아', diaTotal(), '#7fe0ff']].forEach(([n, v, c], i) => {
+    uiText(n, 40 + i * 260, 58, 26, '#a8a2b2', 'left'); uiText(v.toLocaleString(), 40 + i * 260, 108, 40, c, 'left', true, 240); });
 }
-function drawSkinTab() {
-  uiBox(60, 300, 960, 90, 'rgba(224,65,58,0.15)', '#e0413a', 45); uiText('외형만 바뀌어요 · 능력치 변화 없음', 540, 360, 36, '#ff6b5e', 'center', true);
-  Object.entries(GD.skins).forEach(([id, sk], i) => {
-    const x = 60 + i * 500, y = 440, on = SAVE.skin === id;
-    uiBox(x, y, 460, 760, '#1d1b24', on ? '#e0413a' : '#4a4555');
-    const keep = SAVE.skin; SAVE.skin = id; drawHeroAt(x + 230, y + 40, 520); SAVE.skin = keep;
-    uiText(sk.name, x + 230, y + 680, 44, on ? '#ff6b5e' : '#efedf2', 'center', true);
-    uiText(id === 'default' ? '기본 보유' : '다이아 구매 · 가격 추후 결정(지금은 시험용 무료)', x + 230, y + 735, 24, '#a8a2b2', 'center', false, 440);
-    hit('skin:' + id, x, y, 460, 760, () => { SAVE.skin = id; writeSave(); });
-  });
+function betterThanEquipped(id) {   // ▲: 같은 부위 장착 중(장신구는 둘 중 낮은 쪽)보다 점수가 높음
+  const it = itemOf(id), E = SAVE.equip; if (!it || equippedIn(id)) return false;
+  if (it.slot === 'accessory') return itemScore(it) > Math.min(itemScore(itemOf(E.acc1)), itemScore(itemOf(E.acc2)));
+  return it.slot !== 'weapon' && itemScore(it) > itemScore(itemOf(E[it.slot]));
 }
-function equipItem(id, slotKey) {   // 장신구는 같은 걸 두 칸에 못 끼움(다른 칸에 있으면 자리 바꿈)
+function gearList() {   // 부위 칩 · 장착 칸 선택으로 거르고 정렬
+  const f = UI.bagFilter || 'all', inv = SAVE.inv.filter(id => itemOf(id) && (f === 'all' || itemOf(id).slot === f)), order = SAVE.inv.slice();
+  const by = { rarity: (a, b) => GD.items[b].rarity - GD.items[a].rarity || (SAVE.lv[b] || 0) - (SAVE.lv[a] || 0),
+    lv: (a, b) => (SAVE.lv[b] || 0) - (SAVE.lv[a] || 0) || GD.items[b].rarity - GD.items[a].rarity, new: () => 0 }[SAVE.gearSort] || (() => 0);
+  return inv.sort((a, b) => by(a, b) || order.indexOf(b) - order.indexOf(a));   // 같으면 최근 획득이 앞
+}
+function recommendEquip() {   // 추천 장착: 무기는 조작감이 바뀌니 빼고, 방어구·장신구만 점수 높은 순. 잠긴 장착 장비는 그대로 둠
+  const E = SAVE.equip, keep = k => E[k] && SAVE.locked.includes(E[k]), best = (type, skip) => SAVE.inv.filter(id => GD.items[id] && GD.items[id].slot === type && !skip.includes(id)).sort((a, b) => itemScore(itemOf(b)) - itemScore(itemOf(a)));
+  const before = JSON.stringify(E);
+  if (!keep('armor')) { const a = best('armor', [])[0]; if (a) E.armor = a; }
+  const fixed = ['acc1', 'acc2'].filter(keep).map(k => E[k]), pool = best('accessory', fixed);
+  for (const k of ['acc1', 'acc2']) if (!keep(k)) E[k] = pool.shift() || E[k];
+  if (E.acc1 && E.acc1 === E.acc2) E.acc2 = null;
+  writeSave(); toast(JSON.stringify(E) === before ? '이미 가장 좋은 조합이에요' : '추천 장착 완료(무기는 그대로)');
+}
+const bulkOk = id => GD.items[id] && !equippedIn(id) && !SAVE.locked.includes(id) && !SAVE.lv[id];   // 일괄 분해 대상: 장착·잠금·강화한 건 제외
+function bulkSalvage() {
+  const B = UI.bulk, ids = B.pick.filter(bulkOk); if (!ids.length) return toast('고른 장비가 없어요');
+  if (!B.ask) { B.ask = true; return; }   // 실수 방지: 한 번 더 눌러야 분해
+  let st = 0; for (const x of ids) st += salvageItem(x) || 0; UI.bulk = null; toast(ids.length + '개 분해 · 강철 +' + st);
+}
+function equipItem(id, slotKey) {   // 장신구는 같은 걸 두 칸에 못 끼움(다른 칸에 있으면 자리 바꿈). 빈 칸 우선, 둘 다 차면 고른 칸
   const E = SAVE.equip, it = itemOf(id); if (!it) return;
-  if (!slotKey) slotKey = it.slot === 'accessory' ? (E.acc1 && E.acc2 ? 'acc1' : (E.acc1 ? 'acc2' : 'acc1')) : it.slot;
+  if (!slotKey) slotKey = it.slot === 'accessory' ? (!E.acc1 ? 'acc1' : (!E.acc2 ? 'acc2' : (/^acc/.test(UI.gearSlot || '') ? UI.gearSlot : 'acc1'))) : it.slot;
   if (it.slot === 'accessory') { const other = slotKey === 'acc1' ? 'acc2' : 'acc1'; if (E[other] === id) E[other] = E[slotKey]; }
   E[slotKey] = id; writeSave();
 }
-function drawSheetBase(y0, close) {
-  UI.btns = []; hit('sheetClose', 0, 0, L.W, L.H, close);
+function drawSheetBase(y0, close) {   // 아래에서 올라오는 시트: 바깥을 누르거나 아래로 쓸면 닫힘
+  UI.btns.length = 0; hit('sheetClose', 0, 0, L.W, L.H, close); UI.swipeDown = close;
   ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, L.W, L.H);
   uiBox(0, y0, L.W, L.H - y0 + 40, '#25222e', '#6a6478', 40); hit('sheet', 0, y0, L.W, L.H - y0, null);
-  ctx.fillStyle = '#6a6478'; roundRect(470, y0 + 18, 140, 10, 5); ctx.fill();
+  ctx.fillStyle = '#e0413a'; roundRect(440, y0 + 20, 200, 12, 6); ctx.fill();
 }
-function drawSlotSheet(key) {
-  const S = GD.slots.find(x => x.key === key), list = SAVE.inv.filter(id => itemOf(id) && itemOf(id).slot === S.type), y0 = 1100;
-  drawSheetBase(y0, () => { UI.sheet = null; });
-  uiText(S.name + ' 고르기', 60, y0 + 100, 44, '#efedf2', 'left', true);
+function drawWeaponPreview(x, y, w, h, wid, cmpWid, gest) {   // 콤보 호 + 바깥 원 = 사거리. cmpWid면 장착 중 무기를 점선으로 겹침, gest면 그 스킬 판정 띠
+  const wi = weaponInfo(wid), wc = cmpWid && cmpWid !== wid ? weaponInfo(cmpWid) : null, R = Math.max(wi.range, wc ? wc.range : 0, 1), k = (h / 2 - 40) / R, cx = x + w / 2, cy = y + h / 2 + 20, d = Math.PI / 180, f0 = -Math.PI / 2;
+  const cols = ['rgba(127,216,255,0.35)', 'rgba(255,107,94,0.30)', 'rgba(255,210,74,0.22)'];
+  uiBox(x, y, w, h, '#14121a', '#7fd8ff'); ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  wi.cyc.forEach((hh, i) => { const a = hh.arc; ctx.fillStyle = cols[i % 3]; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, a.rOut * k, f0 + a.from * d, f0 + a.to * d, a.dir === 'ccw'); ctx.closePath(); ctx.fill(); });
+  ctx.setLineDash([12, 10]); ctx.lineWidth = 3; ctx.strokeStyle = '#7fd8ff'; ctx.beginPath(); ctx.arc(cx, cy, wi.range * k, 0, Math.PI * 2); ctx.stroke();
+  if (wc) { ctx.strokeStyle = '#ffd24a'; wc.cyc.forEach(hh => { const a = hh.arc; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, a.rOut * k, f0 + a.from * d, f0 + a.to * d, a.dir === 'ccw'); ctx.closePath(); ctx.stroke(); }); }
+  ctx.setLineDash([]);
+  const hb = gest && GD.weapons[wid].hitbox[gest];
+  if (hb) { ctx.save(); ctx.translate(cx, cy); ctx.rotate(gest === 'DIAG' ? -Math.PI / 4 : 0); ctx.fillStyle = 'rgba(255,60,240,0.4)'; ctx.strokeStyle = '#ff3cf0'; ctx.lineWidth = 3;
+    if (gest === 'CIRCLE') { ctx.beginPath(); ctx.arc(0, 0, hb.length / 2 * k, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); } else { ctx.fillRect(-hb.length / 2 * k, -(hb.offset || 0) * k - hb.width / 2 * k, hb.length * k, hb.width * k); } ctx.restore(); }
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx, cy, 10, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  uiText(GD.weapons[wid].name + ' ' + wi.cyc.length + '타 · 사거리 ' + wi.range + (wc ? '   (점선 노랑 = 장착 중 ' + GD.weapons[cmpWid].name + ')' : ''), x + 30, y + 50, 28, '#7fd8ff', 'left', true, w - 60);
+}
+function statLines() {   // 공격력·최대 HP·사거리·콤보 간격
+  const K = ['weapon', 'armor', 'acc1', 'acc2'], sum = p => K.reduce((a, k) => a + ((itemOf(SAVE.equip[k]) || {})[p] || 0), 0), wi = weaponInfo(equipBuild().weapon);
+  return { atk: sum('atk'), hp: CONFIG.player.maxHp + sum('hp'), range: wi.range, gap: wi.gap };
+}
+
+/* ---------- 장비 화면(캐릭터 탭 장비 칸 + 가방 통합) ---------- */
+function drawGear() {
+  uiBg(null); topBar();
+  // 캐릭터 무대(보기 전용, 누르면 캐릭터 모음)
+  uiBox(40, 160, 1000, 600, '#16151c', '#3a3545'); drawHeroAt(540, 190, 560);
+  const S = statLines(); uiText('전투력 ' + powerOf().toLocaleString(), 70, 230, 40, '#efedf2', 'left', true); uiText('공격력 ' + S.atk + ' · HP ' + S.hp, 1010, 230, 32, '#a8a2b2', 'right');
+  hit('stageHero', 40, 160, 1000, 600, () => goScreen('char'));
+  // 장착 칸 4개 한 줄
+  GD.slots.forEach((Sl, i) => {
+    const x = SLOT_ROW.xs[i], y = SLOT_ROW.y, it = itemOf(SAVE.equip[Sl.key]), on = UI.gearSlot === Sl.key;
+    uiBox(x, y, SLOT_ROW.w, SLOT_ROW.h, '#1d1b24', on ? '#e0413a' : (it ? rarCol(it) : '#4a4555'), 18, !it);
+    if (on) { ctx.save(); ctx.strokeStyle = '#e0413a'; ctx.lineWidth = 7; roundRect(x, y, SLOT_ROW.w, SLOT_ROW.h, 18); ctx.stroke(); ctx.restore(); }
+    uiText(Sl.name, x + SLOT_ROW.w / 2, y + 60, 30, '#a8a2b2', 'center', true);
+    uiText(it ? GD.items[SAVE.equip[Sl.key]].name : '비어 있음', x + SLOT_ROW.w / 2, y + 120, 28, it ? '#efedf2' : '#77727f', 'center', true, SLOT_ROW.w - 20);
+    if (it && it.lv) uiText('+' + it.lv, x + SLOT_ROW.w / 2, y + 170, 34, '#ffd24a', 'center', true);
+    hit('slot:' + Sl.key, x, y, SLOT_ROW.w, SLOT_ROW.h, () => {   // 처음 누르면 그 부위만, 고른 칸을 다시 누르면 장착 중 장비 상세
+      if (UI.gearSlot === Sl.key && SAVE.equip[Sl.key]) { UI.sel = SAVE.equip[Sl.key]; return; }
+      UI.gearSlot = Sl.key; UI.bagFilter = Sl.type; UI.gridScroll = 0; });
+  });
+  // 부위 칩 + 정렬
+  GD.ui.bagFilters.forEach(([k, n], i) => uiBtn('filter:' + k, 40 + i * 158, 1020, 148, 80, n, UI.bagFilter === k ? 'cy' : 'sub', () => { UI.bagFilter = k; UI.gearSlot = null; UI.gridScroll = 0; }));
+  const SO = GD.ui.gearSorts, si = Math.max(0, SO.findIndex(([k]) => k === SAVE.gearSort));
+  uiBtn('sort', 840, 1020, 200, 80, SO[si][1] + ' ▾', 'sub', () => { SAVE.gearSort = SO[(si + 1) % SO.length][0]; writeSave(); });
+  // 격자 4열(세로 스크롤)
+  const list = UI.bagFilter === 'material' ? [] : gearList(), B = UI.bulk, pitch = GRID.ch + GRID.gap, rows = Math.ceil(list.length / 4);
+  UI.scrollRect = { y: GRID.y, h: GRID.h }; UI.scrollMax = Math.max(0, rows * pitch - GRID.gap - GRID.h); UI.gridScroll = clamp(UI.gridScroll || 0, 0, UI.scrollMax);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, GRID.y, L.W, GRID.h); ctx.clip();
   list.forEach((id, i) => {
-    const it = itemOf(id), y = y0 + 150 + i * 150, on = SAVE.equip[key] === id, where = Object.keys(SAVE.equip).find(k => SAVE.equip[k] === id);
-    uiBox(60, y, 960, 130, on ? '#1f3a2c' : '#1d1b24', on ? '#4ee06a' : rarCol(it));
-    uiText(it.name, 100, y + 60, 40, '#efedf2', 'left', true, 600); uiText((GD.rarity[it.rarity] || {}).name + (it.atk ? ' · 공격력 ' + it.atk : '') + (it.hp ? ' · HP +' + it.hp : '') + (where && !on ? ' · ' + GD.slots.find(x => x.key === where).name + '에 장착 중' : ''), 100, y + 105, 26, '#a8a2b2', 'left', false, 880);
-    if (on) uiText('장착 중', 990, y + 80, 32, '#8ff0a6', 'right', true);
-    hit('pick:' + id, 60, y, 960, 130, () => { equipItem(id, key); UI.sheet = null; });
-  });
-  if (S.type !== 'weapon' && SAVE.equip[key]) uiBtn('unequip', 60, y0 + 150 + list.length * 150, 960, 110, '해제', 'sub', () => { SAVE.equip[key] = null; writeSave(); UI.sheet = null; });
-}
-/* ---------- 가방 ---------- */
-function drawBag() {
-  const inv = SAVE.inv.filter(id => itemOf(id) && (UI.bagFilter === 'all' || itemOf(id).slot === UI.bagFilter));
-  uiBg('가방 · ' + SAVE.inv.length + '개');
-  const fw = [180, 180, 200, 200, 180]; let fx = 40;
-  GD.ui.bagFilters.forEach(([k, n], i) => { const x = fx; uiBtn('filter:' + k, x, 160, fw[i], 90, n, UI.bagFilter === k ? 'cy' : 'sub', () => { UI.bagFilter = k; UI.sel = null; }); fx += fw[i] + 10; });
-  uiText('정렬: 등급순 ▼', 60, 325, 32, '#a8a2b2', 'left'); hit('sort', 40, 270, 600, 80, () => toast('정렬 바꾸기는 다음 업데이트에 열려요'));
-  uiBtn('bulk', 700, 270, 340, 80, '일반 일괄 분해', 'sub', () => { const ids = SAVE.inv.filter(x => GD.items[x] && GD.items[x].rarity === 1 && !Object.values(SAVE.equip).includes(x) && !SAVE.lv[x]); if (!ids.length) return toast('분해할 일반 장비가 없어요(장착·강화한 건 빼요)'); let st = 0; for (const x of ids) st += salvageItem(x); UI.sel = null; toast('일반 ' + ids.length + '개 분해 · 강철 +' + st); });
-  inv.forEach((id, i) => {
-    const it = itemOf(id), x = 40 + (i % 4) * 255, y = 380 + Math.floor(i / 4) * 255, eq = Object.values(SAVE.equip).includes(id), sel = UI.sel === id;
-    uiBox(x, y, 230, 230, '#1d1b24', rarCol(it)); if (sel) { ctx.save(); ctx.strokeStyle = '#e0413a'; ctx.lineWidth = 7; roundRect(x - 4, y - 4, 238, 238, 20); ctx.stroke(); ctx.restore(); }
-    uiText({ weapon: '무기', armor: '방어구', accessory: '장신구' }[it.slot] || '', x + 115, y + 80, 28, rarCol(it), 'center', true);
-    uiText(it.name, x + 115, y + 140, 30, '#efedf2', 'center', true, 210);
+    const x = GRID.xs[i % 4], y = GRID.y + Math.floor(i / 4) * pitch - UI.gridScroll; if (y + GRID.ch < GRID.y || y > GRID.y + GRID.h) return;
+    const it = itemOf(id), eq = equippedIn(id), lock = SAVE.locked.includes(id), pick = B && B.pick.includes(id), dim = B && !bulkOk(id);
+    ctx.globalAlpha = dim ? 0.35 : 1;
+    uiBox(x, y, GRID.w, GRID.ch, pick ? '#3a1d1d' : '#1d1b24', rarCol(it));
+    if (pick) { ctx.save(); ctx.strokeStyle = '#e0413a'; ctx.lineWidth = 7; roundRect(x, y, GRID.w, GRID.ch, 18); ctx.stroke(); ctx.restore(); uiText('✓', x + GRID.w - 34, y + 54, 44, '#ff6b5e', 'center', true); }
+    uiText({ weapon: '무기', armor: '방어구', accessory: '장신구' }[it.slot] || '', x + GRID.w / 2, y + 74, 26, rarCol(it), 'center', true);
+    uiText(GD.items[id].name, x + GRID.w / 2, y + 128, 28, '#efedf2', 'center', true, GRID.w - 20);
+    if (it.lv) uiText('+' + it.lv, x + GRID.w / 2, y + 176, 30, '#ffd24a', 'center', true);
     if (eq) { uiBox(x + 10, y + 10, 50, 50, '#e0413a', null, 10); uiText('E', x + 35, y + 47, 34, '#fff', 'center', true); }
-    hit('item:' + id, x, y, 230, 230, () => { UI.sel = id; });
+    else if (betterThanEquipped(id)) uiText('▲', x + 35, y + 50, 38, '#4ee06a', 'center', true);
+    if (lock) uiText('🔒', x + GRID.w - 34, y + GRID.ch - 18, 30, '#efedf2', 'center');
+    if (SAVE.fresh.includes(id) && !pick) { ctx.fillStyle = '#ff5a5a'; ctx.beginPath(); ctx.arc(x + GRID.w - 22, y + 22, 12, 0, Math.PI * 2); ctx.fill(); }
+    ctx.globalAlpha = 1;
+    if (y >= GRID.y - 40 && y + GRID.ch <= GRID.y + GRID.h + 40) { hit('item:' + id, x, Math.max(y, GRID.y), GRID.w, Math.min(y + GRID.ch, GRID.y + GRID.h) - Math.max(y, GRID.y), () => {
+      if (B) { if (!bulkOk(id)) return toast(eq ? '장착 중인 장비예요' : (lock ? '잠긴 장비예요' : '강화한 장비는 빼요')); B.ask = false; B.pick = pick ? B.pick.filter(x => x !== id) : B.pick.concat(id); return; }
+      UI.sel = id; }); btnFlag('lazy'); }
   });
-  if (!inv.length) uiText(UI.bagFilter === 'material' ? '재료는 분해·드롭이 생기면 모여요' : '아이템이 없어요', 540, 600, 36, '#77727f');
-  uiText('강철 조각 ' + SAVE.cur.steel + '  ·  보스 인장 ' + SAVE.cur.seal + '  ·  뽑기권 ' + SAVE.gacha.tickets, 540, 2045, 32, '#c8d0da', 'center', true, 1000);
-  drawTabBar('bag');
-  if (UI.sel) drawCompareSheet(UI.sel);
-}
-function drawCompareSheet(id) {
-  const it = itemOf(id), E = SAVE.equip, curId = it.slot === 'accessory' ? (E.acc1 === id || E.acc2 === id ? id : E.acc1) : E[it.slot], cur = itemOf(curId), y0 = 1170, eq = Object.values(E).includes(id);
-  drawSheetBase(y0, () => { UI.sel = null; });
-  uiText((GD.rarity[it.rarity] || {}).name + ' · ' + it.name, 60, y0 + 100, 46, rarCol(it), 'left', true, 960);
-  uiText(cur && curId !== id ? 'vs 장착 중 ' + cur.name : (eq ? '장착 중인 아이템' : '같은 부위에 장착한 것 없음'), 60, y0 + 160, 32, '#a8a2b2', 'left', false, 960);
-  const rows = [], cmp = (name, a, b, unit) => { if (a == null && b == null) return; a = a || 0; b = b || 0; rows.push([name, a + (unit || ''), b + (unit || ''), b > a ? 1 : (b < a ? -1 : 0)]); };
-  cmp('공격력', cur && cur.atk, it.atk); cmp('HP', cur && cur.hp, it.hp);
-  if (it.slot === 'weapon') {   // 무기끼리는 궤적 차이를 꼭 보여줌
-    const a = weaponInfo(cur && cur.weapon || it.weapon), b = weaponInfo(it.weapon);
-    cmp('기본공격 반지름', a.range, b.range); cmp('호 각도', a.arc, b.arc, '°'); cmp('ㅡ 판정 길이', a.hLen, b.hLen); cmp('ㅡ 판정 폭', a.hWid, b.hWid);
+  ctx.restore();
+  if (!list.length) uiText(UI.bagFilter === 'material' ? '재료는 분해·드롭이 생기면 모여요' : '아이템이 없어요', 540, 1400, 36, '#77727f');
+  if (UI.scrollMax > 0) { const k = GRID.h / (GRID.h + UI.scrollMax); ctx.fillStyle = 'rgba(255,255,255,0.25)'; roundRect(1052, GRID.y + UI.gridScroll / UI.scrollMax * GRID.h * (1 - k), 8, GRID.h * k, 4); ctx.fill(); }
+  // 행동 줄
+  if (B) {   // 일괄 분해 선택 모드: 등급 체크로 한 번에 고르고 확인
+    uiBtn('bulkCancel', 40, 2030, 200, 130, '취소', 'sub', () => { UI.bulk = null; });
+    GD.ui.bulkGrades.forEach((g, i) => { const ids = SAVE.inv.filter(x => bulkOk(x) && GD.items[x].rarity === g), all = ids.length && ids.every(x => B.pick.includes(x));
+      uiBtn('bulkG:' + g, 260 + i * 220, 2030, 200, 130, (all ? '✓ ' : '') + GD.rarity[g].name, all ? 'on' : 'sub', () => { B.ask = false; B.pick = all ? B.pick.filter(x => !ids.includes(x)) : [...new Set(B.pick.concat(ids))]; }, ids.length + '개'); });
+    const n = B.pick.filter(bulkOk).length, st = B.pick.filter(bulkOk).reduce((a, x) => a + (GP.upgrade.salvage[GD.items[x].rarity] || 0), 0);
+    uiBtn('bulkGo', 700, 2030, 340, 130, B.ask ? '정말 분해' : '분해 ' + n + '개', n ? 'main' : 'off', bulkSalvage, '강철 +' + st);
+  } else {
+    uiBtn('recommend', 40, 2030, 320, 130, '추천 장착', 'sub', recommendEquip, '무기 제외');
+    uiBtn('bulk', 380, 2030, 320, 130, '일괄 분해', 'sub', () => { UI.bulk = { pick: [], ask: false }; UI.sel = null; });
+    if (UI.from === 'result') uiBtn('retry', 720, 2030, 320, 130, '이 장비로 재도전', 'main', () => restart());
+    else { const k = UI.gearSlot || 'weapon', id = SAVE.equip[k]; uiBtn('upgradeSlot', 720, 2030, 320, 130, '강화', id ? 'main' : 'off', () => id ? (UI.sel = id) : toast('빈 칸이에요'), GD.slots.find(x => x.key === k).name); }
   }
-  if (it.equip) rows.push(['효과', '', (GD.equipment[it.equip] || {}).name || it.equip, 0]);
-  rows.forEach(([n, a, b, d], i) => {
-    const y = y0 + 240 + i * 62; uiText(n, 80, y, 34, '#a8a2b2', 'left'); uiText(cur && curId !== id && a !== '' ? a + '  →' : '', 640, y, 34, '#efedf2', 'right');
-    uiText(b + (d > 0 ? ' ▲' : (d < 0 ? ' ▼' : '')), 1000, y, 34, d > 0 ? '#4ee06a' : (d < 0 ? '#ff5a5a' : '#efedf2'), 'right', true);
-  });
+  drawTabBar('bag');
+  if (UI.sel) drawGearSheet(UI.sel);
+}
+function upHold(id) {   // 강화 버튼: 누를 때 1번, 길게 누르면 골드가 되는 만큼 연속. 돌파 단계에서는 멈추고 강철 비용을 보여줌
+  let n = 0;
+  return () => { const c = upCost(id); if (n++ > 0) { if (c.max) return false; if (c.steel) { toast('돌파 단계 · 강철 ' + c.steel + '개 · 한 번 더 눌러요'); return false; } if (SAVE.cur.gold < c.gold) return false; }
+    const lv0 = SAVE.lv[id] || 0; upgradeItem(id); return (SAVE.lv[id] || 0) > lv0; };
+}
+function drawGearSheet(id) {   // 장비 상세 시트: 수치·궤적 비교, 강화(길게 = 연속)·승급, 분해·장착/해제, 좌우 쓸기 = 이전·다음
+  const it = itemOf(id); if (!it) { UI.sel = null; return; }
+  const E = SAVE.equip, eqK = equippedIn(id), curId = it.slot === 'accessory' ? (eqK ? id : E[/^acc/.test(UI.gearSlot || '') ? UI.gearSlot : 'acc1']) : E[it.slot], cur = itemOf(curId), y0 = 900, lock = SAVE.locked.includes(id);
+  if (SAVE.fresh.includes(id)) { SAVE.fresh = SAVE.fresh.filter(x => x !== id); writeSave(); }
+  const list = gearList(), li = list.indexOf(id);
+  drawSheetBase(y0, () => { UI.sel = null; });
+  UI.swipe = dir => { if (li < 0) return; const nx = list[li + dir]; if (nx) UI.sel = nx; else toast(dir > 0 ? '마지막 장비예요' : '첫 장비예요'); };
+  uiBox(40, 960, 200, 200, '#1d1b24', rarCol(it)); uiText({ weapon: '무기', armor: '방어구', accessory: '장신구' }[it.slot], 140, 1075, 40, rarCol(it), 'center', true);
+  uiText((GD.rarity[it.rarity] || {}).name + ' · ' + it.name, 270, 1030, 44, rarCol(it), 'left', true, 610);
+  uiText('강화 ' + (it.lv || 0) + ' / ' + GP.upgrade.max + ' · ' + (eqK ? GD.slots.find(x => x.key === eqK).name + '에 장착 중' : '미장착'), 270, 1090, 30, '#a8a2b2', 'left', false, 610);
+  uiBtn('lock', 900, 980, 140, 100, lock ? '🔒' : '잠금', lock ? 'on' : 'sub', () => { SAVE.locked = lock ? SAVE.locked.filter(x => x !== id) : SAVE.locked.concat(id); writeSave(); toast(lock ? '잠금 해제' : '잠금 · 분해·추천에서 보호'); });
+  const wpn = it.slot === 'weapon', tab = wpn ? UI.cmpTab : 'stat';
+  uiBtn('cmpStat', 40, 1190, 490, 80, '수치 비교', tab === 'stat' ? 'cy' : 'sub', () => { UI.cmpTab = 'stat'; });
+  uiBtn('cmpArc', 550, 1190, 490, 80, '궤적 비교', !wpn ? 'off' : (tab === 'arc' ? 'cy' : 'sub'), () => wpn ? (UI.cmpTab = 'arc') : toast('궤적 비교는 무기만 있어요'));
+  if (tab === 'arc') drawWeaponPreview(40, 1290, 1000, 360, it.weapon, cur && cur.weapon, null);
+  else {
+    uiBox(40, 1290, 1000, 360, null, '#4a4555', 18, true);
+    const rows = [], cmp = (name, a, b, unit) => { if (a == null && b == null) return; a = a || 0; b = b || 0; rows.push([name, a + (unit || ''), b + (unit || ''), b > a ? 1 : (b < a ? -1 : 0)]); };
+    cmp('공격력', cur && cur.atk, it.atk); cmp('HP', cur && cur.hp, it.hp);
+    if (wpn) { const a = weaponInfo(cur && cur.weapon || it.weapon), b = weaponInfo(it.weapon); cmp('기본공격 반지름', a.range, b.range); cmp('호 각도', a.arc, b.arc, '°'); }
+    if (it.equip) rows.push(['효과', '', (GD.equipment[it.equip] || {}).name || it.equip, 0]);
+    const same = !cur || curId === id;
+    uiText(same ? (eqK ? '장착 중인 장비' : '같은 부위에 장착한 것 없음') : 'vs 장착 중 ' + cur.name, 80, 1340, 28, '#a8a2b2', 'left', false, 920);
+    rows.slice(0, 4).forEach(([n, a, b, dd], i) => { const y = 1410 + i * 70; uiText(n, 80, y, 34, '#a8a2b2', 'left'); uiText(!same && a !== '' ? a + '  →' : '', 700, y, 34, '#efedf2', 'right');
+      uiText(b + (dd > 0 ? ' ▲' : (dd < 0 ? ' ▼' : '')), 1000, y, 34, dd > 0 ? '#4ee06a' : (dd < 0 ? '#ff5a5a' : '#efedf2'), 'right', true); });
+  }
   const uc = upCost(id), pc = GP.upgrade.promoteSeal[it.rarity];
-  uiBtn('upgrade', 40, 1770, 620, 110, uc.max ? '최대 강화' : '강화 +' + uc.lv + ' → +' + (uc.lv + 1), uc.max ? 'off' : 'cy', () => upgradeItem(id), uc.max ? '' : '골드 ' + uc.gold.toLocaleString() + (uc.steel ? ' · 돌파 강철 ' + uc.steel : ''));
-  uiBtn('promote', 680, 1770, 360, 110, pc ? '승급' : '최고 등급', pc ? 'sub' : 'off', () => promoteItem(id), pc ? '보스 인장 ' + pc : '');
-  uiBtn('lock', 40, 1900, 220, 150, '잠금', 'off', () => toast('잠금은 다음 업데이트에 열려요'));
-  uiBtn('salvage', 280, 1900, 220, 150, '분해', eq ? 'off' : 'sub', () => { const st = salvageItem(id); if (st != null) { toast('분해 · 강철 +' + st); UI.sel = null; } }, eq ? '' : '강철 +' + (GP.upgrade.salvage[it.rarity] || 0));
-  uiBtn('equip', 520, 1900, 520, 150, eq ? '장착 중' : '장착', eq ? 'on' : 'main', () => { if (!eq) { equipItem(id); toast(it.name + ' 장착'); } UI.sel = null; });
+  uiBtn('upgrade', 40, 1680, 640, 140, uc.max ? '최대 강화' : '강화 +' + uc.lv + ' → +' + (uc.lv + 1), uc.max ? 'off' : 'cy', upHold(id), uc.max ? '' : '골드 ' + uc.gold.toLocaleString() + (uc.steel ? ' · 돌파 강철 ' + uc.steel : ' · 길게 누르면 연속')); btnFlag('hold');
+  uiBtn('promote', 700, 1680, 340, 140, pc ? '승급' : '최고 등급', pc ? 'sub' : 'off', () => promoteItem(id), pc ? '보스 인장 ' + pc : '');
+  uiBtn('salvage', 40, 1850, 300, 170, '분해', eqK || lock ? 'off' : 'sub', () => { const st = salvageItem(id); if (st != null) { toast('분해 · 강철 +' + st); UI.sel = li >= 0 && list[li + 1] ? list[li + 1] : null; } }, eqK || lock ? '' : '강철 +' + (GP.upgrade.salvage[it.rarity] || 0));
+  if (eqK && wpn) uiBtn('equip', 360, 1850, 680, 170, '장착 중', 'on', () => toast('무기 칸은 비울 수 없어요 · 다른 무기를 장착하세요'));
+  else if (eqK) uiBtn('equip', 360, 1850, 680, 170, '해제', 'sub', () => { E[eqK] = null; writeSave(); toast(it.name + ' 해제'); });
+  else uiBtn('equip', 360, 1850, 680, 170, '장착', 'main', () => { equipItem(id); toast(it.name + ' 장착'); });
+  uiText(li >= 0 ? '◀ 좌우로 쓸면 이전·다음 장비 (' + (li + 1) + ' / ' + list.length + ') ▶' : '', 540, 2110, 30, '#77727f');
+  uiText('아래로 쓸면 닫혀요', 540, 2180, 28, '#77727f');
+}
+
+/* ---------- 캐릭터 모음 · 캐릭터 상세 ---------- */
+const charOf = id => GD.ui.characters.find(c => c.id === id);
+function drawChar() {
+  if (UI.charView === 'detail' && charOf(UI.charSel) && charOf(UI.charSel).own) return drawCharDetail(charOf(UI.charSel));
+  uiBg(null); topBar();
+  const CH = GD.ui.characters, owned = CH.filter(c => c.own), sel = charOf(UI.charSel) || owned[0], f = UI.rosterFilter || 'all';
+  // 무대(보기 전용): 좌우로 쓸면 다음 보유 캐릭터
+  uiBox(40, 160, 1000, 740, '#16151c', '#3a3545');
+  if (sel.own) { drawHeroAt(540, 280, 600, 0, SAVE.charSkin[sel.id]); uiText(sel.name, 70, 240, 44, '#efedf2', 'left', true); uiText('무기 계열: ' + sel.weaponType + ' · 스킨 ' + sel.skins.length + ' / ' + sel.skins.length, 70, 295, 30, '#a8a2b2', 'left'); }
+  else { ctx.save(); ctx.filter = 'brightness(0) opacity(0.6)'; drawHeroAt(540, 280, 600); ctx.restore(); uiText(sel.name, 70, 240, 44, '#77727f', 'left', true); uiText('획득처: ' + (sel.from || '준비 중'), 70, 295, 30, '#77727f', 'left'); }
+  UI.swipe = dir => { if (owned.length < 2) return toast('보유한 캐릭터가 하나예요'); const i = owned.indexOf(sel); UI.charSel = owned[(i + dir + owned.length) % owned.length].id; };
+  // 칩 + 보유 수
+  [['all', '전체'], ['own', '보유'], ['none', '미보유']].forEach(([k, n], i) => uiBtn('rf:' + k, 40 + i * 190, 920, 180, 80, n, f === k ? 'cy' : 'sub', () => { UI.rosterFilter = k; }));
+  uiBox(780, 920, 260, 80, null, '#4a4555', 40, true); uiText('보유 ' + owned.length + ' / ' + GD.ui.rosterSlots, 910, 973, 32, '#efedf2', 'center', true);
+  // 카드 격자 3열(빈 칸 = 준비 중)
+  const cards = CH.concat(Array.from({ length: Math.max(0, GD.ui.rosterSlots - CH.length) }, (_, i) => ({ id: 'empty' + i, name: '?', from: '준비 중' }))).filter(c => f === 'all' || (f === 'own' ? c.own : !c.own));
+  cards.slice(0, 6).forEach((c, i) => {
+    const x = 40 + (i % 3) * 340, y = 1020 + Math.floor(i / 3) * 440, on = c.id === sel.id, use = c.id === SAVE.char;
+    uiBox(x, y, 320, 420, '#1d1b24', on ? '#e0413a' : '#4a4555', 18, !c.own);
+    if (on) { ctx.save(); ctx.strokeStyle = '#e0413a'; ctx.lineWidth = 7; roundRect(x, y, 320, 420, 18); ctx.stroke(); ctx.restore(); }
+    if (c.own) drawHeroAt(x + 160, y + 20, 290, 0, SAVE.charSkin[c.id]); else uiText('?', x + 160, y + 220, 120, '#4a4555', 'center', true);
+    uiText(c.own ? c.name : (c.name === '?' ? '준비 중' : c.name), x + 160, y + 350, 32, c.own ? '#efedf2' : '#77727f', 'center', true, 300);
+    uiText(use ? '사용 중' : (c.own ? '보유' : c.from || '준비 중'), x + 160, y + 395, 26, use ? '#ff6b5e' : '#a8a2b2', 'center', false, 300);
+    if (!c.id.startsWith('empty')) hit('card:' + c.id, x, y, 320, 420, () => { UI.charSel = c.id; });
+  });
+  // 아래 행동: 스킨 · 상세 · 사용
+  const own = !!sel.own, inUse = sel.id === SAVE.char;
+  uiBtn('toSkin', 40, 1920, 320, 220, '스킨', own ? 'sub' : 'off', () => own ? (UI.charView = 'detail', UI.detailTab = 'skin', UI.skinSel = SAVE.charSkin[sel.id]) : toast('보유한 캐릭터만 볼 수 있어요'), own ? sel.skins.length + ' / ' + sel.skins.length : '');
+  uiBtn('toDetail', 380, 1920, 320, 220, '상세', own ? 'sub' : 'off', () => own ? (UI.charView = 'detail', UI.detailTab = 'info') : toast('보유한 캐릭터만 볼 수 있어요'), '정보 · 기술');
+  uiBtn('use', 720, 1920, 320, 220, inUse ? '장비 보기' : '사용', own ? 'main' : 'off', () => { if (!own) return toast('아직 얻지 못한 캐릭터예요'); if (inUse) return goScreen('bag'); SAVE.char = sel.id; SAVE.skin = SAVE.charSkin[sel.id] || 'default'; writeSave(); toast(sel.name + ' 사용'); });
+  drawTabBar('char');
+}
+function drawCharDetail(c) {   // 상세: 미리보기 + 모션 칩, 정보·스킨·기술 탭. 탭 바 숨김, 뒤로 = 왼쪽 아래 버튼 또는 왼쪽 끝에서 오른쪽으로 쓸기
+  uiBg(null); topBar();
+  const tab = UI.detailTab || 'info', skin = (tab === 'skin' && UI.skinSel) || SAVE.charSkin[c.id] || 'default', back = () => { UI.charView = 'roster'; };
+  UI.swipe = (dir, D) => { if (dir < 0 && D.x0 < 80) back(); };
+  uiBox(40, 160, 1000, 860, '#16151c', '#3a3545'); drawHeroAt(540, 200, 700, 0, skin, UI.motion);
+  uiText(c.name, 70, 240, 44, '#efedf2', 'left', true); uiText((GD.skins[skin] || {}).name + ' 스킨', 70, 295, 30, '#a8a2b2', 'left');
+  const runOk = ANIM['hero.run.se'] && ANIM['hero.run.se'].img;
+  [['idle', '대기'], ['run', '달리기'], ['atk', '공격']].forEach(([k, n], i) => { const ok = k === 'idle' || (k === 'run' && runOk);
+    uiBtn('mot:' + k, 700 + i * 115, 900, 105, 90, n, !ok ? 'off' : ((UI.motion || 'idle') === k ? 'cy' : 'sub'), () => ok ? (UI.motion = k) : toast('공격 모션은 준비 중이에요')); });
+  [['info', '정보'], ['skin', '스킨'], ['tech', '기술']].forEach(([k, n], i) => uiBtn('dt:' + k, 40 + i * 340, 1050, 320, 100, n, tab === k ? 'cy' : 'sub', () => { UI.detailTab = k; UI.skinSel = SAVE.charSkin[c.id]; }));
+  const backBtn = () => uiBtn('back', 40, 1950, 300, 200, '뒤로', 'sub', back);
+  if (tab === 'info') {
+    const S = statLines();
+    uiBox(40, 1180, 1000, 300, '#1d1b24', '#4a4555');
+    [['공격력', S.atk], ['최대 HP', S.hp], ['기본공격 사거리', S.range], ['콤보 간격', S.gap.toFixed(1) + '초']].forEach(([n, v], i) => { uiText(n, 80, 1250 + i * 64, 34, '#a8a2b2', 'left'); uiText(String(v), 1000, 1250 + i * 64, 36, '#efedf2', 'right', true); });
+    GD.slots.forEach((Sl, i) => { const x = 40 + i * 255, it = itemOf(SAVE.equip[Sl.key]); uiBox(x, 1510, 235, 180, '#1d1b24', it ? rarCol(it) : '#4a4555', 18, !it);
+      uiText(Sl.name, x + 117, 1570, 28, '#a8a2b2', 'center', true); uiText(it ? it.name : '비어 있음', x + 117, 1630, 26, it ? '#efedf2' : '#77727f', 'center', true, 215);
+      hit('sum:' + Sl.key, x, 1510, 235, 180, () => { goScreen('bag'); UI.gearSlot = Sl.key; UI.bagFilter = Sl.type; }); });
+    backBtn(); uiBtn('detailMain', 360, 1950, 680, 200, c.id === SAVE.char ? '장비 보기' : '사용', 'main', () => { if (c.id === SAVE.char) return goScreen('bag'); SAVE.char = c.id; SAVE.skin = SAVE.charSkin[c.id]; writeSave(); });
+  } else if (tab === 'skin') {
+    c.skins.forEach((sid, i) => { const x = 40 + i * 290, on = SAVE.charSkin[c.id] === sid, pk = skin === sid;
+      uiBox(x, 1180, 270, 400, '#1d1b24', pk ? '#e0413a' : '#4a4555'); if (pk) { ctx.save(); ctx.strokeStyle = '#e0413a'; ctx.lineWidth = 7; roundRect(x, 1180, 270, 400, 18); ctx.stroke(); ctx.restore(); }
+      drawHeroAt(x + 135, 1200, 250, 0, sid); uiText(GD.skins[sid].name, x + 135, 1520, 34, '#efedf2', 'center', true); uiText(on ? '착용 중' : '보유', x + 135, 1560, 26, on ? '#ff6b5e' : '#a8a2b2', 'center');
+      hit('skin:' + sid, x, 1180, 270, 400, () => { UI.skinSel = sid; }); });
+    uiBox(40, 1690, 1000, 220, null, '#4a4555', 18, true);
+    uiText(GD.skins[skin].name + ' · ' + (skin === 'default' ? '기본 보유' : '보유(시험용 무료 · 다이아 가격 추후 결정)'), 80, 1770, 34, '#efedf2', 'left', true, 920);
+    uiText('외형만 바뀌고 능력치는 같아요', 80, 1830, 30, '#a8a2b2', 'left');
+    const worn = SAVE.charSkin[c.id] === skin;
+    backBtn(); uiBtn('wear', 360, 1950, 680, 200, worn ? '착용 중' : '착용', worn ? 'on' : 'main', () => { if (worn) return; SAVE.charSkin[c.id] = skin; if (c.id === SAVE.char) SAVE.skin = skin; writeSave(); toast(GD.skins[skin].name + ' 착용'); });
+  } else {   // 기술: 제스처 판정 띠 미리보기 + AUTO 칸 지정(바로 저장)
+    const wid = equipBuild().weapon;
+    drawWeaponPreview(40, 1180, 1000, 460, wid, null, UI.preview);
+    [['H_LINE', 'ㅡ'], ['DIAG', '/'], ['CIRCLE', 'o']].forEach(([g, sym], i) => { const sid = GD.weapons[wid].gestureMap[g];
+      uiBtn('chip:' + g, 40 + i * 340, 1660, 320, 90, sym + ' ' + (sid ? GD.skills[sid].name : '—'), UI.preview === g ? 'cy' : 'sub', () => { UI.preview = UI.preview === g ? null : g; }); });
+    uiText('AUTO ' + GP.auto.maxSkills + '칸', 40, 1830, 34, '#a8a2b2', 'left', true);
+    [['H_LINE', 'ㅡ'], ['DIAG', '/'], ['CIRCLE', 'o']].forEach(([g, sym], i) => { const A = SAVE.autoSkills, on = A.includes(g);
+      uiBtn('autoSk:' + g, 260 + i * 260, 1780, 240, 90, (on ? '✓ ' : '') + sym, on ? 'on' : 'sub', () => { if (on) A.splice(A.indexOf(g), 1); else if (A.length >= GP.auto.maxSkills) return toast('자동 시전은 ' + GP.auto.maxSkills + '칸까지예요'); else A.push(g); writeSave(); }); });
+    backBtn();
+  }
 }
 /* ---------- 결과 ---------- */
 function autoNext() {   // 자동 연속: 다음 칸을 이미 깼으면 넘어가고 아니면 지금 칸 반복(방치 사냥터). 쓰러지면 한 칸 앞으로
@@ -2900,7 +3053,7 @@ function drawResult() {
   Object.assign(BTN, RESULT_BTN);
   uiBtn('primary', 60, 1700, 960, 200, nx ? '다음 스테이지' : '재도전', 'main', resultPrimary);
   if (nx) uiBtn('retry', 60, 1930, 300, 150, '재도전', 'sub', () => restart());
-  uiBtn('gear', nx ? 390 : 60, 1930, nx ? 300 : 460, 150, '장비 바꾸기', 'sub', () => goScreen('char', 'result'));
+  uiBtn('gear', nx ? 390 : 60, 1930, nx ? 300 : 460, 150, '장비 바꾸기', 'sub', () => goScreen('bag', 'result'));
   uiBtn('lobby', nx ? 720 : 560, 1930, nx ? 300 : 460, 150, '로비', 'sub', () => goScreen('lobby'));
   ctx.globalAlpha = 1;
 }
@@ -2961,7 +3114,7 @@ function render() {
   ctx.setTransform(k, 0, 0, k, view.ox * view.dpr, view.oy * view.dpr);
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, L.W, L.H); ctx.clip();
   ctx.imageSmoothingEnabled = false;
-  UI.btns = [];
+  UI.btns = []; UI.swipe = UI.swipeDown = UI.scrollRect = null;
   if (SCREENS[app]) { SCREENS[app](); drawToast(); if (debug) drawDebug(); ctx.restore(); return; }
   let sx = 0, sy = 0;
   if (G.shakeT > 0) { const a = G.shakeAmp * (G.shakeT / CONFIG.shake.decay); sx = rand(-a, a); sy = rand(-a, a); }
@@ -3005,6 +3158,7 @@ function frame(now) {
       }
     }
   } else if (app === 'over' || app === 'clear') { overT += rdt; if (G.autoSkill && uiRun && !G.autoNext && overT > GP.auto.nextDelay) autoNext(); }
+  if (UI.hold && UI.t >= UI.hold.next) { UI.hold.next = UI.t + GD.ui.holdRepeat.every; if (UI.hold.fn() === false) UI.hold = null; }
   UI.t += rdt; if (UI.toast) { UI.toast.t -= rdt; if (UI.toast.t <= 0) UI.toast = null; } if (UI.shakeT > 0) UI.shakeT -= rdt;
   if (titleShakeT > 0) titleShakeT -= rdt;
   if (G && G.basicFx) { for (const f of G.basicFx) f.t += rdt; G.basicFx = G.basicFx.filter(f => f.t < f.life); }
