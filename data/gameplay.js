@@ -227,7 +227,7 @@ window.GAME_DATA = {
   // bounce: 프레임별 그리기 y오프셋(ref px 기준, +아래), 캐릭터 화면 좌표는 그대로. fps는 기본 이동 속도 기준(느려지면 같이 느려짐)
   anims: {
     hero: {
-      run: { fps: 11, ref: 2048, scale: 4.6875,   // 4.6875 = 로비 대기 도트(ui.lobbyHeroSize 900) ÷ player.drawSize 192 → 로비와 1:1 크기
+      run: { fps: 11, ref: 2048, scale: 2.34375,   // 2.34375 = 450px ÷ player.drawSize 192 → 로비 대기 도트(900px)의 절반 크기(사용자 결정 2026-12-21)
               bounce: [0, 24, 0, -40, 0, 24, 0, -40],
              dirs: { se: 'assets/sprites/hero_run_se.png' } },  // 원본 assets/concepts/main_character/dot_run_se8 (2048px 8장 → 256px 시트)
       idle: { fps: 1, ref: 2048, scale: 1.0, bounce: [0], dirs: { se: 'assets/sprites/hero_idle_se.png' } }   // 로비·캐릭터 창용 대기 도트(dot_idle/gemini_idle_v5, 512px 1장)
