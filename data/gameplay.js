@@ -206,21 +206,38 @@ window.GAME_DATA = {
   // night: 어둠 막 알파(캐릭터 둘레 360은 절반) + lights 소품 밑 빛 웅덩이 / mid.img·fg.imgs: assets/bg/ch2 이미지(실패 시 Canvas 폴백)
   zones2: {
     machi:  { sky: ['#7a4a52', '#e0a477'], far: '#5a4a48', mid: { kind: 'roofs', color: '#3a3436', img: 'mid_dusk' }, grass: '#2a2422', check: 'rgba(255,220,180,0.04)', road: '#8a7862', edge: '#b9a58a', side: '#16110e',
-              props: { big: ['machiya'], small: ['nobori', 'andon'], low: ['andon'] }, fg: { kind: 'petal', color: '#f2b7c4', imgs: ['petals'] } },
+              props: { big: ['machiya', 'machiya_b', 'machiya_c', 'kura'], small: ['nobori', 'andon'], low: ['andon'], tree: ['pine', 'well', 'laundry'] }, fg: { kind: 'petal', color: '#f2b7c4', imgs: ['petals'] },
+              ground: { floor: 'stone', curb: '#c9bca8', gutter: true, decals: { petal: 6, rut: 2 } }, low: { fill: 'roofs', yard: 0.3, bank: 70, roof: '#4a4c56', yardCol: '#4a3a2e' },
+              edgeSet: { per1000: 9, kinds: ['pot', 'tub', 'andon', 'rice_bags', 'bench_parasol'] }, ambient: { smoke: 0.33, sway: ['nobori'], birds: 30 },
+              landmarks: { every: 5, kinds: ['hinomi', 'kura'] }, foreign: ['glass_shop', 'globe_stall'], foreignRate: 0.1 },
     canal:  { sky: ['#3e3a5c', '#b0707a'], far: '#3a3450', mid: { kind: 'roofs', color: '#2c2a38', img: 'mid_dusk' }, grass: '#2a2a36', check: 'rgba(140,170,220,0.05)', road: '#7a7066', edge: '#9a8e80', side: '#141018',
-              props: { big: ['machiya_night', 'yanagi'], small: ['chochin'], low: ['andon'] }, night: { dark: 0.2, lights: ['chochin', 'andon', 'machiya_night'] }, fg: { kind: 'firefly', color: '#e8f27a' } },
+              props: { big: ['machiya_night', 'machiya_b', 'kura'], small: ['chochin'], low: ['andon'], tree: ['yanagi', 'yanagi', 'pine'] }, night: { dark: 0.2, lights: ['chochin', 'andon', 'machiya_night', 'glass_shop'] }, fg: { kind: 'firefly', color: '#e8f27a' },
+              ground: { floor: 'stone', curb: '#a89c8c', decals: { puddle: 5, leaf: 4 } }, low: { fill: 'water', width: 560, shift: 230, water: '#26364a', bank: 60, roof: '#3a3a48', yardCol: '#3a3430', yard: 0.2, boats: 0.4 },
+              edgeSet: { per1000: 8, kinds: ['pot', 'tub', 'andon', 'rice_bags'] }, ambient: { smoke: 0.33, sway: ['chochin'] },
+              landmarks: { every: 5, kinds: ['suisha'] }, foreign: ['glass_shop', 'globe_stall'], foreignRate: 0.1 },
     yukaku: { sky: ['#141522', '#3a2a44'], far: '#241e30', mid: { kind: 'roofs', color: '#1d1a26', img: 'mid_night' }, grass: '#2c2626', check: 'rgba(255,200,140,0.035)', road: '#6e655f', edge: '#8a7f78', side: '#100c12', stars: true,
-              props: { big: ['chaya'], small: ['chochin'], low: ['andon'] }, gate: { at: 1200, img: 'omon' }, night: { dark: 0.45, lights: ['chochin', 'andon', 'chaya'] }, fg: { kind: 'ember', color: '#ffcf7a', imgs: ['lanternline', 'embers'] } },
+              props: { big: ['chaya', 'machiya_night', 'machiya_c'], small: ['chochin'], low: ['andon'], tree: ['yanagi', 'pine', 'well'] }, gate: { at: 1200, img: 'omon' }, night: { dark: 0.45, lights: ['chochin', 'andon', 'chaya', 'kiro3', 'machiya_night', 'glass_shop'] }, fg: { kind: 'ember', color: '#ffcf7a', imgs: ['lanternline', 'embers'] },
+              ground: { floor: 'stone', curb: '#9a8e86', gutter: true, decals: { puddle: 5, petal: 4 } }, low: { fill: 'roofs', yard: 0.25, bank: 70, roof: '#2c2a36', yardCol: '#2f3a2c', windows: true },
+              edgeSet: { per1000: 9, kinds: ['pot', 'andon', 'tub', 'bench_parasol'] }, ambient: { sway: ['chochin'], glow: ['chaya', 'kiro3'] },
+              landmarks: { every: 5, kinds: ['kiro3'] }, foreign: ['glass_shop'], foreignRate: 0.08 },
     roof:   { sky: ['#0f1424', '#2c3550'], far: '#1c2234', mid: { kind: 'castle', color: '#11141e', img: 'mid_night' }, grass: '#1a1d2a', check: 'rgba(200,210,255,0.03)', road: '#56596a', edge: '#6c6f7c', side: '#0a0c12', stars: true, moon: true,
-              props: { big: ['onigawara'], small: ['chochin'], low: ['andon'] }, night: { dark: 0.4, lights: ['chochin', 'andon'] }, fg: { kind: 'petal', color: '#f2b7c4', imgs: ['petals'] } }
+              props: { big: ['onigawara'], small: ['chochin'], low: ['andon'], tree: ['pine'] }, night: { dark: 0.4, lights: ['chochin', 'andon'] }, fg: { kind: 'petal', color: '#f2b7c4', imgs: ['petals'] },
+              ground: { floor: 'tiles', curb: '#7c7f8c' }, low: { fill: 'roofSlope', bank: 50, roof: '#33374a', windows: true },
+              edgeSet: { per1000: 6, kinds: ['andon', 'pot'] }, ambient: { sway: ['chochin'], birds: 30 },
+              landmarks: { every: 5, kinds: ['hinomi'] }, far3: { img: 'tenshu', x: 720, grow: 0.6 } }
   },
   // 배경 이미지(assets/bg/<dir>/<id>.png). 화면 크기: w 또는 h 하나만 주면 원본 비율로. fb: 로드 실패 시 Canvas 폴백 모양
   bgImages: { dir: 'assets/bg/ch2/', items: {
     machiya: { h: 460, fb: 'house' }, machiya_night: { h: 460, fb: 'house' }, chaya: { h: 480, fb: 'house' }, nobori: { h: 200, fb: 'banner' },
     andon: { h: 100, fb: 'lantern' }, chochin: { h: 200, fb: 'lantern' }, yanagi: { h: 300, fb: 'tree' }, onigawara: { h: 170, fb: 'house' },
     omon: { w: 760, fb: 'gate' }, bridge_rail: { w: 420, fb: 'gate' }, yagura: { h: 380, fb: 'tower' },
-    mid_dusk: {}, mid_night: {}, lanternline: {}, petals: {}, embers: {}
+    mid_dusk: {}, mid_night: {}, lanternline: {}, petals: {}, embers: {},
+    machiya_b: { h: 440, fb: 'house' }, machiya_c: { h: 440, fb: 'house' }, kura: { h: 400, fb: 'house' }, kiro3: { h: 600, fb: 'house' }, hinomi: { h: 520, fb: 'tower' }, suisha: { h: 360, fb: 'house' },
+    glass_shop: { h: 440, fb: 'house' }, globe_stall: { h: 170, fb: 'banner' }, well: { h: 200, fb: 'tub' }, laundry: { h: 220, fb: 'banner' }, pine: { h: 230, fb: 'tree' },
+    wall: { w: 240, fb: 'wall' }, rice_bags: { h: 90, fb: 'tub' }, bench_parasol: { h: 130, fb: 'pot' }, boat: { w: 220, fb: 'boat' }, tenshu: {}, crow_a: {}, crow_b: {},
+    pot: { w: 56, h: 60, code: 'pot' }, tub: { w: 60, h: 64, code: 'tub' }
   } },
+  bgDetail: 'auto',   // 배경 디테일: 'auto'(프레임 50 아래 3초면 한 단계 내림) | 'high' | 'mid' | 'low'
   save: { key: 'swordsmasher.save.v1' },
 
   // ---------- 적 근접 공격 (접촉 피해 없음: 짧은 사정거리까지 다가와 예고 → 판정 → 후딜) ----------
