@@ -29,7 +29,7 @@ const CONFIG = {
     battleBottom: 1440, railTop: 1440, railBottom: 1480, padTop: 1480,
     padRect:  { x0: 40, x1: 1040, y0: 1480, y1: 2260 },   // 하단 80px 홈 인디케이터 회피 (L108)
     projRect: { x0: 40, x1: 1040, y0: 140,  y1: 1340 },   // 참격 투영면 (L105-106)
-    player: { x: 540, y: 880 },   // 쿼터뷰: 길이 사방으로 꺾이므로 전투 화면 가운데 쪽에 고정                          // A안 앵커 (L109)
+    player: { x: 540, y: 1113 },  // 전투 화면(y140~1600) 아래쪽 3분의 1 지점에 고정(앞쪽 시야 확보, 사용자 결정 2026-12-21. 예전 880)                          // A안 앵커 (L109)
     breachY: 1360, spawnY: -80, laneMin: 80, laneMax: 1000 // SPEC §6 (L402-404)
   },
   sim: { step: 1 / 60, dprMax: 2, maxFrameDt: 0.1, maxAccum: 0.25 },  // L740
@@ -1723,6 +1723,7 @@ function drawPlayer() {   // 고정 위치 캐릭터: 달리기 모션 + 바라�
     ctx.save(); ctx.translate(P.x, P.y - DS * 0.46 + (dy + Math.abs(Math.sin(ph)) * R.bob) + by);   // 발(프레임 아래 약 4%, 실측)이 캐릭터 좌표에 오게 그림 크기 기준으로 맞춤 ctx.rotate(sr); if (run.flip) ctx.scale(-1, 1);
     if (filt !== 'none') ctx.filter = filt;
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(run.a.img, f * hh, 0, hh, hh, -DS / 2, -DS / 2, DS, DS);
+    if (A.bust && A.bust.on) drawBust(run.a.img, A, f, n, hh, DS);
     ctx.restore(); ctx.globalAlpha = 1; return;
   }
   G.heroFrame = null;
@@ -1730,6 +1731,23 @@ function drawPlayer() {   // 고정 위치 캐릭터: 달리기 모션 + 바라�
   if (filt !== 'none') ctx.filter = filt;
   ctx.imageSmoothingEnabled = false; ctx.drawImage(img, -S / 2, -S / 2, S, S);
   ctx.restore(); ctx.globalAlpha = 1;
+}
+function bustOffset(A, f, n) {   // 몸 바운스를 lag 프레임 늦게: 착지(+)엔 아래로, 뜰 때(−) 위로. 정수 px
+  const B = A.bust, bl = A.bounce, mx = Math.max(1, ...bl.map(Math.abs)), v = bl[(((f - B.lag) % n) + n) % n % bl.length] || 0;
+  return Math.round(v / mx * B.amp);
+}
+function drawBust(img, A, f, n, hh, DS) {   // 가슴 영역을 가로 띠로 잘라 위아래 가장자리는 0, 가운데는 최대만큼 옮겨 다시 그림
+  const B = A.bust, R = B.rects[f % B.rects.length], off = bustOffset(A, f, n); if (!R || !off) { G.bustOff = 0; return; }
+  const k = hh / A.ref, d = DS / hh, sx = f * hh + R[0] * k, sw = R[2] * k, x0 = -DS / 2 + R[0] * k * d, w = R[2] * k * d;
+  const y0 = Math.round(-DS / 2 + R[1] * k * d), y1 = Math.round(-DS / 2 + (R[1] + R[3]) * k * d), S = B.strips;
+  for (let i = 0; i < S; i++) {
+    const a = Math.round(y0 + (y1 - y0) * i / S), b = Math.round(y0 + (y1 - y0) * (i + 1) / S); if (b <= a) continue;
+    const dy = Math.round(off * Math.sin(Math.PI * i / Math.max(1, S - 1)));   // 맨 위·맨 아래 띠는 0(이음새 방지)
+    if (!dy) continue;
+    const syA = R[1] * k + (a - y0) / d, syH = (b - a) / d;
+    ctx.drawImage(img, sx, syA, sw, syH, Math.round(x0), a + dy, Math.round(w), b - a);
+  }
+  G.bustOff = off;
 }
 function drawRibbon(pts, thick, color, alpha, glow) {
   if (pts.length < 2) return;

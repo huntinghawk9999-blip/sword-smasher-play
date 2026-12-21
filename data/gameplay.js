@@ -229,7 +229,13 @@ window.GAME_DATA = {
     hero: {
       run: { fps: 11, ref: 2048, scale: 2.34375,   // 2.34375 = 450px ÷ player.drawSize 192 → 로비 대기 도트(900px)의 절반 크기(사용자 결정 2026-12-21)
               bounce: [0, 24, 0, -40, 0, 24, 0, -40],
-             dirs: { se: 'assets/sprites/hero_run_se.png' } },  // 원본 assets/concepts/main_character/dot_run_se8 (2048px 8장 → 256px 시트)
+             dirs: { se: 'assets/sprites/hero_run_se.png' },
+             // bust: 가슴 2차 움직임(런타임 변형, 이미지 파일은 그대로). 몸 바운스를 lag 프레임 늦게 따라감(+아래)
+             //   amp: 바운스 최대(40)일 때 그리는 화면 기준 최대 이동 px(450px 그림 기준, 정수로 반올림)
+             //   rects: 프레임별 가슴 영역 [x, y, w, h] (ref 2048px 프레임 기준, 방향 se). strips: 위아래 가장자리는 0으로 줄어드는 띠 수
+             bust: { on: true, amp: 3, lag: 1, strips: 6,
+                     rects: [[944, 904, 288, 168], [944, 904, 288, 168], [944, 904, 288, 168], [944, 904, 288, 168],
+                             [944, 944, 288, 168], [944, 944, 288, 168], [944, 944, 288, 168], [944, 944, 288, 168]] } },  // 원본 assets/concepts/main_character/dot_run_se8 (2048px 8장 → 256px 시트)
       idle: { fps: 1, ref: 2048, scale: 1.0, bounce: [0], dirs: { se: 'assets/sprites/hero_idle_se.png' } }   // 로비·캐릭터 창용 대기 도트(dot_idle/gemini_idle_v5, 512px 1장)
     }
   },
