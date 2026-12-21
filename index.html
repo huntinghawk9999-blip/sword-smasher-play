@@ -479,11 +479,12 @@ function spawnEnemy(type, lane, dir, loop, wave, pos) {
   const K = pos && pos.kind ? GP.kindMul[pos.kind] : null, SM = G.stage.mul || { hp: 1, dmg: 1 };   // 정예·대장 배율 × 칸 성장 곡선
   const hp = c.hp * Math.pow(CONFIG.waves.loopHpMul, loop) * SM.hp * (K ? K.hp : 1);
   G.enemies.push({
-    id: ++G.nextId, type, wave, x, baseX: x, y: p.y, spMul: 1 + rand(-GD.spawn.speedVar, GD.spawn.speedVar), r: c.r * (K ? K.size : 1), size: c.size * (K ? K.size : 1), hp, maxHp: hp, kind: K ? pos.kind : null, name: pos && pos.name, tier: K ? (pos.kind === 'boss' ? 'boss' : 'elite') : null, dmgMul: SM.dmg * (K ? K.dmg : 1), speed: c.speed,
+    id: ++G.nextId, type, wave, x, baseX: x, y: p.y, spMul: 1 + rand(-GD.spawn.speedVar, GD.spawn.speedVar), r: c.r * (K ? K.size : 1), size: c.size * (K ? K.size : 1), hp, maxHp: hp, kind: K ? pos.kind : null, name: pos && pos.name, tier: K ? (pos.kind === 'boss' ? 'boss' : 'elite') : null, dmgMul: SM.dmg * (K ? K.dmg : 1), kbMul: K ? K.knock : 1, speed: c.speed,
     shieldOn: type === 'shield', shieldDir: dir, stun: 0, kb: 0, flash: 0, iconFlash: 0, atk: { st: 'idle', t: 0, cd: 0 },
     age: rand(0, 10), phase: rand(0, Math.PI * 2), dead: false, counterT: 0, counterMul: 1
   });
   if (K && pos.kind !== 'elite') G.bossSeen = true;
+  if (K && pos.kind === 'boss') bossNext(G.enemies[G.enemies.length - 1]);
   const EA = GD.enemyAttack[type]; if (EA && EA.holdRange) G.enemies[G.enemies.length - 1].hold = Math.min(rand(EA.holdRange[0], EA.holdRange[1]), G.pl.y - L.hudH - 60);   // 상단 HUD에 가려지지 않게 화면 안에서 멈춤
 }
 
@@ -555,10 +556,11 @@ function applyHit(e, info) {
   if (G.dmgNums < CONFIG.particles.maxDamageNums) addText(String(Math.round(info.power)), e.x + rand(-20, 20), e.y - e.r - 10, '#fff', 40, 0.5, true);
   if (e.hp <= 0) { killEnemy(e, info.ang); return { type: 'kill', e, broke }; }
   knockE(e, info.knock * (GD.knockScale ?? 1), info.kbAng ?? -Math.PI / 2);
-  if (info.launch) { e.zv = info.launch; e.stun = Math.max(e.stun, 0.55); }   // 올려베기: 띄우기
+  if (info.launch) { if (e.kind === 'boss') e.atk.cut = true; else { e.zv = info.launch; e.stun = Math.max(e.stun, 0.55); } }   // 보스는 안 뜸: 올려베기는 내려찍기 끊기로만   // 올려베기: 띄우기
   return { type: broke ? 'break' : 'hit', e };
 }
-function knockE(e, dist, ang) {   // 넉백 시작: 남은 거리와 더하지 않고 max + 남은×restack, 상한 max. e.kb = 남은 거리
+function knockE(e, dist, ang) {
+  dist *= e.kbMul ?? 1;   // 정예·대장·보스 넉백 저항(progression.kindMul.knock)   // 넉백 시작: 남은 거리와 더하지 않고 max + 남은×restack, 상한 max. e.kb = 남은 거리
   const K = GD.feel.knock, rem = e.kb > 0 ? e.kb : 0;
   const D = Math.min(K.max, rem > 0 ? Math.max(rem, dist) + rem * K.restack : dist);
   if (!(D > 0)) return;
@@ -919,9 +921,9 @@ function autoCast() {   // 자동 모드: 캐릭터 창에서 고른 제스처 2
   }
 }
 function bossPhase2(e) {   // 보스 체력 50%: 졸개 소환(전용 패턴 3종은 외형 확정 뒤)
-  e.phase2 = true; const S = GP.boss.summon, bp = spawnPoint(S.from);
+  e.phase2 = true; e.patI = -1; const S = GP.boss.summon, bp = spawnPoint(S.from);
   for (let i = 0; i < S.count; i++) G.spawnQ.push({ type: S.type, dir: null, loop: 0, wave: e.wave, d: i * 0.25, x: bp.x + rand(-80, 80), y: bp.y + rand(-80, 80) });
-  showBanner('2단계', '졸개 소환', '#ff3cf0', 1.0);
+  showBanner('2단계', '졸개 소환 · 화살 3발 패턴 추가', '#ff3cf0', 1.0);
 }
 function updateHitboxes(dt) {   // 지속 시간 동안 새로 들어온 적·다단히트 처리
   for (const H of G.hitboxes) { H.t += dt; if (H.t < H.hb.duration) stepHitbox(H); }
@@ -974,8 +976,9 @@ function spawnPoint(from) {   // from: 'ahead' 길 앞 | 'sides'·'left'·'right
 function enemyAtk(e) { const A = GD.enemyAttack; return e.atkCfg || (e.atkCfg = Object.assign({}, A.default, A[e.type] || {})); }
 function updateEnemyAtk(e, EA, d, reach, dt) {   // idle → windup(예고) → active(판정) → recover(후딜) → idle(cooldown)
   const k = e.atk; k.t += dt; if (k.cd > 0) k.cd -= dt;
-  const busy = e.stun > 0 || e.kb > 1 || e.z > 0;
+  const busy = e.stun > 0 || (e.kb > 1 && e.kind !== 'boss') || e.z > 0;   // 보스는 밀려도 예고가 안 끊김(넉백 저항)
   if (EA.kind === 'projectile') { updateArcher(e, EA, k, d, reach, busy); return; }
+  if (EA.kind === 'slam') { updateSlam(e, EA, k, d, reach); return; }
   if (k.st === 'idle') { if (!busy && k.cd <= 0 && d <= reach) { k.st = 'windup'; k.t = 0; k.ang = Math.atan2(G.pl.y - e.y, G.pl.x - e.x); SFX.telegraph(); } }
   else if (k.st === 'windup') { if (busy) { k.st = 'idle'; k.cd = 0.2; } else if (k.t >= EA.windup) { k.st = 'active'; k.t = 0; k.hit = false; } }   // 넉백·경직이면 예고 취소
   else if (k.st === 'active') {
@@ -985,7 +988,18 @@ function updateEnemyAtk(e, EA, d, reach, dt) {   // idle → windup(예고) → 
       else { G.lastEnemyHit = { id: e.id, type: e.type, dmg: Math.round(EA.damage * (e.dmgMul || 1)), t: G.t }; hurt(Math.round(EA.damage * (e.dmgMul || 1))); }
     }
     if (k.t >= EA.active) { k.st = 'recover'; k.t = 0; }
-  } else if (k.st === 'recover' && k.t >= EA.recover) { k.st = 'idle'; k.t = 0; k.cd = EA.cooldown; }
+  } else if (k.st === 'recover' && k.t >= EA.recover) { k.st = 'idle'; k.t = 0; k.cd = EA.cooldown; if (e.kind === 'boss') bossNext(e); }
+}
+function bossNext(e) {   // 보스 패턴 순환: 1단계 order.p1, 2단계(phase2) order.p2. 다음 공격 설정을 atkCfg로 바꿔 끼움
+  const B = GP.boss, L = B.order[e.phase2 ? 'p2' : 'p1']; e.patI = ((e.patI == null ? -1 : e.patI) + 1) % L.length;
+  const A = e.atkCfg = Object.assign({}, GD.enemyAttack.default, B.attacks[L[e.patI]]); e.pat = L[e.patI]; if (A.hold) e.hold = A.hold;
+}
+function updateSlam(e, EA, k, d, reach) {   // 범위 내려찍기(패링 불가): 캐릭터 자리 원이 차오름 → 피해. 예고 중 최대 체력 breakPct 피해·띄우기·경직이면 끊김
+  if (k.st === 'idle') { if (e.stun <= 0 && !(e.z > 0) && k.cd <= 0 && d <= reach) { k.st = 'windup'; k.t = 0; k.hp0 = e.hp; k.cut = false; SFX.telegraph(); } }
+  else if (k.st === 'windup') {
+    if (e.stun > 0 || k.cut || k.hp0 - e.hp >= e.maxHp * EA.breakPct) { k.st = 'recover'; k.t = 0; k.broke = true; addText('끊었다!', e.x, e.y - e.size * 0.7, '#7fd8ff', 64, 0.7); SFX.parry && SFX.parry(); return; }
+    if (k.t >= EA.windup) { k.st = 'recover'; k.t = 0; k.broke = false; if (G.invuln <= 0) { const dm = Math.round(EA.damage * (e.dmgMul || 1)); G.lastEnemyHit = { id: e.id, type: e.type, dmg: dm, t: G.t }; hurt(dm); } addShake(CONFIG.shake.multi); G.fx.push({ kind: 'slam', x: G.pl.x, y: G.pl.y, r: EA.radius, t: 0, life: 0.35 }); }
+  } else if (k.st === 'recover' && k.t >= EA.recover) { k.st = 'idle'; k.t = 0; k.cd = EA.cooldown; bossNext(e); }
 }
 function updateArcher(e, EA, k, d, reach, busy) {   // idle → windup(조준선) → 발사 → recover → idle(cooldown)
   const PJ = GD.projectiles;
@@ -998,12 +1012,13 @@ function updateArcher(e, EA, k, d, reach, busy) {   // idle → windup(조준선
     k.ang = Math.atan2(G.pl.y - e.y, G.pl.x - e.x);
     if (busy) { k.st = 'idle'; k.cd = 0.2; }
     else if (k.t >= EA.windup - 1e-9) {
-      const PR = EA.projectile;
-      G.proj.push({ x: e.x + Math.cos(k.ang) * e.r, y: e.y + Math.sin(k.ang) * e.r, vx: Math.cos(k.ang) * PR.speed, vy: Math.sin(k.ang) * PR.speed, r: PR.radius,
-        dmg: Math.round(EA.damage * (e.dmgMul || 1)), life: PR.life, from: e, cutBySkill: PR.cutBySkill, reflected: false, pierce: 0, held: false, dead: false, id: ++G.nextId });
+      const PR = EA.projectile, n = EA.count || 1;   // count > 1: 부채꼴(spread°) — 보스 화살 3발
+      for (let i = 0; i < n; i++) { const an = k.ang + (i - (n - 1) / 2) * (EA.spread || 0) * Math.PI / 180;
+        G.proj.push({ x: e.x + Math.cos(an) * e.r, y: e.y + Math.sin(an) * e.r, vx: Math.cos(an) * PR.speed, vy: Math.sin(an) * PR.speed, r: PR.radius,
+          dmg: Math.round(EA.damage * (e.dmgMul || 1)), life: PR.life, from: e, cutBySkill: PR.cutBySkill, reflected: false, pierce: 0, held: false, dead: false, id: ++G.nextId }); }
       k.st = 'recover'; k.t = 0;
     }
-  } else if (k.st === 'recover' && k.t >= EA.recover - 1e-9) { k.st = 'idle'; k.t = 0; k.cd = EA.cooldown; }
+  } else if (k.st === 'recover' && k.t >= EA.recover - 1e-9) { k.st = 'idle'; k.t = 0; k.cd = EA.cooldown; if (e.kind === 'boss') bossNext(e); }
 }
 function updateProj(dt) {   // 화살: 캐릭터 몸에 닿으면 피해(패링 대기 중이면 보류), 반사 화살은 적을 맞힘
   const pr = GD.combat.playerRadius, P = G.pl;
@@ -1038,7 +1053,7 @@ function parryCands(pt) {   // 누른 시각 pt에 창 안인 공격들: { e | a
   const PC = parryCfg(), IP = GD.input.parry, mul = IP.easy ? IP.easyWindowMul : 1, P = G.pl, out = [];
   for (const e of G.enemies) {
     if (e.dead) continue; const k = e.atk, EA = enemyAtk(e);
-    if (EA.kind === 'projectile' || (k.st !== 'windup' && k.st !== 'active')) continue;
+    if (EA.kind === 'projectile' || EA.kind === 'slam' || (k.st !== 'windup' && k.st !== 'active')) continue;   // 내려찍기는 패링 불가
     const as = k.st === 'windup' ? G.t + (EA.windup - k.t) : G.t - k.t, ae = as + EA.active, rel = (pt - as) * 1000;
     if (rel < -PC.pre * mul || pt > ae) continue;
     out.push({ e, ang: Math.atan2(e.y - P.y, e.x - P.x), perfect: rel >= -PC.perfectPre * mul && rel <= PC.perfectPost * mul, dist: Math.hypot(e.x - P.x, e.y - P.y) });
@@ -1094,7 +1109,7 @@ function parrySuccess(p) {
     Object.assign(a, { reflected: true, held: false, vx: Math.cos(to) * sp, vy: Math.sin(to) * sp, dmg: a.dmg * V.reflectMul, pierce: pf ? (V.pierce || 0) : 0, hitIds: [], life: 2 });
   } else if (e && !e.dead) {   // 근접: 그 공격 취소 + 경직·넉백 + 반격창
     const EA = enemyAtk(e), elite = tierOf(e) !== 'normal';
-    Object.assign(e.atk, { st: 'idle', t: 0, cd: EA.cooldown, hit: true });
+    Object.assign(e.atk, { st: 'idle', t: 0, cd: EA.cooldown, hit: true }); if (e.kind === 'boss') bossNext(e);
     e.stun = pf ? V.stun : (elite ? V.eliteStun : V.stun);
     knockE(e, V.knock, Math.atan2(e.y - P.y, e.x - P.x));
   }
@@ -1124,6 +1139,12 @@ function attackColor(e) {   // 예고 색: 마지막 telegraphFlash초는 흰색
 function drawEnemyAtk(e) {   // 예고: 붉은 호가 차오름 / 판정: 붉은 베기선
   const k = e.atk; if (!k || k.st === 'idle' || k.st === 'recover') return;
   const EA = enemyAtk(e), r = e.r + GD.combat.playerRadius + EA.range, col = attackColor(e);
+  if (EA.kind === 'slam') {   // 보스 내려찍기 예고: 캐릭터 자리 붉은 원이 안쪽부터 차오름(패링 불가 표시)
+    if (k.st !== 'windup') return; const P = G.pl, p = clamp(k.t / EA.windup, 0, 1);
+    ctx.save(); ctx.fillStyle = 'rgba(255,40,40,' + (0.12 + 0.2 * p) + ')'; ctx.beginPath(); ctx.ellipse(P.x, P.y, EA.radius * p, EA.radius * p * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ff3a3a'; ctx.lineWidth = 6; ctx.setLineDash([20, 12]); ctx.beginPath(); ctx.ellipse(P.x, P.y, EA.radius, EA.radius * 0.55, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    uiText('패링 불가 · 스킬로 끊기', P.x, P.y - EA.radius * 0.55 - 30, 40, '#ff6a5a', 'center', true); uiText('!!', e.x, e.y - e.size * 0.6, 56, '#ff3a3a', 'center', true); ctx.restore(); return;
+  }
   if (EA.kind === 'projectile') {   // 궁수 조준선
     if (k.st !== 'windup') return;
     const P = G.pl; ctx.save(); ctx.strokeStyle = col; ctx.globalAlpha = 0.55 + 0.45 * clamp(k.t / EA.windup, 0, 1); ctx.lineWidth = col === '#ffffff' ? 6 : 3; ctx.setLineDash([18, 12]);
@@ -1293,10 +1314,10 @@ function arrive() {   // 끝점 도달: 클리어 기록 저장 + 클리어 화�
 /* ============================== 저장 (localStorage) ============================== */
 function loadSave() {   // v3: 진행(cleared 'map01:n')·재화(cur: 다이아는 유상·무상 따로)·뽑기 천장·자동 스킬. v1은 장비·골드·강철만 옮김
   const def = { v: 3, cleared: {}, autoOn: false, autoSkills: GP.auto.defaultSkills.slice(), inv: GD.ui.startInv.slice(), equip: Object.assign({}, GD.ui.startEquip), skin: 'default',
-    cur: { gold: 0, steel: 0, seal: 0, diaPaid: 0, diaFree: 0 }, gacha: { pity: 0, tickets: 0, midKills: 0, total: 0 }, sealDay: { d: '', n: 0 }, last: 'map01:1' };
+    lv: {}, cur: { gold: 0, steel: 0, seal: 0, diaPaid: 0, diaFree: 0 }, gacha: { pity: 0, tickets: 0, midKills: 0, total: 0 }, sealDay: { d: '', n: 0 }, last: 'map01:1' };
   try {
     const d = JSON.parse(localStorage.getItem(GD.save.key) || 'null');
-    if (d && d.v === 3) return Object.assign(def, d, { cur: Object.assign(def.cur, d.cur), gacha: Object.assign(def.gacha, d.gacha), sealDay: Object.assign(def.sealDay, d.sealDay), autoSkills: Array.isArray(d.autoSkills) ? d.autoSkills : def.autoSkills });
+    if (d && d.v === 3) return Object.assign(def, d, { cur: Object.assign(def.cur, d.cur), gacha: Object.assign(def.gacha, d.gacha), sealDay: Object.assign(def.sealDay, d.sealDay), lv: Object.assign({}, d.lv), autoSkills: Array.isArray(d.autoSkills) ? d.autoSkills : def.autoSkills });
     if (d && d.v === 1) return Object.assign(def, { inv: d.inv || def.inv, equip: d.equip || def.equip, skin: d.skin || def.skin, cur: Object.assign(def.cur, { gold: d.gold || 0, steel: d.steel || 0 }) });
     return def;
   }
@@ -1840,6 +1861,8 @@ function drawBattle() {
       ctx.lineWidth = 10; ctx.strokeStyle = '#fff';
       for (let i = 0; i < 3; i++) { const a0 = k * 10 + i * 2.1; ctx.beginPath(); ctx.arc(f.x, f.y, f.r * 0.8, a0, a0 + 1.2); ctx.stroke(); }
       ctx.restore();
+    } else if (f.kind === 'slam') {   // 보스 내려찍기 적중: 붉은 충격파
+      ctx.save(); ctx.globalAlpha = 1 - k; ctx.strokeStyle = '#ff3a3a'; ctx.lineWidth = 24 * (1 - k) + 4; ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r * (0.6 + 0.6 * k), f.r * 0.55 * (0.6 + 0.6 * k), 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     } else if (f.kind === 'beam') {
       ctx.save(); ctx.globalAlpha = 1 - k;
       const col = f.c >= CONFIG.charge.shieldIgnoreC ? '#ff3cf0' : '#7fd8ff';
@@ -2304,7 +2327,27 @@ function drawHeroAt(cx, top, size, bob) {   // 대기 도트(top~top+size 정사
   ctx.translate(cx, top + size + (bob || 0)); ctx.scale(1, k); if (f !== 'none') ctx.filter = f;
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(heroImg(), -size / 2, -size, size, size); ctx.restore();
 }
-const itemOf = id => GD.items[id];
+const itemOf = id => {   // 강화 단계(SAVE.lv)만큼 공격력·HP ×(1 + statPer×단계), 이름 뒤 +N
+  const it = GD.items[id], lv = SAVE.lv && SAVE.lv[id]; if (!it || !lv) return it; const k = 1 + GP.upgrade.statPer * lv;
+  return Object.assign({}, it, { lv, name: it.name + ' +' + lv, atk: it.atk && Math.round(it.atk * k), hp: it.hp && Math.round(it.hp * k) });
+};
+function upCost(id) { const it = GD.items[id], lv = SAVE.lv[id] || 0, U = GP.upgrade; return { lv, max: lv >= U.max, gold: Math.round(U.goldBase * Math.pow(U.goldRate, lv) * it.rarity), steel: (U.breaks[lv] || 0) * it.rarity }; }
+function upgradeItem(id) {   // 골드로 +1. +5→+6·+10→+11은 강철 조각 돌파도 같이 씀
+  const c = upCost(id), C = SAVE.cur, b = GD.items[id]; if (!b.atk && !b.hp) return toast('공격력·HP가 없는 장비는 강화할 수 없어요'); if (c.max) return toast('최대 강화예요');
+  if (C.gold < c.gold) return toast('골드가 부족해요'); if (C.steel < c.steel) return toast('돌파에 강철 조각 ' + c.steel + '개가 필요해요');
+  C.gold -= c.gold; C.steel -= c.steel; SAVE.lv[id] = c.lv + 1; writeSave(); SFX.wave(); toast(itemOf(id).name + (c.steel ? ' · 돌파!' : ''));
+}
+function salvageItem(id) {   // 분해: 장착 안 한 장비 → 강철 조각(등급별)
+  if (Object.values(SAVE.equip).includes(id)) return toast('장착 중인 장비는 분해할 수 없어요');
+  const it = GD.items[id], st = GP.upgrade.salvage[it.rarity] || 0; SAVE.inv = SAVE.inv.filter(x => x !== id); delete SAVE.lv[id]; SAVE.cur.steel += st; writeSave(); return st;
+}
+function promoteItem(id) {   // 승급: 보스 인장으로 같은 부위(무기는 같은 무기 종류) 한 등급 위 장비로 바꿈. 강화 단계·장착 칸 유지
+  const it = GD.items[id], cost = GP.upgrade.promoteSeal[it.rarity]; if (!cost) return toast('더 올릴 등급이 없어요');
+  const cand = poolOf(it.rarity + 1).filter(x => GD.items[x].slot === it.slot && GD.items[x].weapon === it.weapon && !SAVE.inv.includes(x)); if (!cand.length) return toast('올라갈 장비를 이미 다 가지고 있어요');
+  if (SAVE.cur.seal < cost) return toast('보스 인장 ' + cost + '개가 필요해요');
+  const nid = cand[randi(0, cand.length - 1)]; SAVE.cur.seal -= cost; SAVE.inv[SAVE.inv.indexOf(id)] = nid; if (SAVE.lv[id]) { SAVE.lv[nid] = SAVE.lv[id]; delete SAVE.lv[id]; }
+  for (const k in SAVE.equip) if (SAVE.equip[k] === id) SAVE.equip[k] = nid; writeSave(); UI.sel = nid; toast('승급 → ' + itemOf(nid).name);
+}
 const rarCol = it => (GD.rarity[it.rarity] || GD.rarity[1]).color;
 function equipName(slotKey) { const it = itemOf(SAVE.equip[slotKey]); return it ? it.name : '비어 있음'; }
 function powerOf() {   // 전투력(자리 표시용 임시 합산: 공격력×10 + HP×2) — 실제 공식은 밸런스 단계
@@ -2432,9 +2475,21 @@ function drawGacha() {
   uiBtn('ticket', 40, 1520, 490, 130, '뽑기권 1장', g.tickets ? 'sub' : 'off', () => gachaPull(1, true));
   uiBtn('rates', 550, 1520, 490, 130, '확률 보기', 'sub', () => { UI.rates = true; });
   if (GACHA.devFreeDia) uiBtn('devDia', 40, 1670, 1000, 110, '테스트용 무상 다이아 +' + GACHA.devFreeDia.toLocaleString() + ' (결제는 추후)', 'sub', () => { C.diaFree += GACHA.devFreeDia; writeSave(); });
-  uiText('다이아 가격·묶음은 추후 결정 · 스킨은 캐릭터 창 스킨 탭에서 다이아로 직접 구매', 540, 1850, 28, '#77727f', 'center', false, 1000);
+  uiBtn('shop', 40, 1800, 1000, 110, '상점 · 보스 인장 교환소', 'cy', () => { UI.shop = true; }, '골드 ' + C.gold.toLocaleString() + ' · 인장 ' + C.seal);
+  uiText('다이아 가격·묶음은 추후 결정 · 스킨은 캐릭터 창 스킨 탭에서 다이아로 직접 구매', 540, 1960, 28, '#77727f', 'center', false, 1000);
   drawTabBar('gacha');
   if (UI.rates) drawRates();
+  if (UI.shop) drawShop();
+}
+function drawShop() {   // 상점(골드: 일반·희귀) + 보스 인장 교환소(영웅·전설). 무작위 1개, 이미 있으면 강철 조각
+  ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(0, 0, L.W, L.H); hit('shopBg', 0, 0, L.W, L.H, () => {});
+  const C = SAVE.cur; uiBox(40, 300, 1000, 1300, '#1d1b24', '#7fd8ff'); uiText('상점 · 보스 인장 교환소', 540, 390, 48, '#efedf2', 'center', true);
+  uiText('골드 ' + C.gold.toLocaleString() + '   ·   보스 인장 ' + C.seal, 540, 460, 34, '#ffd24a', 'center', true);
+  GP.shop.forEach((o, i) => { const have = C[o.cur] >= o.cost, y = 520 + i * 210;
+    uiBtn('buy:' + i, 80, y, 920, 180, o.name, have ? (o.cur === 'seal' ? 'main' : 'sub') : 'off', () => { if (C[o.cur] < o.cost) return toast((o.cur === 'gold' ? '골드' : '보스 인장') + '가 부족해요'); C[o.cur] -= o.cost; const d = addItem(rollItem(o.rarity)); writeSave(); UI.gachaRes = [d]; toast(itemOf(d.id).name + (d.dup ? ' · 중복 강철 +' + d.steel : ' 획득')); },
+      (o.cur === 'gold' ? '골드 ' : '보스 인장 ') + o.cost.toLocaleString() + ' · ' + (GD.rarity[o.rarity] || {}).name + ' 등급 중 무작위'); });
+  uiText('승급(인장으로 한 등급 위 장비로 바꾸기)은 가방에서 장비를 누르면 있어요', 540, 1420, 28, '#a8a2b2', 'center', false, 940);
+  uiBtn('shopClose', 340, 1470, 400, 100, '닫기', 'sub', () => { UI.shop = false; });
 }
 function drawRates() {   // 확률표: gacha.js 값을 그대로 표시(장비 하나 = 등급 확률 ÷ 등급 안 장비 수)
   ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(0, 0, L.W, L.H);
@@ -2536,7 +2591,7 @@ function drawBag() {
   const fw = [180, 180, 200, 200, 180]; let fx = 40;
   GD.ui.bagFilters.forEach(([k, n], i) => { const x = fx; uiBtn('filter:' + k, x, 160, fw[i], 90, n, UI.bagFilter === k ? 'cy' : 'sub', () => { UI.bagFilter = k; UI.sel = null; }); fx += fw[i] + 10; });
   uiText('정렬: 등급순 ▼', 60, 325, 32, '#a8a2b2', 'left'); hit('sort', 40, 270, 600, 80, () => toast('정렬 바꾸기는 다음 업데이트에 열려요'));
-  uiBtn('bulk', 700, 270, 340, 80, '일괄 분해', 'off', () => toast('분해는 다음 업데이트에 열려요'));
+  uiBtn('bulk', 700, 270, 340, 80, '일반 일괄 분해', 'sub', () => { const ids = SAVE.inv.filter(x => GD.items[x] && GD.items[x].rarity === 1 && !Object.values(SAVE.equip).includes(x) && !SAVE.lv[x]); if (!ids.length) return toast('분해할 일반 장비가 없어요(장착·강화한 건 빼요)'); let st = 0; for (const x of ids) st += salvageItem(x); UI.sel = null; toast('일반 ' + ids.length + '개 분해 · 강철 +' + st); });
   inv.forEach((id, i) => {
     const it = itemOf(id), x = 40 + (i % 4) * 255, y = 380 + Math.floor(i / 4) * 255, eq = Object.values(SAVE.equip).includes(id), sel = UI.sel === id;
     uiBox(x, y, 230, 230, '#1d1b24', rarCol(it)); if (sel) { ctx.save(); ctx.strokeStyle = '#e0413a'; ctx.lineWidth = 7; roundRect(x - 4, y - 4, 238, 238, 20); ctx.stroke(); ctx.restore(); }
@@ -2554,7 +2609,7 @@ function drawCompareSheet(id) {
   const it = itemOf(id), E = SAVE.equip, curId = it.slot === 'accessory' ? (E.acc1 === id || E.acc2 === id ? id : E.acc1) : E[it.slot], cur = itemOf(curId), y0 = 1170, eq = Object.values(E).includes(id);
   drawSheetBase(y0, () => { UI.sel = null; });
   uiText((GD.rarity[it.rarity] || {}).name + ' · ' + it.name, 60, y0 + 100, 46, rarCol(it), 'left', true, 960);
-  uiText(cur && cur !== it ? 'vs 장착 중 ' + cur.name : (eq ? '장착 중인 아이템' : '같은 부위에 장착한 것 없음'), 60, y0 + 160, 32, '#a8a2b2', 'left', false, 960);
+  uiText(cur && curId !== id ? 'vs 장착 중 ' + cur.name : (eq ? '장착 중인 아이템' : '같은 부위에 장착한 것 없음'), 60, y0 + 160, 32, '#a8a2b2', 'left', false, 960);
   const rows = [], cmp = (name, a, b, unit) => { if (a == null && b == null) return; a = a || 0; b = b || 0; rows.push([name, a + (unit || ''), b + (unit || ''), b > a ? 1 : (b < a ? -1 : 0)]); };
   cmp('공격력', cur && cur.atk, it.atk); cmp('HP', cur && cur.hp, it.hp);
   if (it.slot === 'weapon') {   // 무기끼리는 궤적 차이를 꼭 보여줌
@@ -2563,11 +2618,14 @@ function drawCompareSheet(id) {
   }
   if (it.equip) rows.push(['효과', '', (GD.equipment[it.equip] || {}).name || it.equip, 0]);
   rows.forEach(([n, a, b, d], i) => {
-    const y = y0 + 240 + i * 62; uiText(n, 80, y, 34, '#a8a2b2', 'left'); uiText(cur && cur !== it && a !== '' ? a + '  →' : '', 640, y, 34, '#efedf2', 'right');
+    const y = y0 + 240 + i * 62; uiText(n, 80, y, 34, '#a8a2b2', 'left'); uiText(cur && curId !== id && a !== '' ? a + '  →' : '', 640, y, 34, '#efedf2', 'right');
     uiText(b + (d > 0 ? ' ▲' : (d < 0 ? ' ▼' : '')), 1000, y, 34, d > 0 ? '#4ee06a' : (d < 0 ? '#ff5a5a' : '#efedf2'), 'right', true);
   });
+  const uc = upCost(id), pc = GP.upgrade.promoteSeal[it.rarity];
+  uiBtn('upgrade', 40, 1770, 620, 110, uc.max ? '최대 강화' : '강화 +' + uc.lv + ' → +' + (uc.lv + 1), uc.max ? 'off' : 'cy', () => upgradeItem(id), uc.max ? '' : '골드 ' + uc.gold.toLocaleString() + (uc.steel ? ' · 돌파 강철 ' + uc.steel : ''));
+  uiBtn('promote', 680, 1770, 360, 110, pc ? '승급' : '최고 등급', pc ? 'sub' : 'off', () => promoteItem(id), pc ? '보스 인장 ' + pc : '');
   uiBtn('lock', 40, 1900, 220, 150, '잠금', 'off', () => toast('잠금은 다음 업데이트에 열려요'));
-  uiBtn('salvage', 280, 1900, 220, 150, '분해', 'off', () => toast('분해는 다음 업데이트에 열려요'));
+  uiBtn('salvage', 280, 1900, 220, 150, '분해', eq ? 'off' : 'sub', () => { const st = salvageItem(id); if (st != null) { toast('분해 · 강철 +' + st); UI.sel = null; } }, eq ? '' : '강철 +' + (GP.upgrade.salvage[it.rarity] || 0));
   uiBtn('equip', 520, 1900, 520, 150, eq ? '장착 중' : '장착', eq ? 'on' : 'main', () => { if (!eq) { equipItem(id); toast(it.name + ' 장착'); } UI.sel = null; });
 }
 /* ---------- 결과 ---------- */

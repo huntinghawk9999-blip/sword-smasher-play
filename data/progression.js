@@ -17,11 +17,18 @@ window.GAME_PROG = {
   },
   waveGrow: 0.04,   // 묶음 하나 오를 때마다 웨이브 마릿수 +4%
   kindMul: {        // 적 종류 배율(체력·피해·크기)
-    elite:   { hp: 2,  dmg: 1.15, size: 1.15 },   // 보상 길 정예
-    midboss: { hp: 4,  dmg: 1.3,  size: 1.35 },
-    boss:    { hp: 30, dmg: 1.6,  size: 1.8 }
+    elite:   { hp: 2,  dmg: 1.15, size: 1.15, knock: 0.5 },   // knock: 넉백 배율   // 보상 길 정예
+    midboss: { hp: 4,  dmg: 1.3,  size: 1.35, knock: 0.5 },
+    boss:    { hp: 30, dmg: 1.6,  size: 1.8,  knock: 0.1 }
   },
-  boss: { phase2At: 0.5, summon: { type: 'grunt', count: 6, from: 'sides' } },   // 체력 50%에서 졸개 소환(전용 패턴은 외형 확정 뒤)
+  boss: { phase2At: 0.5, summon: { type: 'grunt', count: 6, from: 'sides' },   // 체력 50%에서 2단계: 졸개 소환 + 패턴 1개 추가
+    order: { p1: ['slash', 'slam'], p2: ['slash', 'volley', 'slam'] },        // 패턴 순환(1단계 / 2단계)
+    attacks: {   // 모두 예고가 있음. enemyAttack.default 위에 덮어씀
+      slash:  { range: 70, hitTol: 40, windup: 0.9, active: 0.15, recover: 0.7, cooldown: 0.6, damage: 9 },   // 패링 가능: 큰 베기(붉은 호 예고)
+      volley: { kind: 'projectile', hold: 640, windup: 0.9, recover: 0.9, cooldown: 0.6, damage: 6, count: 3, spread: 16,   // 패링 가능: 화살 3발 부채꼴(반사됨)
+                projectile: { speed: 700, radius: 18, life: 2.2, cutBySkill: true, cutByBasic: false } },
+      slam:   { kind: 'slam', range: 160, windup: 1.4, recover: 1.0, cooldown: 0.8, damage: 16, radius: 230, breakPct: 0.05 }   // 패링 불가: 캐릭터 자리 범위 내려찍기. 예고 중 최대 체력 5% 피해·띄우기·경직이면 끊김
+    } },
   rewards: {  // gold는 G(N) 배수. steel: p 확률로 min~max / add: STEEL(N)+add 확정 / fixed: 고정. gear.rare: 희귀 이상 확률
     normal:     { gold: 1,   steel: { p: 0.2, min: 1, max: 2 }, gear: { p: 0.1, rare: 0 } },
     branchSafe: { gold: 1,   steel: { p: 0.2, min: 1, max: 2 }, gear: { p: 0.1, rare: 0 } },
@@ -31,5 +38,16 @@ window.GAME_PROG = {
     firstClearGoldMul: 2
   },
   auto: { maxSkills: 2, grade: 'C', defaultSkills: ['H_LINE', 'DIAG'], interval: 0.8, nextDelay: 1.5 },   // interval: 자동 시전 사이 최소 초(스킬 쿨타임이 0.1초라 연타 방지) / 자동: 캐릭터 창에서 고른 제스처 2칸만, 등급 C. 패링은 수동
-  atkBase: 10   // 장비 공격력 합 ÷ 10 = 플레이어 위력 배율(시작 장비 = ×1)
+  atkBase: 10,  // 장비 공격력 합 ÷ 10 = 플레이어 위력 배율(시작 장비 = ×1)
+  upgrade: {    // 장비 강화: 골드(주 소모처). +5·+10에서 다음 단계로 갈 때 강철 조각 돌파(× 등급). 단계마다 공격력·HP +10%
+    max: 15, statPer: 0.1, goldBase: 60, goldRate: 1.22, breaks: { 5: 10, 10: 30 },
+    salvage: { 1: 5, 2: 15, 3: 40, 4: 100 },   // 분해 → 강철 조각(등급별)
+    promoteSeal: { 1: 2, 2: 5, 3: 15 }          // 승급: 보스 인장으로 같은 부위 한 등급 위 장비로 바꿈(강화 단계 유지)
+  },
+  shop: [   // 상점·보스 인장 교환소(뽑기 화면). cur: gold|seal
+    { name: '일반 장비 1개', rarity: 1, cur: 'gold', cost: 600 },
+    { name: '희귀 장비 1개', rarity: 2, cur: 'gold', cost: 2500 },
+    { name: '영웅 장비 1개', rarity: 3, cur: 'seal', cost: 10 },
+    { name: '전설 장비 1개', rarity: 4, cur: 'seal', cost: 40 }
+  ]
 };
