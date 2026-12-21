@@ -274,6 +274,11 @@ window.GAME_DATA = {
   // dirs: 방향(e se s sw w nw n ne)별 가로 시트 PNG(정사각 프레임을 가로로 이어 붙임, 프레임 수 = 가로/세로). 방향 추가 = 여기에 한 줄.
   //   없는 방향은 좌우 반전(sw↔se, w↔e, nw↔ne) → 그래도 없으면 각도가 가장 가까운 방향으로 그림. 시트가 하나도 안 읽히면 예전 정지 그림+흔들기.
   // bounce: 프레임별 그리기 y오프셋(ref px 기준, +아래), 캐릭터 화면 좌표는 그대로. fps는 기본 이동 속도 기준(느려지면 같이 느려짐)
+  // 인게임 주인공 그림 전환: 'classic' = 기존 달리기 시트(기본) · 'pixellab' = PixelLab 시트(테스트). 주소 뒤 ?hero=pixellab 로도 켬
+  heroSprite: 'classic',
+  // PixelLab판: JSON(프레임 크기·방향·반전 규칙)을 읽어 프레임 단위로 잘라 재생. scale = 정수 배율(픽셀 보간 끔),
+  //   footY = 프레임 안 발 밑 줄(실측 126/128). 캐릭터 키 약 111px × 3 = 333px ≈ 기존판 336px
+  heroPixellab: { json: 'assets/sprites/pixellab_hero/hero_pixellab.json', scale: 3, footY: 126 },
   anims: {
     hero: {
       run: { fps: 11, ref: 2048, scale: 2.34375,   // 2.34375 = 450px ÷ player.drawSize 192 → 로비 대기 도트(900px)의 절반 크기(사용자 결정 2026-12-21)

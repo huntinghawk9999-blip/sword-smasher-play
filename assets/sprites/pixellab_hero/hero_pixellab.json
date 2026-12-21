@@ -1,0 +1,41 @@
+{
+ "generator": "PixelLab v2 (image-to-pixelart, rotate, animate-with-skeleton)",
+ "frameWidth": 128,
+ "frameHeight": 128,
+ "view": "low top-down",
+ "anchor": {
+  "x": 64,
+  "y": 120,
+  "note": "feet centre, approximate"
+ },
+ "flip": {
+  "south-west": "south-east",
+  "west": "east",
+  "north-west": "north-east"
+ },
+ "sheets": {
+  "idle_base": {
+   "file": "hero_rot5.png",
+   "frames": 5,
+   "layout": "one frame per direction, left to right",
+   "directions": [
+    "south",
+    "south-east",
+    "east",
+    "north-east",
+    "north"
+   ]
+  },
+  "walk": {
+   "file": "hero_walk_se.png",
+   "frames": 6,
+   "fps": 10,
+   "loop": true,
+   "directions": [
+    "south-east"
+   ],
+   "layout": "one row per direction, frames left to right",
+   "note": "test cycle, south-east only"
+  }
+ }
+}

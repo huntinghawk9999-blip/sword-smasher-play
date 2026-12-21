@@ -260,6 +260,27 @@ for (const [who, set] of Object.entries(GD.anims || {})) for (const [act, A] of 
   img.onerror = () => { a.status = 'fail'; };
   img.src = src;
 }
+/* PixelLab 주인공: JSON → 시트 이미지들. 걷기 줄이 있는 방향은 프레임 재생, 없으면 5방향 기준 1장. 남서·서·북서는 JSON flip 규칙대로 좌우 반전 */
+const PXL = { status: 'off', sheets: {} }, PXN = { south: 's', 'south-east': 'se', east: 'e', 'north-east': 'ne', north: 'n', 'south-west': 'sw', west: 'w', 'north-west': 'nw' };
+const heroPxlOn = () => (new URLSearchParams(location.search).get('hero') || GD.heroSprite) === 'pixellab';
+(function loadPixellab() {
+  const C = GD.heroPixellab; if (!C || !heroPxlOn()) return; PXL.status = 'loading'; const dir = C.json.replace(/[^/]*$/, '');
+  fetch(C.json).then(res => { if (!res.ok) throw new Error(res.status); return res.json(); }).then(J => {
+    const ks = Object.keys(J.sheets); let left = ks.length; PXL.J = J; PXL.flip = {};
+    for (const [a, b] of Object.entries(J.flip || {})) PXL.flip[PXN[a]] = PXN[b];
+    for (const k of ks) { const S = J.sheets[k], im = new Image();
+      im.onload = () => { if (!im.naturalWidth) { PXL.status = 'fail'; return; } PXL.sheets[k] = { S, img: im, dirs: S.directions.map(d => PXN[d]) }; if (--left === 0 && PXL.status === 'loading') PXL.status = 'ok'; };
+      im.onerror = () => { PXL.status = 'fail'; console.warn('PixelLab 시트 로드 실패 → 기존판', S.file); }; im.src = dir + S.file; }
+  }).catch(e => { PXL.status = 'fail'; console.warn('PixelLab JSON 로드 실패 → 기존판', e.message); });
+})();
+function pxlPick(ang) {   // 각도 → { img, sx, sy, fw, fh, flip, dir, f, anim }. 준비 안 됐으면 null(기존판으로 그림)
+  if (PXL.status !== 'ok') return null;
+  const J = PXL.J, d = DIR8[((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8], base = PXL.flip[d] || d, flip = !!PXL.flip[d], fw = J.frameWidth, fh = J.frameHeight;
+  const W = PXL.sheets.walk, row = W ? W.dirs.indexOf(base) : -1;
+  if (row >= 0) { const n = W.S.frames, fr = Math.floor((G.runT || 0) * (W.S.fps || 10)) % n; return { img: W.img, sx: fr * fw, sy: row * fh, fw, fh, flip, dir: d, f: fr, anim: true }; }
+  const B = PXL.sheets.idle_base, col = B ? B.dirs.indexOf(base) : -1; if (col < 0) return null;
+  return { img: B.img, sx: col * fw, sy: 0, fw, fh, flip, dir: d, f: 0, anim: false };
+}
 function animPick(who, act, ang) {   // 바라보는 각도 → { a(시트), flip, dir } / 읽힌 시트가 없으면 null
   const A = GD.anims && GD.anims[who] && GD.anims[who][act]; if (!A) return null;
   const want = ((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8, opts = [];
@@ -2237,6 +2258,14 @@ function drawPlayer() {   // 고정 위치 캐릭터: 달리기 모션 + 바라�
     rot += (1 - k) * 0.4 * (z === 'arc' ? 1 : -1) * (Math.cos(P.face) >= 0 ? 1 : -1);
   }
   ctx.globalAlpha = (G.invuln > 0 && Math.floor(G.invuln * 20) % 2 === 0) ? 0.45 : 1;
+  const px = heroPxlOn() && pxlPick(P.face);
+  if (px) {   // PixelLab판: 정수 배율, 보간 끔, 발 밑 줄(footY)이 캐릭터 좌표에 오게. 걷기 없는 방향(1장)은 기존 사인 바운스만
+    const C = GD.heroPixellab, k = C.scale, w = px.fw * k, h = px.fh * k;
+    G.heroFrame = { dir: px.dir, flip: px.flip, f: px.f, px: true, anim: px.anim };
+    ctx.save(); ctx.translate(Math.round(P.x), Math.round(P.y + 8 + (px.anim ? 0 : dy))); if (px.flip) ctx.scale(-1, 1); if (filt !== 'none') ctx.filter = filt;
+    ctx.imageSmoothingEnabled = false; ctx.drawImage(px.img, px.sx, px.sy, px.fw, px.fh, -w / 2, -C.footY * k, w, h);
+    ctx.restore(); ctx.globalAlpha = 1; return;
+  }
   const run = animPick('hero', 'run', P.face);
   if (run) {   // 프레임 재생: 사인 흔들기 대신 프레임별 바운스(그리기 오프셋만, 캐릭터 좌표 고정)
     const A = run.A, n = run.a.n, f = Math.floor((G.runT || 0) * A.fps) % n, DS = S * A.scale, hh = run.a.img.naturalHeight;
