@@ -242,6 +242,25 @@ for (const name of ['hero', 'grunt', 'runner', 'shield']) {
   img.src = 'assets/sprites/' + name + '.png';
 }
 const sprImg = n => SPR[n].img || SPR[n].fallback;
+/* ---------- 방향별 프레임 시트 (GD.anims) ---------- */
+const ANIM = {}, DIR8 = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'], MIRROR = { sw: 'se', se: 'sw', w: 'e', e: 'w', nw: 'ne', ne: 'nw' };
+for (const [who, set] of Object.entries(GD.anims || {})) for (const [act, A] of Object.entries(set)) for (const [dir, src] of Object.entries(A.dirs)) {
+  const k = who + '.' + act + '.' + dir, a = ANIM[k] = { status: 'loading', img: null, n: 0 }, img = new Image();
+  img.onload = () => { if (img.naturalHeight > 0) Object.assign(a, { img, n: Math.max(1, Math.round(img.naturalWidth / img.naturalHeight)), status: 'png' }); else a.status = 'fail'; };
+  img.onerror = () => { a.status = 'fail'; };
+  img.src = src;
+}
+function animPick(who, act, ang) {   // 바라보는 각도 → { a(시트), flip, dir } / 읽힌 시트가 없으면 null
+  const A = GD.anims && GD.anims[who] && GD.anims[who][act]; if (!A) return null;
+  const want = ((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8, opts = [];
+  for (let i = 0; i < 8; i++) {
+    const d = DIR8[i], own = ANIM[who + '.' + act + '.' + d], mir = MIRROR[d] && ANIM[who + '.' + act + '.' + MIRROR[d]];
+    if (own && own.img) opts.push({ i, a: own, flip: false, dir: d }); else if (mir && mir.img) opts.push({ i, a: mir, flip: true, dir: d });
+  }
+  if (!opts.length) return null;
+  const dist = o => { const v = Math.abs(o.i - want) % 8; return Math.min(v, 8 - v); };
+  return Object.assign(opts.reduce((x, y) => dist(y) < dist(x) ? y : x), { A });
+}
 
 /* ============================== 오디오 (Web Audio 합성) ============================== */
 let AC = null, master = null, noiseBuf = null;
@@ -1144,6 +1163,7 @@ function updateMove(dt) {
   if (basicTargets().length) { A.engageT += dt; spd *= A.engageT > AS.engageMaxStop ? 0.5 : AS.engageSpeedMul; } else A.engageT = 0;
   const q = projPath(C.x, C.y), s2 = Math.min(PATH.len, q.s + spd * dt), lat = Math.sign(q.lat) * Math.max(0, Math.abs(q.lat) - AS.returnRate * dt), p = pathAt(s2);
   if (spd > 0 || lat !== q.lat) moveCam(p.x - Math.sin(p.ang) * lat, p.y + Math.cos(p.ang) * lat);
+  const base = AS.speed === 'belt' ? G.belt * GD.map.speedMul : AS.speed; G.runT = (G.runT || 0) + dt * (base > 0 ? spd / base : 0);   // 프레임 재생 시간(멈추면 멈춤)
 }
 function arrive() {   // 끝점 도달: 클리어 기록 저장 + 클리어 화면
   app = 'clear'; overT = 0; stroke = null; G.arrived = true; G.input.state = 'IDLE';
@@ -1686,6 +1706,17 @@ function drawPlayer() {   // 고정 위치 캐릭터: 달리기 모션 + 바라�
     rot += (1 - k) * 0.4 * (z === 'arc' ? 1 : -1) * (Math.cos(P.face) >= 0 ? 1 : -1);
   }
   ctx.globalAlpha = (G.invuln > 0 && Math.floor(G.invuln * 20) % 2 === 0) ? 0.45 : 1;
+  const run = animPick('hero', 'run', P.face);
+  if (run) {   // 프레임 재생: 사인 흔들기 대신 프레임별 바운스(그리기 오프셋만, 캐릭터 좌표 고정)
+    const A = run.A, n = run.a.n, f = Math.floor((G.runT || 0) * A.fps) % n, DS = S * A.scale, hh = run.a.img.naturalHeight;
+    const by = (A.bounce[f % A.bounce.length] || 0) * DS / A.ref, sr = P.state === 'strike' ? rot - Math.sin(ph) * R.lean - Math.cos(P.face) * 0.12 : 0;
+    G.heroFrame = { dir: run.dir, flip: run.flip, f, by };
+    ctx.save(); ctx.translate(P.x, P.y - S * 0.38 + (dy + Math.abs(Math.sin(ph)) * R.bob) + by); ctx.rotate(sr); if (run.flip) ctx.scale(-1, 1);
+    if (filt !== 'none') ctx.filter = filt;
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(run.a.img, f * hh, 0, hh, hh, -DS / 2, -DS / 2, DS, DS);
+    ctx.restore(); ctx.globalAlpha = 1; return;
+  }
+  G.heroFrame = null;
   ctx.save(); ctx.translate(P.x, P.y - S * 0.38 + dy); ctx.rotate(rot); ctx.scale(Math.cos(P.face) < -0.2 ? -1 : 1, 1 - 0.04 * Math.abs(Math.sin(ph)));   // 왼쪽을 보면 좌우 반전
   if (filt !== 'none') ctx.filter = filt;
   ctx.imageSmoothingEnabled = false; ctx.drawImage(img, -S / 2, -S / 2, S, S);

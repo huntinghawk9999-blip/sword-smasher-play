@@ -198,6 +198,17 @@ window.GAME_DATA = {
   // ---------- 적 근접 공격 (접촉 피해 없음: 짧은 사정거리까지 다가와 예고 → 판정 → 후딜) ----------
   // range: 몸 가장자리 사이 공격 시작 거리(px) / windup: 예고(패링 판정 기준 구간) / active: 판정 구간(이때 사정거리+hitTol 안이면 피해 1회)
   // recover: 후딜 / cooldown: 다음 공격까지 / damage: 피해 / 넉백·경직·공중이면 예고 취소
+  // ---------- 캐릭터 프레임 애니메이션 ----------
+  // dirs: 방향(e se s sw w nw n ne)별 가로 시트 PNG(정사각 프레임을 가로로 이어 붙임, 프레임 수 = 가로/세로). 방향 추가 = 여기에 한 줄.
+  //   없는 방향은 좌우 반전(sw↔se, w↔e, nw↔ne) → 그래도 없으면 각도가 가장 가까운 방향으로 그림. 시트가 하나도 안 읽히면 예전 정지 그림+흔들기.
+  // bounce: 프레임별 그리기 y오프셋(ref px 기준, +아래), 캐릭터 화면 좌표는 그대로. fps는 기본 이동 속도 기준(느려지면 같이 느려짐)
+  anims: {
+    hero: {
+      run: { fps: 11, ref: 2048, scale: 1.0, bounce: [0, 24, 0, -40, 0, 24, 0, -40],
+             dirs: { se: 'assets/sprites/hero_run_se.png' } }   // 원본 assets/concepts/main_character/dot_run_se8 (2048px 8장 → 256px 시트)
+    }
+  },
+
   enemyAttack: {
     default: { range: 40, hitTol: 30, windup: 0.5, active: 0.12, recover: 0.45, cooldown: 0.7, damage: 5 },
     grunt:  { damage: 5 },
