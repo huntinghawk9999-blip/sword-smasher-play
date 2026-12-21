@@ -2717,7 +2717,8 @@ function drawLobby() {
   // 중앙 캐릭터
   drawHeroAt(540, 1290 - GD.ui.lobbyHeroSize, GD.ui.lobbyHeroSize);
   hit('hero', 300, 380, 480, 860, () => toast('발도 모션은 다음 업데이트에 붙어요'));
-  uiBox(240, 1250, 600, 90, 'rgba(0,0,0,0.5)', '#4a4555', 45); uiText(equipName('weapon') + ' · ' + [equipName('acc1'), equipName('acc2')].filter(n => n !== '비어 있음').join(' · '), 540, 1307, 32, '#efedf2', 'center', true, 570);
+  // 장착 요약 띠: 캐릭터 발·받침 그림자(1340까지) 아래로(2026-12-22, 발과 겹침 수정)
+  uiBox(240, 1400, 600, 90, 'rgba(0,0,0,0.5)', '#4a4555', 45); uiText(equipName('weapon') + ' · ' + [equipName('acc1'), equipName('acc2')].filter(n => n !== '비어 있음').join(' · '), 540, 1457, 32, '#efedf2', 'center', true, 570);
   // 하단 조작
   const st = (stageInfo(SAVE.last) || {}).n ? stageInfo(SAVE.last) : stageInfo('map01:1'), cl = !!SAVE.cleared[st.id];
   uiBtn('stageStrip', 60, 1580, 960, 150, st.code + ' ' + st.name + (cl ? '  ·  클리어 ✓  ·  AUTO 가능' : '  ·  도전 가능'), 'cy', () => goScreen('stage'));
