@@ -128,7 +128,7 @@ const GP = window.GAME_PROG, GACHA = window.GAME_GACHA;
 GD.stages = window.GAME_SEGMENTS.samples;   // 견본 스테이지(s1~s4). 실제 칸은 stageInfo('map01:n') → buildStage
 Object.assign(GD.items, GACHA.items);
 const tierOf = e => e.tier || CONFIG.enemies[e.type].tier || 'normal';   // 정예·대장은 적마다 tier를 따로 가짐
-{ const R = L.padRect; R.y0 = R.y1 - GD.input.padHeight; L.padTop = R.y0; L.railBottom = R.y0; L.railTop = L.battleBottom = R.y0 - 40; }   // 패드 높이 → 레일·전투 화면 경계 자동 계산
+{ const S = GP.slots.bar, R = L.padRect; L.slotBar = S; L.padTop = Math.round(L.H * 2 / 3); Object.assign(R, { x0: 0, x1: L.W, y0: L.padTop, y1: S.y - S.gap }); L.battleBottom = L.railTop = L.railBottom = L.H; }   // 트랙패드 박스 없음: 전투 화면이 전체, 하단 1/3이 보이지 않는 입력 영역(기준점은 슬롯 줄 위 영역의 정중앙)   // 패드 높이 → 레일·전투 화면 경계 자동 계산
 function padCenter() { const R = L.padRect; return { x: (R.x0 + R.x1) / 2, y: (R.y0 + 10 + R.y1) / 2 }; }   // 그려지는 패드(위 10px 여백 제외)의 정중앙
 function padAim(pts) {   // 제스처 중심의 패드 중앙 기준 상대 위치 → {ang, rel(0~1)} / 중앙 근처·'face' 모드면 null
   const C = GD.input.cast; if (C.mode !== 'pad-relative' || !pts || pts.length < 2) return null;
@@ -642,7 +642,9 @@ function feedback(res, gradeHs, isS, extraHs, basic) {   // basic: { vib, shake 
 }
 
 /* ============================== 입력 ============================== */
-function inPad(p) { return p.y >= L.padTop && p.y <= L.H; }
+function inPad(p) { return p.y >= L.padTop && p.y < L.slotBar.y; }   // 하단 1/3 중 슬롯 줄 위 전체(슬롯 줄 여백 터치도 입력으로 새지 않음)
+function slotRect(i) { const S = L.slotBar, n = GP.slots.layout.length, w = (L.W - S.side * 2 - S.space * (n - 1)) / n; return { x: S.side + i * (w + S.space), y: S.y, w, h: S.h }; }
+function slotAt(p) { for (let i = 0; i < GP.slots.layout.length; i++) if (inRect(p, slotRect(i))) return i; return -1; }
 function beginStroke(id, p, t) {
   stroke = {
     id, samples: [], proj: [], padPts: [], processed: 0, downT: t, downX: p.x, downY: p.y, moved: false, charging: false, charged: false, c: 0,
@@ -660,7 +662,7 @@ function rebuildFrom(s, idx) { // 차징 후 드래그 시작: 정지 구간 샘
 }
 function addSample(x, y, t) {
   const s = stroke, R = L.padRect;
-  x = clamp(x, R.x0, R.x1); y = clamp(y, R.y0, R.y1);   // 패드 밖으로 끌어도 클램프 유지 (L198)
+  x = clamp(x, R.x0, R.x1); y = clamp(y, R.y0, L.H);   // 입력 영역 위로는 클램프, 아래(슬롯 줄)로 끌고 내려가는 건 그대로(시작만 슬롯 밖이면 됨)
   const fromDown = Math.hypot(x - s.downX, y - s.downY), C = CONFIG.charge;
   s.padPts.push({ x, y }); if (s.padPts.length > 400) s.padPts.shift();
   if (!s.moved && !s.charged) {
@@ -910,11 +912,52 @@ function castGesture(g, m, pts) {
     power: H.power, whiff: !hit, face: P.face, aim: aim && { ang: aim.ang, rel: aim.rel }, struck: true, at: { x: P.x, y: P.y }, hitbox: wp.map(p => ({ x: p.x, y: p.y })) };
   return G.lastCast;
 }
+/* 공통 슬롯: GP.slots.layout의 {type, id}만 바꾸면 역할 교체. type별 처리기만 SLOT_TYPES에 추가하면 새 종류 */
+const SLOT_TYPES = {
+  skill: {   // id = 제스처 id. 탭 = 즉시 시전(조준 타깃 방향), 쿨타임은 스킬 쿨타임 공유
+    sym: s => ({ H_LINE: 'ㅡ', DIAG: '/', CIRCLE: 'o' })[s.id] || '?', name: s => skillName(s.id),
+    cd: s => { const sid = GD.weapons[G.build.weapon].gestureMap[s.id]; return sid ? [G.cd[sid] || 0, GD.skills[sid].cooldown || 1] : [0, 1]; },
+    auto: s => autoSlotSkills().includes(s.id),
+    use: s => { const W = GD.weapons[G.build.weapon]; if (!W.gestureMap[s.id]) return false; const gs = CONFIG.speed.grades, gi = gs.findIndex(x => x.g === GP.slots.tapGrade);
+      const c = castGesture({ id: s.id }, { grade: GP.slots.tapGrade, gr: gs[gi], gi, speed: gs[gi].min }, null); return !!(c && !c.cool); }
+  },
+  item: {   // id = GP.slots.items 키. 출격마다 perRun개
+    sym: s => GP.slots.items[s.id].sym, name: s => GP.slots.items[s.id].name,
+    cd: s => [Math.max(0, (G.itemCd[s.id] || 0) - G.t), GP.slots.items[s.id].cooldown],
+    count: s => GP.slots.items[s.id].perRun - (G.itemUsed[s.id] || 0),
+    use: s => { const it = GP.slots.items[s.id]; if (SLOT_TYPES.item.count(s) <= 0) return false;
+      if (it.heal) { const mx = G.maxHp || CONFIG.player.maxHp; if (G.hp >= mx) return false; G.hp = Math.min(mx, G.hp + mx * it.heal); addText('+' + Math.round(mx * it.heal), G.pl.x, G.pl.y - 160, '#4ee06a', 56, 0.6); }
+      G.itemUsed[s.id] = (G.itemUsed[s.id] || 0) + 1; G.itemCd[s.id] = G.t + it.cooldown; return true; }
+  },
+  empty: { sym: () => '', name: () => '비어 있음', cd: () => [0, 1], use: () => false }
+};
+function autoSlotSkills() { return GP.slots.layout.filter(s => s.type === 'skill' && (SAVE.autoSkills || []).includes(s.id)).map(s => s.id).slice(0, GP.auto.maxSkills); }
+function slotTap(i) {
+  const s = GP.slots.layout[i], T = SLOT_TYPES[s.type] || SLOT_TYPES.empty;
+  G.itemCd = G.itemCd || {}; G.itemUsed = G.itemUsed || {}; G.slotFx = G.slotFx || [];
+  const [cd] = T.cd(s), ok = cd <= 0 && (!T.count || T.count(s) > 0) && T.use(s);
+  G.slotFx[i] = { until: G.t + 0.25, ok }; emit('slot:tap', { i, type: s.type, id: s.id, ok });
+  if (!ok && s.type !== 'empty') SFX.whoosh(0);
+  return ok;
+}
+function drawSlots() {
+  G.itemCd = G.itemCd || {}; G.itemUsed = G.itemUsed || {}; const fx = G.slotFx || [];
+  GP.slots.layout.forEach((s, i) => {
+    const T = SLOT_TYPES[s.type] || SLOT_TYPES.empty, R = slotRect(i), [cd, max] = T.cd(s), cnt = T.count ? T.count(s) : null, off = cd > 0 || cnt === 0 || s.type === 'empty';
+    const f = fx[i] && fx[i].until > G.t ? fx[i] : null;
+    uiBox(R.x, R.y, R.w, R.h, f ? (f.ok ? 'rgba(127,216,255,0.45)' : 'rgba(224,65,58,0.35)') : 'rgba(12,14,22,0.62)', off ? 'rgba(120,120,140,0.5)' : 'rgba(127,216,255,0.85)', 26, s.type === 'empty');
+    if (cd > 0) { const k = clamp(cd / max, 0, 1); ctx.save(); roundRect(R.x, R.y, R.w, R.h, 26); ctx.clip(); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(R.x, R.y + R.h * (1 - k), R.w, R.h * k); ctx.restore(); uiText(cd.toFixed(1), R.x + R.w / 2, R.y + R.h - 18, 26, '#fff', 'center', true); }
+    uiText(T.sym(s), R.x + R.w / 2, R.y + 70, 56, off ? '#77727f' : '#7fd8ff', 'center', true);
+    if (cd <= 0) uiText(T.name(s), R.x + R.w / 2, R.y + R.h - 20, 24, off ? '#77727f' : '#d8e6f2', 'center', false, R.w - 16);
+    if (cnt != null) uiText('×' + cnt, R.x + R.w - 14, R.y + 34, 26, cnt ? '#ffd24a' : '#77727f', 'right', true);
+    if (T.auto && T.auto(s)) { const on = !!G.autoSkill; uiText('AUTO', R.x + 14, R.y + 32, 22, on ? '#8ff0a6' : '#77727f', 'left', true); }
+  });
+}
 function autoCast() {   // 자동 모드: 캐릭터 창에서 고른 제스처 2칸만, 쿨타임마다 조준 타깃에 C 등급(패링·나머지 스킬은 손으로)
   if (G.pl.state === 'strike' || G.t - (G.autoT || -9) < GP.auto.interval) return;
   const W = GD.weapons[G.build.weapon], A = GP.auto, gs = CONFIG.speed.grades, gi = gs.findIndex(x => x.g === A.grade);
   const L2 = G.autoLast = G.autoLast || {};   // 두 칸을 번갈아(오래 안 쓴 칸부터)
-  for (const gid of (SAVE.autoSkills || []).slice(0, A.maxSkills).sort((a, b) => (L2[a] || 0) - (L2[b] || 0))) {
+  for (const gid of autoSlotSkills().sort((a, b) => (L2[a] || 0) - (L2[b] || 0))) {
     const sid = W.gestureMap[gid], hb = W.hitbox[gid]; if (!sid || !hb || (G.cd[sid] || 0) > 0) continue;
     updateTarget(0); const t = G.target; if (!t) return; if ( Math.hypot(t.x - G.pl.x, t.y - G.pl.y) > (hb.offset || 0) + hb.length / 2 + t.r) continue;
     castGesture({ id: gid }, { grade: A.grade, gr: gs[gi], gi, speed: gs[gi].min }, null); G.autoT = L2[gid] = G.t; return;
@@ -1698,7 +1741,7 @@ function drawOffArchers() {   // 화면 밖에서 조준을 시작한 궁수: �
     if (e.dead || e.atk.st !== 'windup') continue;
     const EA = enemyAtk(e); if (EA.kind !== 'projectile') continue;
     if (e.x > 20 && e.x < L.W - 20 && e.y > L.hudH + 20 && e.y < L.battleBottom - 20) continue;
-    const m = 46, x = clamp(e.x, m, L.W - m), y = clamp(e.y, L.hudH + m + 40, L.battleBottom - m), an = Math.atan2(e.y - G.pl.y, e.x - G.pl.x);
+    const m = 46, x = clamp(e.x, m, L.W - m), y = clamp(e.y, L.hudH + m + 40, L.slotBar.y - m), an = Math.atan2(e.y - G.pl.y, e.x - G.pl.x);
     const wh = e.atk.t >= EA.windup - 0.15 && Math.floor(G.t * 30) % 2 === 0;
     ctx.save(); ctx.translate(x, y); ctx.rotate(an); ctx.fillStyle = wh ? '#ffffff' : '#ff3a2a'; ctx.shadowColor = '#ff3a2a'; ctx.shadowBlur = 18;
     ctx.beginPath(); ctx.moveTo(30, 0); ctx.lineTo(-18, -24); ctx.lineTo(-8, 0); ctx.lineTo(-18, 24); ctx.closePath(); ctx.fill(); ctx.restore();
@@ -1730,6 +1773,7 @@ function onDown(e) {
   if (app === 'title') { Object.assign(BTN, TITLE_BTN); if (inButton(p)) { buildIdx = (buildIdx + 1) % GD.builds.length; return; } goScreen('lobby'); return; }   // 빌드 버튼은 디버그용
   if (app !== 'play') { if (app === 'over' || app === 'clear') { if (overT <= 0.4) return; if (inButton(p)) { resultPrimary(); return; } } uiTap(p); return; }
   if (p.y < L.hudH) { hudTap(p); return; }
+  const si = slotAt(p); if (si >= 0) { slotTap(si); return; }   // 슬롯은 제스처·조준을 시작하지 않음
   const I = G.input;
   if (I.state !== 'IDLE' || !inPad(p)) return;   // 첫 손가락만, 패드에서 시작한 터치만 유효
   try { cv.setPointerCapture(e.pointerId); } catch (_) {}
@@ -1958,18 +2002,6 @@ function drawDirIcon(x, y, dir, warn) {
   path(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 7; ctx.stroke();
   ctx.restore();
 }
-function drawRail() {
-  const y0 = L.railTop, h = L.railBottom - L.railTop;
-  const g = ctx.createLinearGradient(0, y0, 0, y0 + h);
-  g.addColorStop(0, '#5b6270'); g.addColorStop(0.3, '#e3e8ef'); g.addColorStop(0.55, '#8a93a3'); g.addColorStop(1, '#2b2f38');
-  ctx.fillStyle = g; ctx.fillRect(0, y0, L.W, h);
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  const off = G ? G.beltScroll % 60 : 0;
-  for (let x = 0; x < L.W; x += 120) { ctx.fillStyle = '#3a404b'; ctx.beginPath(); ctx.arc(x + 60, y0 + h / 2, 6, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#c7ced8'; ctx.beginPath(); ctx.arc(x + 58, y0 + h / 2 - 2, 2, 0, Math.PI * 2); ctx.fill(); }
-  ctx.strokeStyle = 'rgba(127,216,255,0.55)'; ctx.lineWidth = 3;
-  for (let x = 30 + off; x < L.W; x += 60) { ctx.beginPath(); ctx.moveTo(x - 8, y0 + 12); ctx.lineTo(x, y0 + 20); ctx.lineTo(x + 8, y0 + 12); ctx.stroke(); }
-  ctx.save(); ctx.shadowColor = '#7fd8ff'; ctx.shadowBlur = 14; ctx.fillStyle = '#7fd8ff'; ctx.fillRect(0, y0 + h - 3, L.W, 3); ctx.restore();
-}
 function drawPlayer() {   // 고정 위치 캐릭터: 달리기 모션 + 바라보는 방향 + 베기 모션. 근접 사정거리 링(적이 들어오면 밝아짐)
   const S = CONFIG.player.drawSize, R = GD.world.run, P = G.pl, C = GD.combat;
   const skin = GD.skins[G.build.skin] || GD.skins.default, img = sprImg(skin.sprite), filt = skin.filter && skin.filter !== 'none' ? skin.filter : 'none';
@@ -2058,20 +2090,9 @@ function drawSlashes() {
   for (let i = 0; i < 4; i++) { ctx.rotate(Math.PI / 2); ctx.beginPath(); ctx.moveTo(R, R * 0.45); ctx.lineTo(R, R); ctx.lineTo(R * 0.45, R); ctx.stroke(); }
   ctx.restore();
 }
-function drawPad() {
+function drawPad() {   // 트랙패드 배경·테두리·격자 없음: 손가락 궤적과 제스처 피드백만 전투 화면 위에 그림
   const R = L.padRect;
-  ctx.fillStyle = '#0b0d13'; ctx.fillRect(0, L.padTop, L.W, L.H - L.padTop);
   ctx.save();
-  ctx.fillStyle = 'rgba(20,26,40,0.85)'; ctx.shadowColor = '#7fd8ff'; ctx.shadowBlur = 18;
-  ctx.strokeStyle = 'rgba(127,216,255,0.6)'; ctx.lineWidth = 3;
-  roundRect(R.x0, R.y0 + 10, R.x1 - R.x0, R.y1 - R.y0 - 10, 28); ctx.fill(); ctx.stroke();
-  ctx.restore();
-  ctx.save(); roundRect(R.x0, R.y0 + 10, R.x1 - R.x0, R.y1 - R.y0 - 10, 28); ctx.clip();
-  ctx.strokeStyle = 'rgba(127,216,255,0.08)'; ctx.lineWidth = 2;
-  for (let x = R.x0 + 50; x < R.x1; x += 50) { ctx.beginPath(); ctx.moveTo(x, R.y0); ctx.lineTo(x, R.y1); ctx.stroke(); }
-  for (let y = R.y0 + 52; y < R.y1; y += 52) { ctx.beginPath(); ctx.moveTo(R.x0, y); ctx.lineTo(R.x1, y); ctx.stroke(); }
-  ctx.fillStyle = 'rgba(127,216,255,0.18)';
-  for (let x = R.x0 + 50; x < R.x1; x += 50) for (let y = R.y0 + 52; y < R.y1; y += 52) ctx.fillRect(x - 2, y - 2, 4, 4);
   // 터치 궤적 (패드 안은 얇고 어둡게)
   const s = stroke;
   if (s && s.padPts.length) {
@@ -2082,9 +2103,6 @@ function drawPad() {
   }
   drawGestureFb();
   ctx.restore();
-  // 하단 홈 인디케이터 존
-  ctx.fillStyle = 'rgba(127,216,255,0.35)'; ctx.font = '28px ' + FONT; ctx.textAlign = 'center';
-  ctx.fillText('ㅡ ' + skillName('H_LINE') + ' · / ' + skillName('DIAG') + ' · o ' + skillName('CIRCLE') + ' — 그리기 = 스킬 · 꾹 누르기 = 조준', 540, L.H - 32);
   // 차징 링
   if (CONFIG.charge.enabled && s && !s.moved && !s.charged) {
     const C = CONFIG.charge, t = (performance.now() - s.downT) / 1000;
@@ -2129,6 +2147,8 @@ function drawInputUI() {   // 제스처(분홍) / 조준(노랑) 테두리 + 홀
       ctx.beginPath(); ctx.arc(PC.x, PC.y, 44, a - 0.3, a + 0.3); ctx.stroke();
     }
     for (const a0 of G.proj) if (!a0.dead && !a0.reflected) { const a = Math.atan2(a0.y - G.pl.y, a0.x - G.pl.x); ctx.strokeStyle = '#ffb060'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(PC.x, PC.y, 44, a - 0.22, a + 0.22); ctx.stroke(); }
+    const warn = G.enemies.some(e => !e.dead && (e.atk.st === 'windup' || e.atk.st === 'active')) || G.proj.some(a => !a.dead && !a.reflected);
+    ctx.globalAlpha = I.state !== 'IDLE' || warn ? 1 : GP.slots.dotIdleAlpha;
     ctx.fillStyle = lk ? '#6a7080' : '#ffffff'; ctx.shadowColor = lk ? '#6a7080' : '#ffffff'; ctx.shadowBlur = 10; ctx.beginPath(); ctx.arc(PC.x, PC.y, 8, 0, Math.PI * 2); ctx.fill();
     ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(PC.x, PC.y, 22, 0, Math.PI * 2); ctx.stroke();
     if (I.state === 'GESTURE' && stroke && stroke.padPts.length > 1) {   // 그리는 중: 흰 점 → 제스처 중심 방향 표시
@@ -2137,7 +2157,7 @@ function drawInputUI() {   // 제스처(분홍) / 조준(노랑) 테두리 + 홀
     }
     ctx.restore(); }
   { const aim = I.state === 'AIM'; ctx.font = 'bold 34px ' + FONT; ctx.textAlign = 'right'; ctx.fillStyle = aim ? '#ffd24a' : 'rgba(127,216,255,0.55)'; ctx.fillText(aim ? GD.input.aimText : GD.input.gestureText, R.x1 - 28, R.y0 + 64); }   // 현재 모드(패드 오른쪽 위, 터치 통과)
-  drawCdChips(R);
+  drawSlots();
   if (I.ringT > 0) {   // 제스처 진입: 손가락 둘레 링이 퍼짐
     const k = 1 - I.ringT / 0.3; ctx.save(); ctx.globalAlpha = 1 - k; ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 6;
     ctx.beginPath(); ctx.arc(I.gx, I.gy, 40 + 90 * k, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
@@ -2702,15 +2722,6 @@ function drawHUD2() {
   } else uiText('0 COMBO', 650, 82, 38, 'rgba(255,255,255,0.35)', 'center', true);
   if (hudAutoVisible()) { const A = HUD_BTN.auto, on = !!G.autoSkill; uiBox(A.x, A.y, A.w, A.h, on ? '#1f3a2c' : '#2f2b3a', on ? '#4ee06a' : '#6a6478', 20); uiText('AUTO', A.x + A.w / 2, A.y + 52, 32, on ? '#8ff0a6' : '#a8a2b2', 'center', true); uiText(on ? 'ON' : 'OFF', A.x + A.w / 2, A.y + 92, 26, on ? '#8ff0a6' : '#77727f', 'center', true); }
 }
-function drawCdChips(R) {   // 패드 왼쪽 위 제스처 쿨타임 칩(터치 통과)
-  const W = GD.weapons[G.build.weapon];
-  [['H_LINE', 'ㅡ'], ['DIAG', '/'], ['CIRCLE', 'o']].forEach(([g, sym], i) => {
-    const id = W.gestureMap[g], cd = id ? (G.cd[id] || 0) : 0, max = id ? GD.skills[id].cooldown || 1 : 1, x = R.x0 + 24 + i * 96, y = R.y0 + 26;
-    uiBox(x, y, 84, 56, cd > 0 ? 'rgba(40,40,52,0.9)' : 'rgba(127,216,255,0.16)', cd > 0 ? '#4a4555' : 'rgba(127,216,255,0.6)', 14);
-    if (cd > 0) { ctx.fillStyle = 'rgba(224,65,58,0.45)'; ctx.fillRect(x + 4, y + 52 - 48 * cd / max, 76, 48 * cd / max); }
-    uiText(sym, x + 42, y + 41, 34, cd > 0 ? '#77727f' : '#7fd8ff', 'center', true);
-  });
-}
 function drawPause() {
   ctx.fillStyle = 'rgba(8,8,14,0.78)'; ctx.fillRect(0, 0, L.W, L.H);
   uiText('일시정지', 540, 700, 110, '#efedf2', 'center', true);
@@ -2746,7 +2757,7 @@ function render() {
   let sx = 0, sy = 0;
   if (G.shakeT > 0) { const a = G.shakeAmp * (G.shakeT / CONFIG.shake.decay); sx = rand(-a, a); sy = rand(-a, a); }
   ctx.save(); ctx.translate(sx, sy);
-  drawBattle(); drawRail(); drawPlayer(); drawSlashes();
+  drawBattle(); drawPlayer(); drawSlashes();
   ctx.restore();
   drawPad(); drawInputUI();
   drawHUD();
