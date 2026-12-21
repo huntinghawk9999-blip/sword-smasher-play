@@ -2586,7 +2586,41 @@ function uiBox(x, y, w, h, fill, stroke, r, dash) {
   roundRect(x, y, w, h, r == null ? 18 : r); if (fill) { ctx.fillStyle = fill; ctx.fill(); }
   if (stroke) { ctx.save(); ctx.strokeStyle = stroke; ctx.lineWidth = 3; if (dash) ctx.setLineDash([12, 10]); ctx.stroke(); ctx.restore(); }
 }
-function uiBtn(id, x, y, w, h, label, kind, fn, sub) {   // kind: main(빨강 주 버튼) sub(보조) on(켜짐) off(잠김·준비 중) cy(선택)
+/* A안 도트 UI 부품: 틀·버튼은 모서리 고정 9분할(값은 아트 조립 예 preview.html 그대로), 픽셀 보간 끔. 하나라도 못 읽으면 MA.ok = false → 지금 화면 */
+const MA = { ok: false, img: {}, item: {} }, INK = '#1e2440', INK2 = '#5a5f78';
+(function loadMenuA() {
+  const dir = 'assets/ui/menu_a/', parts = ['badge_up', 'badge_equipped_blank', 'badge_new_dot', 'btn_cream', 'btn_disabled', 'btn_primary_red', 'btn_teal', 'card_locked', 'card_owned', 'card_selected',
+    'cell_r1_gray', 'cell_r2_blue', 'cell_r3_purple', 'cell_r4_orange', 'chip_normal', 'chip_selected', 'currency_pill', 'cur_gold', 'cur_steel', 'cur_seal', 'cur_diamond', 'icon_check', 'icon_lock',
+    'panel_inset', 'panel_sheet', 'panel_stage', 'sheet_handle', 'silhouette_locked', 'slot_equipped', 'tabcell_normal', 'tabcell_selected', 'tab_character', 'tab_gear', 'tab_sortie', 'tab_gacha', 'tab_challenge'];
+  let left = parts.length, bad = false;
+  for (const p of parts) { const im = new Image(); im.onload = () => { MA.img[p] = im; if (--left === 0 && !bad) MA.ok = true; }; im.onerror = () => { bad = true; MA.ok = false; console.warn('메뉴 부품 로드 실패 → 기본 화면', p); }; im.src = dir + p + '.png'; }
+  for (const id of Object.keys(GD.items || {})) { const im = new Image(); im.onload = () => { MA.item[id] = im; }; im.src = dir + 'item_' + id + '.png'; }   // 장비 아이콘은 없으면 글자로
+})();
+function nine(name, x, y, w, h, s, b) {   // s: 원본 모서리 px, b: 그릴 모서리 px. 배열이면 [위아래, 좌우]
+  const im = MA.img[name]; if (!im) return;
+  const [sv, sh] = Array.isArray(s) ? s : [s, s], [bv, bh] = Array.isArray(b) ? b : [b, b], iw = im.naturalWidth, ih = im.naturalHeight;
+  x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
+  const SX = [0, sh, iw - sh, iw], SY = [0, sv, ih - sv, ih], DX = [x, x + bh, x + w - bh, x + w], DY = [y, y + bv, y + h - bv, y + h];
+  ctx.save(); ctx.imageSmoothingEnabled = false;
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (DX[i + 1] > DX[i] && DY[j + 1] > DY[j]) ctx.drawImage(im, SX[i], SY[j], SX[i + 1] - SX[i], SY[j + 1] - SY[j], DX[i], DY[j], DX[i + 1] - DX[i], DY[j + 1] - DY[j]);
+  ctx.restore();
+}
+function maPic(im, cx, top, h, maxW) {   // 비율 유지, 정수 좌표, 보간 끔. 못 그리면 false
+  if (!im) return false; let dh = h, dw = im.naturalWidth * h / im.naturalHeight; if (maxW && dw > maxW) { dh *= maxW / dw; dw = maxW; }
+  ctx.save(); ctx.imageSmoothingEnabled = false; ctx.drawImage(im, Math.round(cx - dw / 2), Math.round(top + (h - dh) / 2), Math.round(dw), Math.round(dh)); ctx.restore(); return true;
+}
+const maCell = it => 'cell_r' + Math.min(4, Math.max(1, it.rarity || 1)) + '_' + ['gray', 'blue', 'purple', 'orange'][Math.min(4, Math.max(1, it.rarity || 1)) - 1];
+function maBtn(id, x, y, w, h, label, kind, fn, sub) {   // 낮은 버튼(≤100)은 칩, 나머지는 버튼 부품
+  const k = kind || 'sub', chip = h <= 100;
+  const im = chip ? ({ cy: 'chip_selected', on: 'chip_selected', off: 'btn_disabled' }[k] || 'chip_normal') : { main: 'btn_primary_red', sub: 'btn_cream', on: 'btn_teal', off: 'btn_disabled', cy: 'btn_teal' }[k];
+  nine(im, x, y, w, h, 40, chip ? 24 : 30);
+  const col = im === 'btn_cream' || im === 'chip_normal' ? INK : (im === 'btn_disabled' ? '#b9bfcd' : '#fff'), fs = Math.min(k === 'main' ? 56 : 40, h * (chip ? 0.4 : 0.34));
+  uiText(label, x + w / 2, y + h / 2 + fs * 0.35 - (sub ? fs * 0.4 : 0), fs, col, 'center', true, w - 50);
+  if (sub) uiText(sub, x + w / 2, y + h / 2 + fs * 0.35 + 28, 24, col, 'center', true, w - 50);
+  hit(id, x, y, w, h, fn);
+}
+function uiBtn(id, x, y, w, h, label, kind, fn, sub) {
+  if (UI.skin) return maBtn(id, x, y, w, h, label, kind, fn, sub);   // kind: main(빨강 주 버튼) sub(보조) on(켜짐) off(잠김·준비 중) cy(선택)
   const st = { main: ['#e0413a', '#e0413a', '#fff'], sub: ['#2f2b3a', '#6a6478', '#efedf2'], on: ['#1f3a2c', '#4ee06a', '#8ff0a6'], off: ['#1d1b24', '#4a4555', '#77727f'], cy: ['#1d2a36', '#7fd8ff', '#7fd8ff'] }[kind || 'sub'];
   uiBox(x, y, w, h, st[0], st[1], kind === 'main' ? 30 : 20, kind === 'off');
   const fs = Math.min(kind === 'main' ? 64 : 40, h * 0.42);
@@ -2651,6 +2685,14 @@ function stageOpen(id) {   // 1칸은 열림(다음 맵은 앞 맵 보스를 깨
   const i = GAME_MAP_ORDER.indexOf(st.mapId); return i <= 0 || GP.block.devOpenMaps || !!SAVE.cleared[GAME_MAP_ORDER[i - 1] + ':' + GP.block.mapSize];
 }
 function drawTabBar(active) {
+  if (MA.ok) {
+    const ic = { char: 'tab_character', bag: 'tab_gear', lobby: 'tab_sortie', gacha: 'tab_gacha', quest: 'tab_challenge' }, y = L.H - 160; ctx.fillStyle = '#1b2238'; ctx.fillRect(0, y, L.W, 160);
+    GD.ui.tabs.forEach(([k, name], i) => { const x = i * 216, on = k === active, lock = k === 'quest';
+      nine(on ? 'tabcell_selected' : 'tabcell_normal', x, y, 216, 160, 40, 30); ctx.globalAlpha = lock ? 0.45 : 1;
+      maPic(MA.img[ic[k]], x + 108, y + 22, 84); uiText(lock ? name + '·준비 중' : name, x + 108, y + 140, lock ? 28 : 36, on ? '#fff' : '#e9e4d4', 'center', true, 190); ctx.globalAlpha = 1;
+      hit('tab:' + k, x, y + 2, 216, 158, () => lock ? toast(name + '은(는) 다음 업데이트에 열려요') : goScreen(k)); });
+    return;
+  }
   const T = GD.ui.tabs, y = L.H - 160; ctx.fillStyle = '#121017'; ctx.fillRect(0, y, L.W, 160); ctx.fillStyle = '#3a3545'; ctx.fillRect(0, y, L.W, 2);
   T.forEach(([k, name], i) => {
     const x = i * 216, on = k === active, lock = k === 'quest';
@@ -2800,6 +2842,8 @@ const slotType = k => GD.slots.find(x => x.key === k).type;
 const itemScore = it => it ? (it.atk || 0) * 10 + (it.hp || 0) * 2 + (it.equip ? 50 : 0) : -1;   // 전투력 합산과 같은 식
 const equippedIn = id => Object.keys(SAVE.equip).find(k => SAVE.equip[k] === id);
 function topBar() {   // 재화 줄(표시 전용)
+  if (MA.ok) { const C = SAVE.cur; [['cur_gold', C.gold], ['cur_steel', C.steel], ['cur_seal', C.seal], ['cur_diamond', diaTotal()]].forEach(([p, v], i) => {
+      nine('currency_pill', 40 + i * 258, 30, 226, 84, [60, 120], [30, 60]); maPic(MA.img[p], 26 + i * 258 + 40, 36, 72, 90); uiText(v.toLocaleString(), 40 + i * 258 + 200, 87, 30, '#ffe9a8', 'right', true, 120); }); return; }
   ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, L.W, 140); ctx.fillStyle = '#333'; ctx.fillRect(0, 139, L.W, 2);
   const C = SAVE.cur; [['골드', C.gold, '#ffd24a'], ['강철', C.steel, '#c8d0da'], ['인장', C.seal, '#ff8a6a'], ['다이아', diaTotal(), '#7fe0ff']].forEach(([n, v, c], i) => {
     uiText(n, 40 + i * 260, 58, 26, '#a8a2b2', 'left'); uiText(v.toLocaleString(), 40 + i * 260, 108, 40, c, 'left', true, 240); });
@@ -2839,8 +2883,9 @@ function equipItem(id, slotKey) {   // 장신구는 같은 걸 두 칸에 못 �
 function drawSheetBase(y0, close) {   // 아래에서 올라오는 시트: 바깥을 누르거나 아래로 쓸면 닫힘
   UI.btns.length = 0; hit('sheetClose', 0, 0, L.W, L.H, close); UI.swipeDown = close;
   ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, L.W, L.H);
-  uiBox(0, y0, L.W, L.H - y0 + 40, '#25222e', '#6a6478', 40); hit('sheet', 0, y0, L.W, L.H - y0, null);
-  ctx.fillStyle = '#e0413a'; roundRect(440, y0 + 20, 200, 12, 6); ctx.fill();
+  if (UI.skin) { nine('panel_sheet', 0, y0, L.W, L.H - y0 + 40, 60, 30); maPic(MA.img.sheet_handle, 540, y0 + 8, 40); }
+  else { uiBox(0, y0, L.W, L.H - y0 + 40, '#25222e', '#6a6478', 40); ctx.fillStyle = '#e0413a'; roundRect(440, y0 + 20, 200, 12, 6); ctx.fill(); }
+  hit('sheet', 0, y0, L.W, L.H - y0, null);
 }
 function drawWeaponPreview(x, y, w, h, wid, cmpWid, gest) {   // 콤보 호 + 바깥 원 = 사거리. cmpWid면 장착 중 무기를 점선으로 겹침, gest면 그 스킬 판정 띠
   const wi = weaponInfo(wid), wc = cmpWid && cmpWid !== wid ? weaponInfo(cmpWid) : null, R = Math.max(wi.range, wc ? wc.range : 0, 1), k = (h / 2 - 40) / R, cx = x + w / 2, cy = y + h / 2 + 20, d = Math.PI / 180, f0 = -Math.PI / 2;
@@ -2863,19 +2908,24 @@ function statLines() {   // 공격력·최대 HP·사거리·콤보 간격
 
 /* ---------- 장비 화면(캐릭터 탭 장비 칸 + 가방 통합) ---------- */
 function drawGear() {
-  uiBg(null); topBar();
+  UI.skin = MA.ok; uiBg(null); topBar();
   // 캐릭터 무대(보기 전용, 누르면 캐릭터 모음)
-  uiBox(40, 160, 1000, 600, '#16151c', '#3a3545'); drawHeroAt(540, 190, 560);
-  const S = statLines(); uiText('전투력 ' + powerOf().toLocaleString(), 70, 230, 40, '#efedf2', 'left', true); uiText('공격력 ' + S.atk + ' · HP ' + S.hp, 1010, 230, 32, '#a8a2b2', 'right');
+  if (UI.skin) nine('panel_stage', 40, 160, 1000, 600, 110, 60); else uiBox(40, 160, 1000, 600, '#16151c', '#3a3545'); drawHeroAt(540, 190, 560);
+  const S = statLines(), sk = UI.skin; uiText('전투력 ' + powerOf().toLocaleString(), sk ? 100 : 70, sk ? 250 : 230, sk ? 46 : 40, sk ? INK : '#efedf2', 'left', true); uiText('공격력 ' + S.atk + ' · HP ' + S.hp, sk ? 980 : 1010, sk ? 250 : 230, 32, sk ? INK2 : '#a8a2b2', 'right', sk);
   hit('stageHero', 40, 160, 1000, 600, () => goScreen('char'));
   // 장착 칸 4개 한 줄
   GD.slots.forEach((Sl, i) => {
     const x = SLOT_ROW.xs[i], y = SLOT_ROW.y, it = itemOf(SAVE.equip[Sl.key]), on = UI.gearSlot === Sl.key;
+    if (UI.skin) { const cx = x + SLOT_ROW.w / 2; nine('slot_equipped', x, y, SLOT_ROW.w, SLOT_ROW.h, 60, 26);
+      if (it) { if (!maPic(MA.item[SAVE.equip[Sl.key]], cx, y + 28, 104, 180)) uiText(Sl.name, cx, y + 100, 30, INK2, 'center', true); uiText(GD.items[SAVE.equip[Sl.key]].name, cx, y + 170, 26, INK, 'center', true, SLOT_ROW.w - 50); if (it.lv) uiText('+' + it.lv, x + SLOT_ROW.w - 32, y + 62, 28, '#c0392b', 'right', true); }
+      else { uiText(Sl.name, cx, y + 100, 30, INK2, 'center', true); uiText('비어 있음', cx, y + 145, 26, INK2, 'center'); }
+    } else {
     uiBox(x, y, SLOT_ROW.w, SLOT_ROW.h, '#1d1b24', on ? '#e0413a' : (it ? rarCol(it) : '#4a4555'), 18, !it);
     if (on) { ctx.save(); ctx.strokeStyle = '#e0413a'; ctx.lineWidth = 7; roundRect(x, y, SLOT_ROW.w, SLOT_ROW.h, 18); ctx.stroke(); ctx.restore(); }
     uiText(Sl.name, x + SLOT_ROW.w / 2, y + 60, 30, '#a8a2b2', 'center', true);
     uiText(it ? GD.items[SAVE.equip[Sl.key]].name : '비어 있음', x + SLOT_ROW.w / 2, y + 120, 28, it ? '#efedf2' : '#77727f', 'center', true, SLOT_ROW.w - 20);
-    if (it && it.lv) uiText('+' + it.lv, x + SLOT_ROW.w / 2, y + 170, 34, '#ffd24a', 'center', true);
+    if (it && it.lv) uiText('+' + it.lv, x + SLOT_ROW.w / 2, y + 170, 34, '#ffd24a', 'center', true); }
+    if (on && UI.skin) { ctx.save(); ctx.strokeStyle = '#e0413a'; ctx.lineWidth = 7; ctx.strokeRect(x + 4, y + 4, SLOT_ROW.w - 8, SLOT_ROW.h - 8); ctx.restore(); }
     hit('slot:' + Sl.key, x, y, SLOT_ROW.w, SLOT_ROW.h, () => {   // 처음 누르면 그 부위만, 고른 칸을 다시 누르면 장착 중 장비 상세
       if (UI.gearSlot === Sl.key && SAVE.equip[Sl.key]) { UI.sel = SAVE.equip[Sl.key]; return; }
       UI.gearSlot = Sl.key; UI.bagFilter = Sl.type; UI.gridScroll = 0; });
@@ -2892,6 +2942,14 @@ function drawGear() {
     const x = GRID.xs[i % 4], y = GRID.y + Math.floor(i / 4) * pitch - UI.gridScroll; if (y + GRID.ch < GRID.y || y > GRID.y + GRID.h) return;
     const it = itemOf(id), eq = equippedIn(id), lock = SAVE.locked.includes(id), pick = B && B.pick.includes(id), dim = B && !bulkOk(id);
     ctx.globalAlpha = dim ? 0.35 : 1;
+    if (UI.skin) { const cx = x + GRID.w / 2; nine(maCell(it), x, y, GRID.w, GRID.ch, 60, 26);
+      if (!maPic(MA.item[id], cx, y + 26, 104, 180)) uiText({ weapon: '무기', armor: '방어구', accessory: '장신구' }[it.slot] || '', cx, y + 90, 28, INK2, 'center', true);
+      uiText(GD.items[id].name, cx, y + 166, 26, INK, 'center', true, GRID.w - 50); if (it.lv) uiText('+' + it.lv, x + GRID.w - 32, y + 62, 28, '#c0392b', 'right', true);
+      if (pick) { ctx.save(); ctx.strokeStyle = '#e0413a'; ctx.lineWidth = 7; ctx.strokeRect(x + 4, y + 4, GRID.w - 8, GRID.ch - 8); ctx.restore(); maPic(MA.img.icon_check, x + GRID.w - 40, y + 12, 48); }
+      if (eq) { maPic(MA.img.badge_equipped_blank, x + 34, y + 8, 52); uiText('E', x + 34, y + 45, 30, '#fff', 'center', true); } else if (betterThanEquipped(id)) maPic(MA.img.badge_up, x + 34, y + 8, 36, 54);
+      if (lock) maPic(MA.img.icon_lock, x + GRID.w - 34, y + GRID.ch - 62, 40);
+      if (SAVE.fresh.includes(id) && !pick) maPic(MA.img.badge_new_dot, x + GRID.w - 30, y + 12, 28);
+    } else {
     uiBox(x, y, GRID.w, GRID.ch, pick ? '#3a1d1d' : '#1d1b24', rarCol(it));
     if (pick) { ctx.save(); ctx.strokeStyle = '#e0413a'; ctx.lineWidth = 7; roundRect(x, y, GRID.w, GRID.ch, 18); ctx.stroke(); ctx.restore(); uiText('✓', x + GRID.w - 34, y + 54, 44, '#ff6b5e', 'center', true); }
     uiText({ weapon: '무기', armor: '방어구', accessory: '장신구' }[it.slot] || '', x + GRID.w / 2, y + 74, 26, rarCol(it), 'center', true);
@@ -2900,7 +2958,7 @@ function drawGear() {
     if (eq) { uiBox(x + 10, y + 10, 50, 50, '#e0413a', null, 10); uiText('E', x + 35, y + 47, 34, '#fff', 'center', true); }
     else if (betterThanEquipped(id)) uiText('▲', x + 35, y + 50, 38, '#4ee06a', 'center', true);
     if (lock) uiText('🔒', x + GRID.w - 34, y + GRID.ch - 18, 30, '#efedf2', 'center');
-    if (SAVE.fresh.includes(id) && !pick) { ctx.fillStyle = '#ff5a5a'; ctx.beginPath(); ctx.arc(x + GRID.w - 22, y + 22, 12, 0, Math.PI * 2); ctx.fill(); }
+    if (SAVE.fresh.includes(id) && !pick) { ctx.fillStyle = '#ff5a5a'; ctx.beginPath(); ctx.arc(x + GRID.w - 22, y + 22, 12, 0, Math.PI * 2); ctx.fill(); } }
     ctx.globalAlpha = 1;
     if (y >= GRID.y - 40 && y + GRID.ch <= GRID.y + GRID.h + 40) { hit('item:' + id, x, Math.max(y, GRID.y), GRID.w, Math.min(y + GRID.ch, GRID.y + GRID.h) - Math.max(y, GRID.y), () => {
       if (B) { if (!bulkOk(id)) return toast(eq ? '장착 중인 장비예요' : (lock ? '잠긴 장비예요' : '강화한 장비는 빼요')); B.ask = false; B.pick = pick ? B.pick.filter(x => x !== id) : B.pick.concat(id); return; }
@@ -2937,7 +2995,8 @@ function drawGearSheet(id) {   // 장비 상세 시트: 수치·궤적 비교, �
   const list = gearList(), li = list.indexOf(id);
   drawSheetBase(y0, () => { UI.sel = null; });
   UI.swipe = dir => { if (li < 0) return; const nx = list[li + dir]; if (nx) UI.sel = nx; else toast(dir > 0 ? '마지막 장비예요' : '첫 장비예요'); };
-  uiBox(40, 960, 200, 200, '#1d1b24', rarCol(it)); uiText({ weapon: '무기', armor: '방어구', accessory: '장신구' }[it.slot], 140, 1075, 40, rarCol(it), 'center', true);
+  if (UI.skin) { nine(maCell(it), 40, 960, 200, 200, 60, 26); if (!maPic(MA.item[id], 140, 990, 140, 150)) uiText({ weapon: '무기', armor: '방어구', accessory: '장신구' }[it.slot], 140, 1075, 40, INK2, 'center', true); }
+  else { uiBox(40, 960, 200, 200, '#1d1b24', rarCol(it)); uiText({ weapon: '무기', armor: '방어구', accessory: '장신구' }[it.slot], 140, 1075, 40, rarCol(it), 'center', true); }
   uiText((GD.rarity[it.rarity] || {}).name + ' · ' + it.name, 270, 1030, 44, rarCol(it), 'left', true, 610);
   uiText('강화 ' + (it.lv || 0) + ' / ' + GP.upgrade.max + ' · ' + (eqK ? GD.slots.find(x => x.key === eqK).name + '에 장착 중' : '미장착'), 270, 1090, 30, '#a8a2b2', 'left', false, 610);
   uiBtn('lock', 900, 980, 140, 100, lock ? '🔒' : '잠금', lock ? 'on' : 'sub', () => { SAVE.locked = lock ? SAVE.locked.filter(x => x !== id) : SAVE.locked.concat(id); writeSave(); toast(lock ? '잠금 해제' : '잠금 · 분해·추천에서 보호'); });
@@ -2946,15 +3005,16 @@ function drawGearSheet(id) {   // 장비 상세 시트: 수치·궤적 비교, �
   uiBtn('cmpArc', 550, 1190, 490, 80, '궤적 비교', !wpn ? 'off' : (tab === 'arc' ? 'cy' : 'sub'), () => wpn ? (UI.cmpTab = 'arc') : toast('궤적 비교는 무기만 있어요'));
   if (tab === 'arc') drawWeaponPreview(40, 1290, 1000, 360, it.weapon, cur && cur.weapon, null);
   else {
-    uiBox(40, 1290, 1000, 360, null, '#4a4555', 18, true);
+    const sk = UI.skin, T1 = sk ? INK : '#efedf2', T2 = sk ? INK2 : '#a8a2b2', UP = sk ? '#1e8a3a' : '#4ee06a', DN = sk ? '#c0392b' : '#ff5a5a';
+    if (sk) nine('panel_inset', 40, 1290, 1000, 360, 40, 22); else uiBox(40, 1290, 1000, 360, null, '#4a4555', 18, true);
     const rows = [], cmp = (name, a, b, unit) => { if (a == null && b == null) return; a = a || 0; b = b || 0; rows.push([name, a + (unit || ''), b + (unit || ''), b > a ? 1 : (b < a ? -1 : 0)]); };
     cmp('공격력', cur && cur.atk, it.atk); cmp('HP', cur && cur.hp, it.hp);
     if (wpn) { const a = weaponInfo(cur && cur.weapon || it.weapon), b = weaponInfo(it.weapon); cmp('기본공격 반지름', a.range, b.range); cmp('호 각도', a.arc, b.arc, '°'); }
     if (it.equip) rows.push(['효과', '', (GD.equipment[it.equip] || {}).name || it.equip, 0]);
     const same = !cur || curId === id;
-    uiText(same ? (eqK ? '장착 중인 장비' : '같은 부위에 장착한 것 없음') : 'vs 장착 중 ' + cur.name, 80, 1340, 28, '#a8a2b2', 'left', false, 920);
-    rows.slice(0, 4).forEach(([n, a, b, dd], i) => { const y = 1410 + i * 70; uiText(n, 80, y, 34, '#a8a2b2', 'left'); uiText(!same && a !== '' ? a + '  →' : '', 700, y, 34, '#efedf2', 'right');
-      uiText(b + (dd > 0 ? ' ▲' : (dd < 0 ? ' ▼' : '')), 1000, y, 34, dd > 0 ? '#4ee06a' : (dd < 0 ? '#ff5a5a' : '#efedf2'), 'right', true); });
+    uiText(same ? (eqK ? '장착 중인 장비' : '같은 부위에 장착한 것 없음') : 'vs 장착 중 ' + cur.name, 80, 1340, 28, T2, 'left', sk, 920);
+    rows.slice(0, 4).forEach(([n, a, b, dd], i) => { const y = 1410 + i * 70; uiText(n, 80, y, 34, T2, 'left', sk); uiText(!same && a !== '' ? a + '  →' : '', 700, y, 34, T1, 'right', sk);
+      uiText(b + (dd > 0 ? ' ▲' : (dd < 0 ? ' ▼' : '')), 1000, y, 34, dd > 0 ? UP : (dd < 0 ? DN : T1), 'right', true); });
   }
   const uc = upCost(id), pc = GP.upgrade.promoteSeal[it.rarity];
   uiBtn('upgrade', 40, 1680, 640, 140, uc.max ? '최대 강화' : '강화 +' + uc.lv + ' → +' + (uc.lv + 1), uc.max ? 'off' : 'cy', upHold(id), uc.max ? '' : '골드 ' + uc.gold.toLocaleString() + (uc.steel ? ' · 돌파 강철 ' + uc.steel : ' · 길게 누르면 연속')); btnFlag('hold');
@@ -2971,25 +3031,25 @@ function drawGearSheet(id) {   // 장비 상세 시트: 수치·궤적 비교, �
 const charOf = id => GD.ui.characters.find(c => c.id === id);
 function drawChar() {
   if (UI.charView === 'detail' && charOf(UI.charSel) && charOf(UI.charSel).own) return drawCharDetail(charOf(UI.charSel));
-  uiBg(null); topBar();
+  UI.skin = MA.ok; uiBg(null); topBar();
   const CH = GD.ui.characters, owned = CH.filter(c => c.own), sel = charOf(UI.charSel) || owned[0], f = UI.rosterFilter || 'all';
   // 무대(보기 전용): 좌우로 쓸면 다음 보유 캐릭터
-  uiBox(40, 160, 1000, 740, '#16151c', '#3a3545');
-  if (sel.own) { drawHeroAt(540, 280, 600, 0, SAVE.charSkin[sel.id]); uiText(sel.name, 70, 240, 44, '#efedf2', 'left', true); uiText('무기 계열: ' + sel.weaponType + ' · 스킨 ' + sel.skins.length + ' / ' + sel.skins.length, 70, 295, 30, '#a8a2b2', 'left'); }
-  else { ctx.save(); ctx.filter = 'brightness(0) opacity(0.6)'; drawHeroAt(540, 280, 600); ctx.restore(); uiText(sel.name, 70, 240, 44, '#77727f', 'left', true); uiText('획득처: ' + (sel.from || '준비 중'), 70, 295, 30, '#77727f', 'left'); }
+  const sk = UI.skin, sx = sk ? 100 : 70; if (sk) nine('panel_stage', 40, 160, 1000, 740, 110, 60); else uiBox(40, 160, 1000, 740, '#16151c', '#3a3545');
+  if (sel.own) { drawHeroAt(540, 280, 600, 0, SAVE.charSkin[sel.id]); uiText(sel.name, sx, 250, 44, sk ? INK : '#efedf2', 'left', true); uiText('무기 계열: ' + sel.weaponType + ' · 스킨 ' + sel.skins.length + ' / ' + sel.skins.length, sx, 305, 30, sk ? INK2 : '#a8a2b2', 'left', sk); }
+  else { if (!(sk && maPic(MA.img.silhouette_locked, 540, 300, 560))) { ctx.save(); ctx.filter = 'brightness(0) opacity(0.6)'; drawHeroAt(540, 280, 600); ctx.restore(); } uiText(sel.name, sx, 250, 44, sk ? INK2 : '#77727f', 'left', true); uiText('획득처: ' + (sel.from || '준비 중'), sx, 305, 30, sk ? INK2 : '#77727f', 'left', sk); }
   UI.swipe = dir => { if (owned.length < 2) return toast('보유한 캐릭터가 하나예요'); const i = owned.indexOf(sel); UI.charSel = owned[(i + dir + owned.length) % owned.length].id; };
   // 칩 + 보유 수
   [['all', '전체'], ['own', '보유'], ['none', '미보유']].forEach(([k, n], i) => uiBtn('rf:' + k, 40 + i * 190, 920, 180, 80, n, f === k ? 'cy' : 'sub', () => { UI.rosterFilter = k; }));
-  uiBox(780, 920, 260, 80, null, '#4a4555', 40, true); uiText('보유 ' + owned.length + ' / ' + GD.ui.rosterSlots, 910, 973, 32, '#efedf2', 'center', true);
+  if (sk) nine('chip_normal', 780, 920, 260, 80, 40, 24); else uiBox(780, 920, 260, 80, null, '#4a4555', 40, true); uiText('보유 ' + owned.length + ' / ' + GD.ui.rosterSlots, 910, 973, 32, sk ? INK : '#efedf2', 'center', true);
   // 카드 격자 3열(빈 칸 = 준비 중)
   const cards = CH.concat(Array.from({ length: Math.max(0, GD.ui.rosterSlots - CH.length) }, (_, i) => ({ id: 'empty' + i, name: '?', from: '준비 중' }))).filter(c => f === 'all' || (f === 'own' ? c.own : !c.own));
   cards.slice(0, 6).forEach((c, i) => {
     const x = 40 + (i % 3) * 340, y = 1020 + Math.floor(i / 3) * 440, on = c.id === sel.id, use = c.id === SAVE.char;
-    uiBox(x, y, 320, 420, '#1d1b24', on ? '#e0413a' : '#4a4555', 18, !c.own);
-    if (on) { ctx.save(); ctx.strokeStyle = '#e0413a'; ctx.lineWidth = 7; roundRect(x, y, 320, 420, 18); ctx.stroke(); ctx.restore(); }
-    if (c.own) drawHeroAt(x + 160, y + 20, 290, 0, SAVE.charSkin[c.id]); else uiText('?', x + 160, y + 220, 120, '#4a4555', 'center', true);
-    uiText(c.own ? c.name : (c.name === '?' ? '준비 중' : c.name), x + 160, y + 350, 32, c.own ? '#efedf2' : '#77727f', 'center', true, 300);
-    uiText(use ? '사용 중' : (c.own ? '보유' : c.from || '준비 중'), x + 160, y + 395, 26, use ? '#ff6b5e' : '#a8a2b2', 'center', false, 300);
+    if (sk) nine(on ? 'card_selected' : (c.own ? 'card_owned' : 'card_locked'), x, y, 320, 420, 60, 26); else uiBox(x, y, 320, 420, '#1d1b24', on ? '#e0413a' : '#4a4555', 18, !c.own);
+    if (on && !sk) { ctx.save(); ctx.strokeStyle = '#e0413a'; ctx.lineWidth = 7; roundRect(x, y, 320, 420, 18); ctx.stroke(); ctx.restore(); }
+    if (c.own) drawHeroAt(x + 160, y + 20, 290, 0, SAVE.charSkin[c.id]); else if (!(sk && maPic(MA.img.silhouette_locked, x + 160, y + 40, 270))) uiText('?', x + 160, y + 220, 120, '#4a4555', 'center', true);
+    uiText(c.own ? c.name : (c.name === '?' ? '준비 중' : c.name), x + 160, y + 350, 32, sk ? (c.own ? INK : '#9aa3bf') : (c.own ? '#efedf2' : '#77727f'), 'center', true, 270);
+    uiText(use ? '사용 중' : (c.own ? '보유' : c.from || '준비 중'), x + 160, y + 390, 26, use ? (sk ? '#c0392b' : '#ff6b5e') : (sk ? (c.own ? INK2 : '#7d86a3') : '#a8a2b2'), 'center', sk, 270);
     if (!c.id.startsWith('empty')) hit('card:' + c.id, x, y, 320, 420, () => { UI.charSel = c.id; });
   });
   // 아래 행동: 스킨 · 상세 · 사용
@@ -3143,7 +3203,7 @@ function render() {
   ctx.setTransform(k, 0, 0, k, view.ox * view.dpr, view.oy * view.dpr);
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, L.W, L.H); ctx.clip();
   ctx.imageSmoothingEnabled = false;
-  UI.btns = []; UI.swipe = UI.swipeDown = UI.scrollRect = null;
+  UI.btns = []; UI.swipe = UI.swipeDown = UI.scrollRect = null; UI.skin = false;
   if (SCREENS[app]) { SCREENS[app](); drawToast(); if (debug) drawDebug(); ctx.restore(); return; }
   let sx = 0, sy = 0;
   if (G.shakeT > 0) { const a = G.shakeAmp * (G.shakeT / CONFIG.shake.decay); sx = rand(-a, a); sy = rand(-a, a); }
