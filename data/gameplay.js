@@ -185,14 +185,77 @@ window.GAME_DATA = {
              vib: [15, 20, 30], perfectVib: [20, 25, 40], shake: 8, text: '패링!', perfectText: '완벽!' }
   },
 
-  // ---------- 스테이지 (지금은 1개. map은 위 map을 쓴다) ----------
+  // ---------- 스테이지 (1챕터 동양풍 산길 · 맵 동선 기획안 2026-12-21) ----------
+  // route: [방향, 길이] 목록. 방향은 화면 기준 U=↑ NE=↗ NW=↖ E=→ W=← (월드 꼭짓점은 로더가 계산, 꺾임은 map.smooth로 둥글게)
+  // width: 길 폭(월드 px) / zone: 아래 zones 키(색·소품·전경) / endProp: 끝점 소품 torii|lantern|gate|tower / bridges: 다리 구간 [s0, s1]
+  // waves: at = 캐릭터가 동선 거리 s에 닿으면 시작(시간 아님). spawns: { type, count, interval(초/마리), delay, from, dirs(방패 방향) }
+  //   from: 'ahead' 길 앞쪽 | 'sides' 좌우 가장자리 | 'left' | 'right' | 'terrace' 길 밖 고지 | 없음 = 기존 사방 규칙(map.pathSpawn 비율)
+  //   branch: 'a'|'b' = 갈림길에서 그 길을 골랐을 때만
+  // branch: { at, a, b, after } 갈림길. at 600px 전부터 홀드 조준 방향과 가까운 갈래로, 안 고르면 a(오른쪽 ↑). at 60px 전에 확정
+  // rests: 휴식 구간 [s0, s1] (웨이브 트리거 금지 · 로더가 콘솔 경고로 검사)
   stages: [
-    { id: 's1', name: '임시 외길',
+    { id: 's1', code: '1-1', name: '대숲 외길', zone: 'bamboo', endProp: 'torii', width: 640,
+      route: [['U', 1600], ['NE', 1000], ['U', 1400], ['NW', 1000], ['U', 1400], ['NE', 800]],
+      rests: [[4000, 5000]],
+      waves: [
+        { at: 700,  spawns: [{ type: 'grunt', count: 6, interval: 0.6, from: 'ahead' }] },
+        { at: 2000, spawns: [{ type: 'grunt', count: 6, interval: 0.5, from: 'ahead' }, { type: 'grunt', count: 6, interval: 0.5, from: 'sides', delay: 1 }] },
+        { at: 3000, spawns: [{ type: 'shield', count: 2, interval: 1.0, from: 'ahead', dirs: ['h', 'v'] }, { type: 'grunt', count: 8, interval: 0.5, from: 'ahead', delay: 1.2 }] },
+        { at: 5400, spawns: [{ type: 'runner', count: 10, interval: 0.45, from: 'sides' }] },
+        { at: 6100, spawns: [{ type: 'grunt', count: 16, interval: 0.35 }, { type: 'shield', count: 2, interval: 1.0, from: 'ahead', delay: 1.5, dirs: ['v', 'h'] }] }
+      ],
       // 동선 자동 이동: route 'path' = map.path 중심선 / speed 'belt' = 웨이브 속도×map.speedMul(숫자면 고정 px/s)
       // engageSpeedMul: 기본공격 영역에 적이 있을 때 전진 배율(0 = 멈춤) / engageMaxStop: 이 초를 넘게 멈추면 50% 속도로 전진
       // returnRate: 중심선 복귀 속도(px/s). 이동은 항상 자동(수동 이동키 없음)
-      auto: { route: 'path', speed: 'belt', engageSpeedMul: 0, engageMaxStop: 3, returnRate: 400 } }
+      auto: { route: 'path', speed: 'belt', engageSpeedMul: 0, engageMaxStop: 3, returnRate: 400 } },   // auto가 없는 스테이지는 s1 것을 쓴다
+    { id: 's2', code: '1-2', name: '갈림길', zone: 'paddy', endProp: 'lantern', width: 600,
+      route: [['U', 1400], ['NE', 1200]],
+      branch: { at: 2600, a: { name: '오른쪽 논두렁', route: [['U', 1800], ['NW', 1000]], width: 480 },
+                          b: { name: '왼쪽 마을 골목', route: [['NW', 1000], ['U', 1800]], width: 560 },
+                after: [['U', 1200], ['NE', 1000], ['U', 800]] },
+      rests: [[2200, 2600], [5400, 5800]],
+      waves: [
+        { at: 800,  spawns: [{ type: 'grunt', count: 10, interval: 0.5, from: 'ahead' }] },
+        { at: 1800, spawns: [{ type: 'runner', count: 8, interval: 0.45, from: 'sides' }, { type: 'grunt', count: 6, interval: 0.5, from: 'sides', delay: 1 }] },
+        { at: 3000, branch: 'b', spawns: [{ type: 'runner', count: 10, interval: 0.4, from: 'sides' }] },
+        { at: 3300, branch: 'a', spawns: [{ type: 'shield', count: 3, interval: 1.2, from: 'ahead', dirs: ['h', 'v', 'd'] }] },
+        { at: 4400, branch: 'b', spawns: [{ type: 'archer', count: 2, interval: 2.0, from: 'ahead' }, { type: 'grunt', count: 8, interval: 0.5, from: 'ahead', delay: 1 }] },
+        { at: 4800, branch: 'a', spawns: [{ type: 'grunt', count: 20, interval: 0.3 }] },
+        { at: 6000, spawns: [{ type: 'grunt', count: 14, interval: 0.4, from: 'ahead' }, { type: 'runner', count: 6, interval: 0.5, from: 'sides', delay: 1 }] },
+        { at: 8000, spawns: [{ type: 'shield', count: 2, interval: 1.0, from: 'ahead', dirs: ['v', 'h'] }, { type: 'runner', count: 8, interval: 0.45, from: 'sides', delay: 1 }] }
+      ] },
+    { id: 's3', code: '1-3', name: '무너진 외길', zone: 'cliff', endProp: 'gate', width: 440,
+      route: [['U', 1200], ['NE', 900], ['E', 600], ['NE', 900], ['NW', 900], ['U', 1200], ['NW', 800], ['U', 1000]],
+      bridges: [[2100, 2700]],
+      rests: [[2100, 2700], [5700, 6500]],
+      waves: [
+        { at: 700,  spawns: [{ type: 'grunt', count: 8, interval: 0.5, from: 'ahead' }] },
+        { at: 1700, spawns: [{ type: 'shield', count: 2, interval: 1.0, from: 'ahead', dirs: ['h', 'v'] }] },
+        { at: 3100, spawns: [{ type: 'runner', count: 8, interval: 0.4, from: 'ahead' }] },
+        { at: 4000, spawns: [{ type: 'grunt', count: 14, interval: 0.4, from: 'ahead' }] },
+        { at: 5000, spawns: [{ type: 'shield', count: 3, interval: 1.0, from: 'ahead', dirs: ['v', 'h', 'd'] }, { type: 'archer', count: 1, interval: 1, from: 'ahead', delay: 1.5 }] },
+        { at: 6900, spawns: [{ type: 'grunt', count: 12, interval: 0.4, from: 'ahead' }, { type: 'shield', count: 2, interval: 1.0, from: 'ahead', delay: 1, dirs: ['h', 'd'] }, { type: 'runner', count: 6, interval: 0.45, from: 'sides', delay: 2 }] }
+      ] },
+    { id: 's4', code: '1-4', name: '궁수 언덕', zone: 'hill', endProp: 'tower', width: 720,
+      route: [['U', 2000], ['NE', 800], ['U', 2000], ['NW', 800], ['U', 2200], ['NE', 600]],
+      rests: [[4800, 5400]],
+      waves: [
+        { at: 900,  spawns: [{ type: 'archer', count: 1, interval: 1, from: 'terrace' }, { type: 'grunt', count: 6, interval: 0.5, from: 'ahead', delay: 0.5 }] },
+        { at: 2400, spawns: [{ type: 'runner', count: 10, interval: 0.4, from: 'sides' }] },
+        { at: 3400, spawns: [{ type: 'archer', count: 2, interval: 1.5, from: 'terrace' }, { type: 'shield', count: 2, interval: 1.0, from: 'ahead', delay: 1, dirs: ['h', 'v'] }] },
+        { at: 4400, spawns: [{ type: 'grunt', count: 20, interval: 0.3 }] },
+        { at: 6000, spawns: [{ type: 'archer', count: 3, interval: 1.5, from: 'terrace' }, { type: 'runner', count: 8, interval: 0.45, from: 'sides', delay: 1 }] },
+        { at: 7000, spawns: [{ type: 'shield', count: 3, interval: 1.0, from: 'ahead', dirs: ['h', 'v', 'd'] }, { type: 'archer', count: 2, interval: 1.5, from: 'terrace', delay: 1 }, { type: 'grunt', count: 14, interval: 0.35, delay: 2 }] }
+      ] }
   ],
+  // 구역 팔레트(배경 아트 전 임시 색면). sky: 하늘 위·아래 / far: 먼 산 / mid: 중경 실루엣 / grass·check: 바닥 / road·edge·side: 길 윗면·테두리·옆면
+  // prop: 길가 소품 bamboo|lantern|rock|banner / fg: 6층 전경 파티클 leaf|firefly|dust|petal (화면 위 140~400·좌우 가장자리 100px에만)
+  zones: {
+    bamboo: { sky: ['#5d7a66', '#a9c2a4'], far: '#4c6654', mid: { kind: 'bamboo', color: '#2f4636' }, grass: '#1a281d', check: 'rgba(190,230,170,0.045)', road: '#3a3226', edge: '#6b5a40', side: '#16110b', prop: 'bamboo', fg: { kind: 'leaf', color: '#9cc77a' } },
+    paddy:  { sky: ['#6c7c6c', '#c3ceb8'], far: '#5e6c54', mid: { kind: 'roofs', color: '#34322f' }, grass: '#1c2a1d', check: 'rgba(120,170,200,0.06)', road: '#3d3424', edge: '#6e5f42', side: '#17120b', prop: 'lantern', fg: { kind: 'firefly', color: '#e8f27a' } },
+    cliff:  { sky: ['#585c63', '#a3a7ad'], far: '#44474e', mid: { kind: 'crags', color: '#2e3035' }, grass: '#1d1d21', check: 'rgba(255,255,255,0.03)', road: '#3b352d', edge: '#6a6052', side: '#100e0e', prop: 'rock', fg: { kind: 'dust', color: '#b9a888' } },
+    hill:   { sky: ['#9a6a4a', '#e0c39a'], far: '#6a523f', mid: { kind: 'castle', color: '#372b25' }, grass: '#25211a', check: 'rgba(255,220,160,0.045)', road: '#403a30', edge: '#7a6c56', side: '#16130e', prop: 'banner', fg: { kind: 'petal', color: '#f2b7c4' } }
+  },
   save: { key: 'swordsmasher.save.v1' },
 
   // ---------- 적 근접 공격 (접촉 피해 없음: 짧은 사정거리까지 다가와 예고 → 판정 → 후딜) ----------
@@ -214,8 +277,8 @@ window.GAME_DATA = {
     startInv: ['odachi_basic', 'spear_basic', 'cloth_armor', 'fire_charm', 'hunter_ring'],
     startEquip: { weapon: 'odachi_basic', armor: 'cloth_armor', acc1: 'fire_charm', acc2: 'hunter_ring' },
     chapter: '챕터 1',
-    stageSlots: [ { id: 's1', code: '1-1' }, { code: '1-2', name: '갈림길' }, { code: '1-3', name: '무너진 외길' }, { code: '1-4', name: '궁수 언덕' } ],   // id 없는 칸 = 준비 중(잠김)
-    stageEnemies: { s1: ['grunt', 'runner', 'shield', 'archer'] },
+    stageSlots: [ { id: 's1', code: '1-1' }, { id: 's2', code: '1-2' }, { id: 's3', code: '1-3' }, { id: 's4', code: '1-4' } ],   // id 없는 칸 = 준비 중(잠김)
+    stageEnemies: { s1: ['grunt', 'runner', 'shield'], s2: ['grunt', 'runner', 'shield', 'archer'], s3: ['grunt', 'runner', 'shield', 'archer'], s4: ['archer', 'grunt', 'runner', 'shield'] },
     lobbyHeroSize: 900,
     bagFilters: [['all', '전체'], ['weapon', '무기'], ['armor', '방어구'], ['accessory', '장신구'], ['material', '재료']],
     tabs: [['char', '캐릭터'], ['bag', '가방'], ['lobby', '출격'], ['shop', '상점'], ['quest', '도전']]
