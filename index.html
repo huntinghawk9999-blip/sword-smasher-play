@@ -1720,7 +1720,7 @@ function drawPlayer() {   // 고정 위치 캐릭터: 달리기 모션 + 바라�
     const A = run.A, n = run.a.n, f = Math.floor((G.runT || 0) * A.fps) % n, DS = S * A.scale, hh = run.a.img.naturalHeight;
     const by = (A.bounce[f % A.bounce.length] || 0) * DS / A.ref, sr = P.state === 'strike' ? rot - Math.sin(ph) * R.lean - Math.cos(P.face) * 0.12 : 0;
     G.heroFrame = { dir: run.dir, flip: run.flip, f, by };
-    ctx.save(); ctx.translate(P.x, P.y - S * 0.38 + (dy + Math.abs(Math.sin(ph)) * R.bob) + by); ctx.rotate(sr); if (run.flip) ctx.scale(-1, 1);
+    ctx.save(); ctx.translate(P.x, P.y - DS * 0.46 + (dy + Math.abs(Math.sin(ph)) * R.bob) + by);   // 발(프레임 아래 약 4%, 실측)이 캐릭터 좌표에 오게 그림 크기 기준으로 맞춤 ctx.rotate(sr); if (run.flip) ctx.scale(-1, 1);
     if (filt !== 'none') ctx.filter = filt;
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(run.a.img, f * hh, 0, hh, hh, -DS / 2, -DS / 2, DS, DS);
     ctx.restore(); ctx.globalAlpha = 1; return;
