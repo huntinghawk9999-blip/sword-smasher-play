@@ -292,7 +292,7 @@ window.GAME_DATA = {
     hero: {
       run: { fps: 11, ref: 2048, scale: 2.34375,   // 2.34375 = 450px ÷ player.drawSize 192 → 로비 대기 도트(900px)의 절반 크기(사용자 결정 2026-12-21)
               bounce: [0, 24, 0, -40, 0, 24, 0, -40],
-             dirs: { se: 'assets/sprites/hero_run_se.png', s: 'assets/sprites/hero_run_s.png' },   // s: dot_run_s8(정면). 왼쪽은 좌우 반전, e·ne·n은 받는 대로 추가
+             dirs: { se: 'assets/sprites/hero_run_se.png', s: 'assets/sprites/hero_run_s.png', e: 'assets/sprites/hero_run_e.png', ne: 'assets/sprites/hero_run_ne.png', n: 'assets/sprites/hero_run_n.png' },   // s: dot_run_s8(정면). e·ne·n: dot_run_e8·ne8·n8. 왼쪽(sw·w·nw)은 se·e·ne 좌우 반전
              // bust: 가슴 2차 움직임 코드 변형(꺼 둠: 2026-12-21부터 가슴 움직임을 그린 프레임 dot_run_se8_bust 사용, 픽셀 깨짐 때문). 몸 바운스를 lag 프레임 늦게 따라감(+아래)
              //   amp: 바운스 최대(40)일 때 그리는 화면 기준 최대 이동 px(450px 그림 기준, 정수로 반올림)
              //   rects: 프레임별 가슴 영역 [x, y, w, h] (ref 2048px 프레임 기준, 방향 se). strips: 위아래 가장자리는 0으로 줄어드는 띠 수
