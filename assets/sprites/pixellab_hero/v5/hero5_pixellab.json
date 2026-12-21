@@ -1,0 +1,31 @@
+{
+ "generator": "PixelLab v2 /animate-with-text-v3",
+ "frameWidth": 128,
+ "frameHeight": 128,
+ "view": "low top-down",
+ "anchor": {
+  "x": 64,
+  "y": 124
+ },
+ "flip": {
+  "south-west": "south-east",
+  "west": "east",
+  "north-west": "north-east"
+ },
+ "sheets": {
+  "run": {
+   "file": "hero5_run_se.png",
+   "frames": 9,
+   "fps": 12,
+   "loop": true,
+   "directions": [
+    "south-east"
+   ],
+   "note": "frame 0 = Gemini run SE f1 (nearest-neighbor 128), frames 1-8 = PixelLab animate-with-text-v3"
+  }
+ },
+ "source": "assets/concepts/main_character/dot_run_se8/run_se8_f1.png",
+ "render": {
+  "imageSmoothingEnabled": false
+ }
+}

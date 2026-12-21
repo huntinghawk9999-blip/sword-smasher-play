@@ -276,8 +276,8 @@ const heroPxlOn = () => (new URLSearchParams(location.search).get('hero') || GD.
 function pxlPick(ang) {   // 각도 → { img, sx, sy, fw, fh, flip, dir, f, anim }. 준비 안 됐으면 null(기존판으로 그림)
   if (PXL.status !== 'ok') return null;
   const J = PXL.J, d = DIR8[((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8], base = PXL.flip[d] || d, flip = !!PXL.flip[d], fw = J.frameWidth, fh = J.frameHeight;
-  const W = PXL.sheets.walk, row = W ? W.dirs.indexOf(base) : -1;
-  if (row >= 0) { const n = Math.max(1, W.S.frames || 1), fr = Math.floor((G.runT || 0) * (W.S.fps || 10)) % n; return { img: W.img, sx: fr * fw, sy: row * fh, fw, fh, flip, dir: d, f: fr, anim: true }; }
+  const W = PXL.sheets.walk || PXL.sheets.run, row = W ? W.dirs.indexOf(base) : -1, C = GD.heroPixellab, fps = C.fps === 'run' ? GD.anims.hero.run.fps : (C.fps || W && W.S.fps || 10);
+  if (row >= 0) { const n = Math.max(1, W.S.frames || 1), fr = Math.floor((G.runT || 0) * fps) % n; return { img: W.img, sx: fr * fw, sy: row * fh, fw, fh, flip, dir: d, f: fr, anim: true }; }
   const B = PXL.sheets.idle_base, col = B ? B.dirs.indexOf(base) : -1; if (col < 0) return null;
   return { img: B.img, sx: col * fw, sy: 0, fw, fh, flip, dir: d, f: 0, anim: false };
 }

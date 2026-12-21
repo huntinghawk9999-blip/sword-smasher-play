@@ -278,7 +278,9 @@ window.GAME_DATA = {
   heroSprite: 'classic',
   // PixelLab판: JSON(프레임 크기·방향·반전 규칙)을 읽어 프레임 단위로 잘라 재생. scale = 정수 배율(픽셀 보간 끔),
   //   footY = 프레임 안 발 밑 줄(실측 126/128). 캐릭터 키 약 111px × 3 = 333px ≈ 기존판 336px
-  heroPixellab: { json: 'assets/sprites/pixellab_hero/v4/hero4_pixellab.json', scale: 3, footY: 124 },   // v4(2026-12-22, 확정 도트 원본 기반). 이전: hero_pixellab.json footY 126
+  //   v5(2026-12-22): 남동 달리기 9프레임만 → 남동·남서(반전)만 PixelLab, 나머지 방향은 기존판. 크기·발은 기존판 첫 프레임(같은 원본)에 맞춤: 키 122px × 2.75 ≈ 336px
+  //   fps: 'run' = 기존 달리기와 같은 프레임 간격(anims.hero.run.fps). 이전: v4/hero4_pixellab.json scale 3 footY 124, hero_pixellab.json footY 126
+  heroPixellab: { json: 'assets/sprites/pixellab_hero/v5/hero5_pixellab.json', scale: 2.75, footY: 124, fps: 'run' },   // v4(2026-12-22, 확정 도트 원본 기반). 이전: hero_pixellab.json footY 126
   anims: {
     hero: {
       run: { fps: 11, ref: 2048, scale: 2.34375,   // 2.34375 = 450px ÷ player.drawSize 192 → 로비 대기 도트(900px)의 절반 크기(사용자 결정 2026-12-21)
