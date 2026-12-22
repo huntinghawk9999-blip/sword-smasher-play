@@ -3282,12 +3282,15 @@ function drawGearSheet(id) {   // 장비 상세 시트: 수치·궤적 비교, �
 const charOf = id => GD.ui.characters.find(c => c.id === id);
 /* 원화 움직임: 원화 832×1216을 칸(615×785, 폭 맞춤·위쪽 맞춤)으로 셰이더에서 휘게 그림. 가중치(mw: 머리 r·옷 g·가슴 b)가 0인 얼굴·손·칼·다리는 그대로.
    원화에 그려져 있던 꽃잎은 오려 낸 판(petals.webp)으로 따로 날림. 캐릭터 창이 그려질 때만 갱신, 못 읽거나 느리면 정지 원화 */
-const PORT = {}, PQ = new URLSearchParams(location.search), PLV = PQ.get('plv'), PDBG = PQ.has('pdbg');   // 주소로 단계 고정·표시(폰 확인용)
+const PORT = {}, PQ = new URLSearchParams(location.search), PLV = PQ.get('plv'), PDBG = PQ.has('pdbg');   // 주소로 단계 고정·표시(폰 확인용), ?pmode=warp|parts 로 움직임 방식 비교
 function portraitOf(id) {
   const D = GD.ui.portrait && GD.ui.portrait[id]; if (!D) return null;
   let E = PORT[id]; if (E) return E.fail ? null : E;
-  E = PORT[id] = { D, im: {}, lv: 0, t: 0, last: -1, acc: 0, cost: [], P: null, seed: 7 }; let left = 5;
-  for (const k of ['hero', 'bg', 'petals', 'mw', 'ms']) { const im = new Image(); im.onload = () => { E.im[k] = im; if (--left === 0) portInit(E); };
+  E = PORT[id] = { D, im: {}, lv: 0, t: 0, last: -1, acc: 0, cost: [], P: null, seed: 7 };
+  const parts = (PQ.get('pmode') || D.mode) === 'parts' && D.parts, keys = parts ? ['bg', 'petals'].concat(D.parts.order) : ['hero', 'bg', 'petals', 'mw', 'ms']; let left = keys.length;
+  for (const k of keys) { if (parts && D.parts.box[k]) { const im = new Image(); im.onload = () => { E.im[k] = im; if (--left === 0) rigInit(E); };
+      im.onerror = () => { E.fail = true; console.warn('원화 부위 그림 없음 → 정지 원화', k); }; im.src = D.dir + 'parts/' + k + '.webp'; continue; }
+    if (parts) { const im = new Image(); im.onload = () => { E.im[k] = im; if (--left === 0) rigInit(E); }; im.onerror = () => { E.fail = true; }; im.src = D.dir + k + '.webp'; continue; } const im = new Image(); im.onload = () => { E.im[k] = im; if (--left === 0) portInit(E); };
     im.onerror = () => { E.fail = true; console.warn('원화 움직임 그림 없음 → 정지 원화', k); }; im.src = D.dir + k + (k === 'mw' || k === 'ms' ? '.png' : '.webp'); }
   return E;
 }
@@ -3327,7 +3330,76 @@ function portPetals(E, g, front) { const k = 615 / E.D.w;
   for (const p of E.P) { if (p.front !== front) continue; if (p.ph0 === undefined) p.ph0 = p.ph; const sx = Math.cos(p.ph) - Math.cos(p.ph0) + 1, q = Math.max(.22, Math.abs(((sx + 3) % 2) - 1));
     const fa = front ? Math.min(1, Math.max(0, (Math.hypot(p.x - 415, (p.y - 300) / 1.1) - 115) / 55)) : 1; if (fa <= 0) continue;   // 얼굴 앞은 지나가지 않게
     const z = front ? 1.15 : 1; g.save(); g.globalAlpha = fa; g.translate(p.x * k, p.y * k); g.rotate(p.a); g.scale(q * k, k); g.drawImage(E.im.petals, p.i * 60, 0, 60, 60, -30 * z, -30 * z, 60 * z, 60 * z); g.restore(); } }
+/* ---------- 원화 움직임 부위 방식: 몸 기울임 → 고개 → 머리·소매가 늦게 따라오는 관절 사슬, 6.4초·9.7초마다 덩어리로 오는 바람. 가슴 스프링 없음(몸통은 한 덩어리로 숨) ---------- */
+const RTAU = Math.PI * 2, RRAD = Math.PI / 180, rss = t => { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
+const rigPuff = (t, P, o, w) => { const x = ((t + o) % P + P) % P / P; return x < w ? Math.sin(Math.PI * x / w) ** 2 : 0; };
+const rigWind = t => .95 * rigPuff(t, 6.4, 0, .42) + .6 * rigPuff(t, 9.7, 3.1, .3) + .12 * Math.sin(RTAU * t / 2.7) - .28;   // 쉬었다가 불어오는 덩어리
+const rigBreath = t => { const x = ((t % 4.2) + 4.2) % 4.2; return x < 1.5 ? rss(x / 1.5) : x < 1.75 ? 1 : x < 3.85 ? 1 - rss((x - 1.75) / 2.1) : 0; };   // 들숨 1.5초·멈춤·날숨 2.1초·쉼
+function rigInit(E) {
+  const D = E.D, R = D.parts, k = 615 / D.w, VH = 785 / k;   // 칸(615×785)은 폭 맞춤·위쪽 맞춤 → 원화 y 0~VH만 보임
+  try {
+    const CH = E.CH = {}; for (const n in R.chains) { const c = CH[n] = Object.assign({}, R.chains[n]); c.n = c.p.length - 1; c.th = new Float64Array(c.n); c.v = new Float64Array(c.n); c.s = [0];
+      for (let i = 0; i < c.n; i++) c.s.push(c.s[i] + Math.hypot(c.p[i + 1][0] - c.p[i][0], c.p[i + 1][1] - c.p[i][1])); }
+    const cv = document.createElement('canvas'); cv.width = 615; cv.height = 785; const gl = cv.getContext('webgl', { premultipliedAlpha: true, alpha: true, preserveDrawingBuffer: true, antialias: true });
+    if (!gl) throw new Error('webgl 없음');
+    const pr = gl.createProgram(); for (const [ty, src] of [[gl.VERTEX_SHADER, 'attribute vec4 a;varying vec2 p;void main(){p=a.zw;gl_Position=vec4(a.xy,0.,1.);}'], [gl.FRAGMENT_SHADER, 'precision mediump float;varying vec2 p;uniform sampler2D s;void main(){gl_FragColor=texture2D(s,p);}']]) {
+      const o = gl.createShader(ty); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); gl.attachShader(pr, o); }
+    gl.linkProgram(pr); gl.useProgram(pr); E.la = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(E.la); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    E.M = {}; for (const n of R.order) { const m = E.M[n] = rigMesh(E, n, E.im[n]); m.tx = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, m.tx); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, E.im[n]);
+      for (const [q, v] of [['MIN_FILTER', 'LINEAR'], ['MAG_FILTER', 'LINEAR'], ['WRAP_S', 'CLAMP_TO_EDGE'], ['WRAP_T', 'CLAMP_TO_EDGE']]) gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + q], gl[v]);
+      m.vb = gl.createBuffer(); m.ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.I, gl.STATIC_DRAW); }
+    E.gl = gl; E.glc = cv; E.VH = VH; E.B = { sway: 0, breath: 0, head: 0, hv: 0 }; E.st = 0;
+    E.out = document.createElement('canvas'); E.out.width = 615; E.out.height = 785; E.rig = true;
+    portReset(E); E.ok = true;
+  } catch (e) { E.fail = true; console.warn('원화 부위 움직임 준비 실패 → 정지 원화', e.message); }
+}
+function rigAlong(c, x, y) { let b = 1e9, s = 0; for (let i = 0; i < c.n; i++) { const ax = c.p[i][0], ay = c.p[i][1], dx = c.p[i + 1][0] - ax, dy = c.p[i + 1][1] - ay, l2 = dx * dx + dy * dy, l = Math.sqrt(l2);
+    const t = ((x - ax) * dx + (y - ay) * dy) / l2, tc = Math.max(0, Math.min(1, t)), d = Math.hypot(x - ax - tc * dx, y - ay - tc * dy);
+    if (d < b - 1e-6) { b = d; s = c.s[i] + (i === c.n - 1 ? Math.max(0, t) : i === 0 ? Math.min(1, t) : tc) * l; } } return s; }
+const rigWb = (x, y) => rss((610 - y) / 170) * rss((x - 314) / 34);   // 몸통 숨 가중치: 허리 아래 0 → 가슴 위 1, 칼·칼 쥔 손 쪽 0
+function rigMesh(E, n, im) {   // 부위 그림을 격자로 나눠 빈 칸은 버림. 꼭짓점마다 사슬 위 거리(s) 미리 계산
+  const b = E.D.parts.box[n], CH = E.CH, st = n === 'body' ? 10 : 9, nx = Math.ceil((b[2] - b[0]) / st), ny = Math.ceil((b[3] - b[1]) / st);
+  const c = document.createElement('canvas'); c.width = b[2] - b[0]; c.height = b[3] - b[1]; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); const px = g.getImageData(0, 0, c.width, c.height).data;
+  const id = new Int32Array((nx + 1) * (ny + 1)).fill(-1), V = [], I = [];
+  const vert = (i, j) => { const q = j * (nx + 1) + i; if (id[q] < 0) { const x = Math.min(b[2], b[0] + i * st), y = Math.min(b[3], b[1] + j * st), v = { x, y, u: (x - b[0]) / (b[2] - b[0]), v: (y - b[1]) / (b[3] - b[1]) };
+      if (CH[n]) v.s = rigAlong(CH[n], x, y); if (CH[n] && CH[n].par) v.ps = rigAlong(CH[CH[n].par], CH[n].p[0][0], CH[n].p[0][1]); if (n === 'body') v.wb = rigWb(x, y);
+      id[q] = V.length; V.push(v); } return id[q]; };
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let hit = false;
+    for (let y = j * st; y < Math.min(c.height, j * st + st) && !hit; y++) for (let x = i * st; x < Math.min(c.width, i * st + st); x++) if (px[(y * c.width + x) * 4 + 3] > 3) { hit = true; break; }
+    if (hit) { const a = vert(i, j), d = vert(i + 1, j), e = vert(i, j + 1), f = vert(i + 1, j + 1); I.push(a, d, e, d, f, e); } }
+  return { V, I: new Uint16Array(I), A: new Float32Array(V.length * 4) };
+}
+function rigSim(E, h, t) {   // 한 걸음(h초): 몸 기울임·숨 → 고개(스프링) → 사슬마다 바람을 늦게 받아 윗마디를 따라감
+  const B = E.B, on = E.D.on, A = 1;
+  B.sway = A * (.34 * Math.sin(RTAU * t / 6.1) + .12 * Math.sin(RTAU * t / 3.7 + 1)); B.breath = rigBreath(t);
+  const ht = A * (1.0 * Math.sin(RTAU * (t - .55) / 6.1) - .7 * (rigBreath(t - .25) - .5) + .25 * rigWind(t - .2)), w0 = RTAU / 1.9;
+  B.hv += h * (w0 * w0 * (ht - B.head) - 2 * .75 * w0 * B.hv); B.head += h * B.hv;
+  for (const n in E.CH) { const c = E.CH[n], go = (n === 'pony' || n === 'inner' || n === 'wisp') ? on.hair : on.cloth;
+    for (let i = 0; i < c.n; i++) { const w = RTAU / c.T[i], tg = go ? -A * c.amp[i] * rigWind(t - c.lag[i]) - c.head * (i + 1) * .22 * B.hv * .5 : 0;
+      c.v[i] += h * (w * w * (tg - c.th[i]) - 2 * .22 * w * c.v[i]); c.th[i] += h * c.v[i]; } }
+}
+function rigBend(c, x, y, s, q) { for (let i = c.n - 1; i >= 0; i--) { const L = c.s[i + 1] - c.s[i], k = rss((s - c.s[i] + L * .35) / (L * .9)); if (k <= 0) continue;
+    const a = c.th[i] * RRAD * k, cs = Math.cos(a), sn = Math.sin(a), dx = x - c.p[i][0], dy = y - c.p[i][1]; x = c.p[i][0] + dx * cs - dy * sn; y = c.p[i][1] + dx * sn + dy * cs; } q[0] = x; q[1] = y; }
+const RQ = [0, 0];
+function rigPose(E, n, m) {
+  const R = E.D.parts, B = E.B, c = E.CH[n], pc = c && c.par ? E.CH[c.par] : null, A = m.A, V = m.V, sw = B.sway * RRAD, cs = Math.cos(sw), sn = Math.sin(sw), FT = R.foot, NK = R.neck;
+  const ha = B.head * RRAD, hc = Math.cos(ha), hs = Math.sin(ha), lift = B.breath * R.headLift, br = B.breath * R.breath, W = E.D.w, VH = E.VH, hair = n === 'head' || n === 'pony' || n === 'inner' || n === 'wisp';
+  for (let i = 0; i < V.length; i++) { const v = V[i]; RQ[0] = v.x; RQ[1] = v.y;
+    if (c) rigBend(c, v.x, v.y, v.s, RQ); if (pc) rigBend(pc, RQ[0], RQ[1], v.ps, RQ);
+    if (hair) { const dx = RQ[0] - NK[0], dy = RQ[1] - NK[1]; RQ[0] = NK[0] + dx * hc - dy * hs; RQ[1] = NK[1] + dx * hs + dy * hc - lift; }
+    else if (n === 'body') RQ[1] -= v.wb * br;
+    else if (n === 'sleeveR' || n === 'tasR') RQ[1] -= rigWb(505, Math.min(600, v.y)) * br;
+    const dx = RQ[0] - FT[0], dy = RQ[1] - FT[1], x = FT[0] + dx * cs - dy * sn, y = FT[1] + dx * sn + dy * cs;
+    A[i * 4] = x / W * 2 - 1; A[i * 4 + 1] = 1 - y / VH * 2; A[i * 4 + 2] = v.u; A[i * 4 + 3] = v.v; }
+}
+function rigRender(E, vw, vh) { const gl = E.gl; gl.viewport(0, 0, vw, vh); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  for (const n of E.D.parts.order) { const m = E.M[n]; rigPose(E, n, m); gl.bindTexture(gl.TEXTURE_2D, m.tx); gl.bindBuffer(gl.ARRAY_BUFFER, m.vb); gl.bufferData(gl.ARRAY_BUFFER, m.A, gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(E.la, 4, gl.FLOAT, false, 0, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ib); gl.drawElements(gl.TRIANGLES, m.I.length, gl.UNSIGNED_SHORT, 0); } }
 function portRender(E, t) {   // 한 장 그리기(칸 크기). 단계 1이면 셰이더 해상도 절반
+  if (E.rig) { const sc = GD.ui.portraitPerf.scale[E.lv] || 1, vw = Math.round(615 * sc), vh = Math.round(785 * sc); if (E.glc.width !== vw) { E.glc.width = vw; E.glc.height = vh; }
+    while (E.st < t) { const h = Math.min(.004, t - E.st + 1e-9); E.st += h; rigSim(E, h, E.st); }   // 4ms 걸음으로 시간 맞춤
+    rigRender(E, vw, vh); const g = E.out.getContext('2d'), k = 615 / E.D.w; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.clearRect(0, 0, 615, 785); g.drawImage(E.im.bg, 0, 0, E.D.w * k, E.D.h * k); if (E.D.on.petal) portPetals(E, g, false); g.drawImage(E.glc, 0, 0, 615, 785); if (E.D.on.petal) portPetals(E, g, true); return; }
   const D = E.D, A = D.amp, on = D.on, gl = E.gl, sc = GD.ui.portraitPerf.scale[E.lv] || 1, vw = Math.round(615 * sc), vh = Math.round(785 * sc);
   if (E.glc.width !== vw) { E.glc.width = vw; E.glc.height = vh; }
   const G = new Float32Array(24); for (let i = 0; i < 24; i++) G[i] = portWind(t - i * .1) * .8;
