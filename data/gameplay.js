@@ -271,7 +271,7 @@ window.GAME_DATA = {
                  bust: { on: false,   /* 1판 확정으로 끔(코드는 남김) */ amp: 1.5, period: 'loop', lag: 0.15, rect: [82, 80, 36, 20] } },
     // 아이템 창(세로 목업 2026-12-22): 분류 탭 + 오른쪽 세로 필터 줄. icon = 필터 칸 그림(전용 아이콘 부품이 오면 교체)
     bagCats: [['gear', '장비'], ['material', '재료'], ['consume', '소모품']],
-    bagFilters: [['all', '전체'], ['weapon', '무기', 'item_odachi_basic'], ['armor', '방어구', 'item_cloth_armor'], ['accessory', '장신구', 'item_iron_ring'], ['lock', '잠금', 'icon_lock']],
+    bagFilters: [['all', '전체'], ['weapon', '무기', 'filter_weapon'], ['armor', '방어구', 'filter_armor'], ['accessory', '장신구', 'filter_accessory'], ['lock', '잠금', 'icon_lock']],
     bulkMax: 20,   // 분해 목록 최대 개수
     tabs: [['char', '캐릭터'], ['bag', '장비'], ['lobby', '출격'], ['gacha', '뽑기'], ['quest', '도전']],
     // 캐릭터 모음: own 없는 칸은 실루엣 + 획득처. 장비는 계정 공용 4칸. skins는 GD.skins 키
