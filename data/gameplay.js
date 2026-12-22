@@ -316,6 +316,9 @@ window.GAME_DATA = {
   // bounce: 프레임별 그리기 y오프셋(ref px 기준, +아래), 캐릭터 화면 좌표는 그대로. fps는 기본 이동 속도 기준(느려지면 같이 느려짐)
   // 인게임 주인공 그림 전환: 'classic' = 기존 달리기 시트(기본) · 'pixellab' = PixelLab 시트(테스트). 주소 뒤 ?hero=pixellab 로도 켬
   heroSprite: 'classic',
+  // 테스터 옵션 ?hero=run180: 달리기 정지 도트 180×180, 방향마다 1장(path + 방향 + .png, 없는 방향은 좌우 반전). 그림만 바꾸면 됨
+  // scale: 정수 배율(지금 달리기 도트 키 약 337px ≈ 그림 속 키 144px × 2), footY: 그림에서 발바닥 줄(px), feetAt: 캐릭터 좌표 아래 발 자리(px, 지금 그림과 같게)
+  heroRun180: { path: 'assets/sprites/run180/run_', dirs: ['e', 'se', 's', 'ne', 'n'], scale: 2, footY: 165, feetAt: 9 },
   // PixelLab판: JSON(프레임 크기·방향·반전 규칙)을 읽어 프레임 단위로 잘라 재생. scale = 정수 배율(픽셀 보간 끔),
   //   footY = 프레임 안 발 밑 줄(실측 126/128). 캐릭터 키 약 111px × 3 = 333px ≈ 기존판 336px
   //   v5(2026-12-22): 남동 달리기 9프레임만 → 남동·남서(반전)만 PixelLab, 나머지 방향은 기존판. 크기·발은 기존판 첫 프레임(같은 원본)에 맞춤: 키 122px × 2.75 ≈ 336px
