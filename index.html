@@ -3138,6 +3138,75 @@ function drawGearSheet(id) {   // 장비 상세 시트: 수치·궤적 비교, �
 
 /* ---------- 캐릭터 모음 · 캐릭터 상세 ---------- */
 const charOf = id => GD.ui.characters.find(c => c.id === id);
+/* 원화 움직임: 원화 832×1216을 칸(615×785, 폭 맞춤·위쪽 맞춤)으로 셰이더에서 휘게 그림. 가중치(mw: 머리 r·옷 g·가슴 b)가 0인 얼굴·손·칼·다리는 그대로.
+   원화에 그려져 있던 꽃잎은 오려 낸 판(petals.webp)으로 따로 날림. 캐릭터 창이 그려질 때만 갱신, 못 읽거나 느리면 정지 원화 */
+const PORT = {};
+function portraitOf(id) {
+  const D = GD.ui.portrait && GD.ui.portrait[id]; if (!D) return null;
+  let E = PORT[id]; if (E) return E.fail ? null : E;
+  E = PORT[id] = { D, im: {}, lv: 0, t: 0, last: -1, acc: 0, cost: [], P: null, seed: 7 }; let left = 5;
+  for (const k of ['hero', 'bg', 'petals', 'mw', 'ms']) { const im = new Image(); im.onload = () => { E.im[k] = im; if (--left === 0) portInit(E); };
+    im.onerror = () => { E.fail = true; console.warn('원화 움직임 그림 없음 → 정지 원화', k); }; im.src = D.dir + k + (k === 'mw' || k === 'ms' ? '.png' : '.webp'); }
+  return E;
+}
+function portInit(E) {
+  const D = E.D, A = D.amp, k = 615 / D.w, W = D.w, H = D.h, cy = (785 / k) / H;
+  const FS = 'precision highp float;varying vec2 p;uniform sampler2D src,mw,ms;uniform float t,g[24],br[2],bx;uniform vec4 on;' +
+    'float G(float d){float x=d/.1;float r=0.;for(int i=0;i<23;i++){float fi=float(i);if(x>=fi&&x<fi+1.)r=mix(g[i],g[i+1],x-fi);}return r;}' +
+    'void main(){vec3 w=texture2D(mw,p).rgb;vec3 s=texture2D(ms,p).rgb;float hd=G(.12+s.r*.95),cd=G(.25+s.g*1.05),cr=sin(t*4.2-s.g*7.5+p.y*3.)*.22;vec2 d=vec2(0.);' +
+    'd+=on.x*w.r*vec2(hd,-hd*' + A.hairY.toFixed(3) + ')*' + (A.hair / k).toFixed(3) + ';' +
+    'd+=on.y*w.g*vec2((cd+cr)*.8,-(cd+cr)*' + A.clothY.toFixed(3) + ')*' + (A.cloth / k).toFixed(3) + ';' +
+    'float side=smoothstep(.41,.49,p.x);d+=on.z*w.b*vec2(bx*' + A.bustX.toFixed(3) + ',-mix(br[0],br[1],side)*' + (A.bust / k).toFixed(3) + ');' +
+    'vec4 c=texture2D(src,p-d/vec2(' + W + '.,' + H + '.));gl_FragColor=vec4(c.rgb*c.a,c.a);}';
+  const VS = 'attribute vec2 a;varying vec2 p;void main(){p=vec2(a.x*.5+.5,(.5-a.y*.5)*' + cy.toFixed(5) + ');gl_Position=vec4(a,0.,1.);}';
+  try {
+    const cv = document.createElement('canvas'); cv.width = 615; cv.height = 785; const gl = cv.getContext('webgl', { premultipliedAlpha: true, alpha: true, preserveDrawingBuffer: true });
+    if (!gl) throw new Error('webgl 없음');
+    const pr = gl.createProgram(); for (const [ty, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) { const o = gl.createShader(ty); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); gl.attachShader(pr, o); }
+    gl.linkProgram(pr); gl.useProgram(pr); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const a = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+    [['src', 'hero'], ['mw', 'mw'], ['ms', 'ms']].forEach(([n, key], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, E.im[key]);
+      for (const [q, v] of [['MIN_FILTER', 'LINEAR'], ['MAG_FILTER', 'LINEAR'], ['WRAP_S', 'CLAMP_TO_EDGE'], ['WRAP_T', 'CLAMP_TO_EDGE']]) gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + q], gl[v]); gl.uniform1i(gl.getUniformLocation(pr, n), i); });
+    E.gl = gl; E.glc = cv; E.U = {}; for (const n of ['t', 'g', 'br', 'bx', 'on']) E.U[n] = gl.getUniformLocation(pr, n);
+    E.out = document.createElement('canvas'); E.out.width = 615; E.out.height = 785;
+    portReset(E); E.ok = true;
+  } catch (e) { E.fail = true; console.warn('원화 움직임 준비 실패 → 정지 원화', e.message); }
+}
+const portWind = t => .58 * Math.sin(Math.PI * 2 * t / 3.7) + .27 * Math.sin(Math.PI * 2 * t / 2.3 + 1.1) + .15 * Math.sin(Math.PI * 2 * t / 1.3 + 2);
+function portBreath(t, T) { const x = ((t / T) % 1 + 1) % 1; return x < .42 ? .5 - .5 * Math.cos(Math.PI * x / .42) : .5 + .5 * Math.cos(Math.PI * (x - .42) / .58); }
+const portBust = (t, A) => (portBreath(t, A.breath) - .45) * 1.5 + .35 * Math.sin(Math.PI * 2 * (t - A.lag) / (A.breath / 2));
+function portReset(E) { const rnd = () => (E.seed = (E.seed * 16807) % 2147483647) / 2147483647; E.seed = 7; E.rnd = rnd;
+  E.P = E.D.petals.map(([x, y, sz], i) => ({ i, x, y, z: sz > 32 ? 1.25 : sz > 22 ? 1 : .75, ph: rnd() * 6.28, sp: .7 + rnd() * .6, a: 0, sw: rnd() * 6.28, front: false, age: 0 })); }
+function portStep(E, dt, t) { const W = E.D.w, H = E.D.h, w = 1 + .7 * portWind(t) * .8;
+  for (const p of E.P) { p.age += dt; const k = Math.min(1, p.age / 1.2);
+    p.x += dt * k * (46 + 46 * w) * p.z; p.y += dt * k * (30 + 16 * Math.sin(t * p.sp * 1.7 + p.sw)) * p.z; p.a += dt * k * (.5 + .5 * w) * p.sp; p.ph += dt * k * 2.1 * p.sp;
+    if (p.x > W + 40 || p.y > H + 40) { if (E.rnd() < .62) { p.x = -40; p.y = E.rnd() * H * .85 - 60; } else { p.x = E.rnd() * W * .7 - 40; p.y = -40; } p.front = E.rnd() < .3; p.age = 9; } } }
+function portPetals(E, g, front) { const k = 615 / E.D.w;
+  for (const p of E.P) { if (p.front !== front) continue; if (p.ph0 === undefined) p.ph0 = p.ph; const sx = Math.cos(p.ph) - Math.cos(p.ph0) + 1, q = Math.max(.22, Math.abs(((sx + 3) % 2) - 1));
+    const fa = front ? Math.min(1, Math.max(0, (Math.hypot(p.x - 415, (p.y - 300) / 1.1) - 115) / 55)) : 1; if (fa <= 0) continue;   // 얼굴 앞은 지나가지 않게
+    const z = front ? 1.15 : 1; g.save(); g.globalAlpha = fa; g.translate(p.x * k, p.y * k); g.rotate(p.a); g.scale(q * k, k); g.drawImage(E.im.petals, p.i * 60, 0, 60, 60, -30 * z, -30 * z, 60 * z, 60 * z); g.restore(); } }
+function portRender(E, t) {   // 한 장 그리기(칸 크기). 단계 1이면 셰이더 해상도 절반
+  const D = E.D, A = D.amp, on = D.on, gl = E.gl, sc = GD.ui.portraitPerf.scale[E.lv] || 1, vw = Math.round(615 * sc), vh = Math.round(785 * sc);
+  if (E.glc.width !== vw) { E.glc.width = vw; E.glc.height = vh; }
+  const G = new Float32Array(24); for (let i = 0; i < 24; i++) G[i] = portWind(t - i * .1) * .8;
+  gl.viewport(0, 0, vw, vh); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform1f(E.U.t, t); gl.uniform1fv(E.U.g, G); gl.uniform1fv(E.U.br, new Float32Array([portBust(t, A), portBust(t - .07, A)])); gl.uniform1f(E.U.bx, .35 * Math.sin(Math.PI * 2 * (t - .3) / A.breath));
+  gl.uniform4f(E.U.on, on.hair ? 1 : 0, on.cloth ? 1 : 0, on.bust ? 1 : 0, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  const g = E.out.getContext('2d'), k = 615 / D.w; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.clearRect(0, 0, 615, 785); g.drawImage(E.im.bg, 0, 0, D.w * k, D.h * k);
+  if (on.petal) portPetals(E, g, false); g.drawImage(E.glc, 0, 0, 615, 785); if (on.petal) portPetals(E, g, true);
+}
+function portraitCanvas(id) {   // 캐릭터 창에서만 부름: 갱신 시간이 되면 한 장 새로 그림. 못 쓰면 null → 정지 원화
+  const E = portraitOf(id); if (!E || !E.ok || E.off) return null;
+  if (document.hidden) return E.last >= 0 ? E.out : null;   // 백그라운드: 갱신 안 함
+  const PF = GD.ui.portraitPerf, now = UI.t, dt = E.last < 0 ? 0 : Math.min(.1, now - E.last);
+  if (E.last >= 0 && dt < 1 / PF.fps[E.lv] - 1e-3) return E.out;
+  E.last = now; E.t += dt; if (E.D.on.petal) portStep(E, dt, E.t);
+  const t0 = performance.now(); portRender(E, E.t); const c = performance.now() - t0;
+  E.cost.push(c); if (E.cost.length >= PF.window) { const avg = E.cost.reduce((a, b) => a + b, 0) / E.cost.length; E.cost = [];
+    if (avg > PF.budgetMs) { E.lv++; console.warn('원화 움직임 느림(' + avg.toFixed(1) + 'ms) → 단계 ' + E.lv); if (E.lv >= PF.fps.length) { E.off = true; return null; } } }
+  return E.out;
+}
 const ILL = {};
 function illCanvas(src, w, h) {   // 원화: 칸 크기로 한 번만 줄여 둠(줄일 때만 보간, 화면에는 1:1로 그려 보간 끔 유지). 위쪽 맞춤으로 잘라 얼굴이 보이게
   const key = src + '@' + w + 'x' + h; let E = ILL[key]; if (E) return E.c || null;
@@ -3165,7 +3234,8 @@ function drawChar() {   // 캐릭터 창(세로 목업 char.jpg): 일러스트 �
   if (sk) nine('panel_stage', 40, 150, 1000, 975, 110, 60); else uiBox(40, 150, 1000, 975, '#16151c', '#3a3545');
   // 주력(고른 캐릭터) 일러스트 칸
   const IX = 75, IY = 185, IW = 615, IH = 785, ill = sel.own && sel.illust && illCanvas(sel.illust, IW, IH);
-  if (ill) ctx.drawImage(ill, IX, IY);
+  const anim = sel.own && portraitCanvas(sel.id);
+  if (anim) { ctx.save(); ctx.imageSmoothingEnabled = false; ctx.drawImage(anim, IX, IY); ctx.restore(); } else if (ill) ctx.drawImage(ill, IX, IY);
   else { const g = ctx.createLinearGradient(0, IY, 0, IY + IH); g.addColorStop(0, '#f3ead8'); g.addColorStop(1, '#9cc0b4'); ctx.fillStyle = g; ctx.fillRect(IX, IY, IW, IH);
     if (sel.own) drawHeroAt(IX + IW / 2, IY + 120, 640, 0, skinId); else if (!(sk && maPic(mimg(silOf(sel)), IX + IW / 2, IY + 150, 600))) uiText('?', IX + IW / 2, IY + 480, 200, '#4a4555', 'center', true); }
   if (sk && MA.img.illust_frame_wide) nine('illust_frame_wide', IX - 4, IY - 4, IW + 8, IH + 8, 64, 24); else { ctx.save(); ctx.strokeStyle = '#c9a35a'; ctx.lineWidth = 6; ctx.strokeRect(IX, IY, IW, IH); ctx.restore(); }

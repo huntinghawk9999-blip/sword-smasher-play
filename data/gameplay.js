@@ -279,6 +279,12 @@ window.GAME_DATA = {
     tabs: [['char', '캐릭터'], ['bag', '장비'], ['lobby', '출격'], ['gacha', '뽑기'], ['quest', '도전']],
     // 캐릭터 모음: own 없는 칸은 실루엣 + 획득처. 장비는 계정 공용 4칸. skins는 GD.skins 키
     // lv·lvMax·star: 캐릭터 창 표시용(올리는 방법은 추후 결정). illust: 캐릭터 창 일러스트(없으면 도트 확대)
+    // 캐릭터 창 큰 칸 원화 움직임(2026-12-22 기획 '원화 한 장을 코드로 변형', 세기 기본). 진폭은 칸(0.74배)에서 보이는 px
+    portrait: { heroine: { dir: 'assets/portrait/heiren/', w: 832, h: 1216,
+      on: { petal: true, cloth: true, hair: true, bust: true },
+      amp: { hair: 12, hairY: 0.45, cloth: 10, clothY: 0.55, bust: 3.3, bustX: 0.9, breath: 4.0, lag: 0.22 },
+      petals: [[529, 94, 16], [348, 157, 10], [241, 189, 23], [603, 205, 49], [602, 258, 19], [716, 271, 20], [631, 293, 17], [711, 398, 18], [151, 422, 16], [95, 440, 46], [741, 452, 16], [138, 479, 30], [789, 587, 45], [709, 620, 23], [686, 617, 10], [109, 638, 29], [88, 656, 9], [651, 920, 50], [112, 984, 54], [651, 983, 26], [587, 999, 32], [630, 1007, 13], [132, 1018, 17], [177, 1040, 29], [503, 1095, 16]] } },
+    portraitPerf: { fps: [30, 20], scale: [1, 0.5], budgetMs: 7, window: 20 },   // 단계 0 → 1(해상도 절반·20fps) → 정지 그림. 그리기 평균이 budget을 넘으면 한 단계 내림
     characters: [ { id: 'heroine', name: '흑련', weaponType: '대태도', skins: ['default', 'crimson'], own: true, lv: 1, lvMax: 50, star: 1,
                     illust: 'assets/concepts/main_character/odachi_female_final_i2i_s55_107212499.png' },
                   { id: 'hero_m', name: '남자 주인공', from: '준비 중' } ],
