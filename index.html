@@ -434,9 +434,10 @@ function newGame(id) {
   if (!G.stage.waves) startWave(0);   // 스테이지 웨이브는 동선 거리로 시작
 }
 function startGame(id) { ensureAudio(); newGame(id); kickReset(); app = 'play'; uiRun = false; SFX.wave(); }
+const skinShown = id => !(GD.ui.hiddenSkins || []).includes(id), skinOf = id => GD.skins[id] && skinShown(id) ? id : 'default';   // 숨긴 스킨은 저장값은 두고 화면·전투에서만 기본으로
 function equipBuild() {   // 장착 4칸 → 인게임 빌드(weapon · equipment[] · skin)
   const I = GD.items, E = SAVE.equip, w = I[E.weapon];
-  return { weapon: w && w.weapon || 'sword', equipment: [E.acc1, E.acc2].map(id => I[id] && I[id].equip).filter(Boolean), skin: SAVE.skin || 'default' };
+  return { weapon: w && w.weapon || 'sword', equipment: [E.acc1, E.acc2].map(id => I[id] && I[id].equip).filter(Boolean), skin: skinOf(SAVE.skin) };
 }
 /* 출격 기록(RUN): 스테이지 선택·다시 출격에서 새로 시작, 이어가기(다음 스테이지·AUTO 반복·재시작)는 이어서 쌓음 */
 const RUN = { rows: [], tot: {}, kills: 0, maxCombo: 0, t: 0, parry: 0, end: null };
@@ -911,7 +912,7 @@ function updateTarget(dt) {
 
 /* ============================== 스킬 실행층 ============================== */
 const shapeOf = gid => gid === 'H_LINE' || gid === 'DIAG' ? 'LINE' : gid;   // ㅡ·/·세로 = 같은 직선
-function shapeSkill(gid) { const k = shapeOf(gid), M = GD.input.shapeSkills || {}; const W = GD.weapons[G.build.weapon].gestureMap, sid = k in M ? M[k] : (W[gid] || W[k]); return sid && GD.skills[sid] ? sid : null; }
+function shapeSkill(gid, wid) { const k = shapeOf(gid), M = GD.input.shapeSkills || {}; const W = GD.weapons[wid || G.build.weapon].gestureMap, sid = k in M ? M[k] : (W[gid] || W[k]); return sid && GD.skills[sid] ? sid : null; }
 function skillName(gid) { const id = shapeSkill(gid); return id ? GD.skills[id].name : ''; }
 // 제스처 → 장착 무기 매핑 → 스킬. 캐릭터는 고정 좌표(G.pl)에서 움직이지 않는다.
 // 판정: 실제로 그린 제스처 궤적을 무기 히트박스 데이터(weapons.*.hitbox[제스처])로 늘려 캐릭터 앞(원형은 캐릭터 둘레)에 놓고,
@@ -1090,8 +1091,8 @@ function drawSlots() {
       ctx.save(); ctx.globalAlpha = 0.45; uiTextO(T.sym(s), R.x + R.w / 2, R.y + R.h / 2 + 22, 64, '#c8c4d4', 'center', 7, '#0b1220'); ctx.restore(); return;
     }
     const f = fx[i] && fx[i].until > G.t ? fx[i] : null;
-    // 직선(찌르기)은 찌르기 아이콘이 없어 참격 아이콘(/)을 임시로 씀
-    const GL = { 'ㅡ': 'glyph_slash_h', '/': 'glyph_slash_d', 'o': 'glyph_circle', '+': 'glyph_heal' }[T.sym(s)], gim = GL && PT.img[GL], pk = PT.img.skill_slot && PT.img.skill_slot_on && (s.type === 'empty' ? PT.img.slot_dashed : gim);
+    // 전용 아이콘이 있는 스킬(SKILL_IMG)이면 그것, 없으면 긋는 모양 아이콘
+    const GL = (s.type === 'skill' && SKILL_IMG[shapeSkill(s.id)]) || { 'ㅡ': 'glyph_slash_h', '/': 'glyph_slash_d', 'o': 'glyph_circle', '+': 'glyph_heal' }[T.sym(s)], gim = GL && PT.img[GL], pk = PT.img.skill_slot && PT.img.skill_slot_on && (s.type === 'empty' ? PT.img.slot_dashed : gim);
     if (pk) {   // 그림 칸: 쓸 수 있으면 밝은 칸, 대기·불가·0개면 어두운 칸 + 아이콘 흐리게. 긋는 모양은 작은 기호로 함께
       if (s.type === 'empty') { ctx.save(); ctx.globalAlpha = 0.7; smooth(PT.img.slot_dashed); ctx.drawImage(PT.img.slot_dashed, R.x, R.y, R.w, R.h); ctx.restore(); }
       else { withPaint(() => nine(off ? 'skill_slot' : 'skill_slot_on', R.x, R.y, R.w, R.h)); ctx.save(); ctx.globalAlpha = off ? 0.38 : 1; maPic(gim, R.x + R.w / 2, R.y + 22, 70); ctx.restore();
@@ -2814,14 +2815,14 @@ const PT = { img: {}, set: new WeakSet(), cfg: {
   currency_pill: [[74, 110, 74, 110], [37, 55, 37, 55]], tabcell_normal: 'whole', tabcell_selected: 'whole', hex_frame: 'whole',
   cell_r1_gray: [80, 40], cell_r2_blue: [60, 30], cell_r3_purple: [60, 30], cell_r4_orange: [60, 30], slot_equipped: [84, 34], equip_strip_frame: [60, 30], band_equipped: [20, 7],
   cattab_selected: [56, 20], cattab_normal: [56, 20], btn_teal: [[50, 60, 50, 60], [30, 36, 30, 36]], btn_disabled: [[50, 60, 50, 60], [30, 36, 30, 36]], panel_popup: [70, 32], hud_hp_frame: [[60, 110, 60, 110], [14, 26, 14, 26]], hud_hp_fill: [[20, 46, 20, 46], [8, 18, 8, 18]], hud_track: [[20, 40, 20, 40], [5, 10, 5, 10]],
-  skill_slot: [[60, 70, 60, 70], [30, 35, 30, 35]], skill_slot_on: [[60, 70, 60, 70], [30, 35, 30, 35]], toast_pill: [[80, 92, 80, 92], [43, 50, 43, 50]], result_row: [40, 14], card_owned: [60, 26], slot_dashed: 'whole', panel_sheet: [[140, 130, 20, 130], [70, 65, 10, 65]] }, item: {} };
+  skill_slot: [[60, 70, 60, 70], [30, 35, 30, 35]], skill_slot_on: [[60, 70, 60, 70], [30, 35, 30, 35]], toast_pill: [[80, 92, 80, 92], [43, 50, 43, 50]], result_row: [40, 14], card_owned: [60, 26], slot_dashed: [90, 60, 'fit'], panel_sheet: [[140, 130, 20, 130], [70, 65, 10, 65]] }, item: {} };
 (function loadPaint() { for (const p of ['btn_cream', 'btn_primary_red', 'btn_small_navy', 'card_locked', 'card_selected', 'chip_normal', 'chip_selected', 'currency_pill', 'cur_diamond', 'cur_gold', 'cur_seal', 'cur_steel',
-  'glyph_circle', 'glyph_slash_d', 'glyph_slash_h', 'glyph_weapon', 'hex_frame', 'icon_star', 'illust_frame_party', 'illust_frame_wide', 'panel_inset', 'panel_stage', 'silhouette_female', 'silhouette_locked', 'silhouette_male',
+  'glyph_circle', 'glyph_iai_flash', 'glyph_slash_d', 'glyph_slash_h', 'glyph_weapon', 'hex_frame', 'icon_star', 'illust_frame_party', 'illust_frame_wide', 'panel_inset', 'panel_stage', 'silhouette_female', 'silhouette_locked', 'silhouette_male',
   'tabcell_normal', 'tabcell_selected', 'tab_challenge', 'tab_character', 'tab_gacha', 'tab_gear', 'tab_sortie',
   'band_equipped', 'btn_disabled', 'btn_teal', 'cattab_normal', 'cattab_selected', 'cell_r1_gray', 'cell_r2_blue', 'cell_r3_purple', 'cell_r4_orange', 'equip_strip_frame',
   'filter_accessory', 'filter_armor', 'filter_weapon', 'icon_lock', 'panel_sheet', 'sheet_handle', 'slot_equipped',
   'panel_popup', 'stagecell_normal', 'stagecell_fork', 'stagecell_mid', 'stagecell_boss', 'stagecell_locked', 'stagecell_cursor', 'btn_arrow_left', 'icon_gear', 'lobby_dais',
-  'title_clear', 'title_fail', 'result_row', 'hud_hp_frame', 'hud_hp_fill', 'hud_track', 'hud_btn_pause', 'skill_slot', 'skill_slot_on', 'glyph_heal', 'toast_pill', 'badge_up', 'badge_new_dot', 'icon_check', 'card_owned', 'slot_dashed']) {
+  'title_clear', 'title_fail', 'result_row', 'hud_hp_frame', 'hud_hp_fill', 'hud_track', 'hud_btn_pause', 'skill_slot', 'skill_slot_on', 'glyph_heal', 'toast_pill', 'badge_up', 'badge_new_dot', 'icon_check', 'card_owned', 'slot_dashed', 'stage_floor']) {
   const im = new Image(); im.onload = () => { PT.img[p] = im; PT.set.add(im); }; im.onerror = () => console.warn('그림 부품 없음 → 도트 부품', p); im.src = 'assets/ui/menu_paint/' + p + '.png'; }
   for (const id of Object.keys(GD.items || {})) { const im = new Image(); im.onload = () => { PT.item[id] = im; PT.set.add(im); }; im.src = 'assets/ui/menu_paint/item_' + id + '.png'; } })();   // 장비 아이콘(그림)
 const mitem = id => (UI.paint && PT.item[id]) || MA.item[id] || (GD.items[id] && GD.items[id].portrait ? PT.item[id] || wpIcon(id) : null);   // 장비 아이콘: 그림 UI 화면이면 그림(부드럽게), 아니면 도트
@@ -2839,7 +2840,7 @@ function nine(name, x, y, w, h, s, b) {   // s: 원본 모서리 px, b: 그릴 �
 function nineTo(g, name, x, y, w, h, s, b) {   // s: 원본 모서리 px, b: 그릴 모서리 px. 배열이면 [위아래, 좌우] 또는 [위, 오른쪽, 아래, 왼쪽]. 그림 부품이면 README 값으로 바꿔 씀
   const im = mimg(name); if (!im) return; const pc = PT.set.has(im) && PT.cfg[name];
   if (pc === 'whole') { g.save(); g.imageSmoothingEnabled = PT.set.has(im), g.imageSmoothingQuality = 'high'; g.drawImage(im, Math.round(x), Math.round(y), Math.round(w), Math.round(h)); g.restore(); return; }
-  if (pc) [s, b] = pc;
+  if (pc) { [s, b] = pc; if (pc[2]) b = Math.min(b, Math.floor(Math.min(w, h) / 2)); }   // 'fit': 낮은 칸이면 모서리를 줄여 위아래가 겹치지 않게
   const q = v => !Array.isArray(v) ? [v, v, v, v] : v.length === 4 ? v : [v[0], v[1], v[0], v[1]], [st, sr, sb, sl] = q(s), [bt, br, bb, bl] = q(b), iw = im.naturalWidth, ih = im.naturalHeight;   // 배열 4개 = [위, 오른쪽, 아래, 왼쪽]
   x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
   const SX = [0, sl, iw - sr, iw], SY = [0, st, ih - sb, ih], DX = [x, x + bl, x + w - br, x + w], DY = [y, y + bt, y + h - bb, y + h];
@@ -2895,13 +2896,13 @@ function heroImg() { const a = ANIM['hero.idle.se']; return a && a.img ? a.img :
 function drawHeroAt(cx, top, size, bob, skin, mot) {   // 대기 도트(top~top+size 정사각 칸, 발이 아래) + 숨쉬기(세로 1.2%). skin·mot(run)은 미리보기용
   if (mot !== 'run' && LIDLE.status === 'ok') {   // 메뉴 대기 도트 = 확정 디자인(대기 애니 2판). 이전 대기 도트(hero_idle_se)는 시트를 못 읽을 때만
     const J = LIDLE.J, fh = size * 0.92, k = fh / (J.anchor.y - GD.ui.lobbyIdle.figTop), footY = top + size * 0.97 + (bob || 0), { fi, d } = lidleState(), can = lidleFrame(fi, d);
-    const sk = GD.skins[skin || SAVE.skin] || GD.skins.default, flt = sk.filter && sk.filter !== 'none' ? sk.filter : 'none';
+    const sk = GD.skins[skinOf(skin || SAVE.skin)], flt = sk.filter && sk.filter !== 'none' ? sk.filter : 'none';
     ctx.save(); const sg = ctx.createRadialGradient(cx, footY - 3, 0, cx, footY - 3, fh * 0.2); sg.addColorStop(0, 'rgba(40,30,20,0.45)'); sg.addColorStop(1, 'rgba(40,30,20,0)');
     ctx.fillStyle = sg; ctx.beginPath(); ctx.ellipse(cx, footY - 3, fh * 0.2, fh * 0.045, 0, 0, Math.PI * 2); ctx.fill();
     if (flt !== 'none') ctx.filter = flt; ctx.imageSmoothingEnabled = false;
     ctx.drawImage(can, Math.round(cx - J.anchor.x * k), Math.round(footY - J.anchor.y * k), Math.round(J.frameWidth * k), Math.round(J.frameHeight * k)); ctx.restore(); return;
   }
-  const sk =GD.skins[skin || SAVE.skin] || GD.skins.default, f = sk.filter && sk.filter !== 'none' ? sk.filter : 'none', k = 1 + 0.012 * Math.sin(UI.t * 2.4);
+  const sk =GD.skins[skinOf(skin || SAVE.skin)], f = sk.filter && sk.filter !== 'none' ? sk.filter : 'none', k = 1 + 0.012 * Math.sin(UI.t * 2.4);
   ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(cx, top + size * 0.95, size * 0.2, size * 0.035, 0, 0, Math.PI * 2); ctx.fill();
   ctx.translate(cx, top + size + (bob || 0)); ctx.scale(1, k); if (f !== 'none') ctx.filter = f;
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
@@ -2949,7 +2950,7 @@ function stageDeco(which, x, y, w, h) {   // A안 무대 부품(README 배치): 
 function drawStageHero(cx, which, skin) {   // 무대 패널 캐릭터(which = 'gear'|'roster', 배치는 GD.ui.lobbyIdle.stage). 시트가 없으면 false(기존 대기 도트로)
   if (LIDLE.status !== 'ok') return false;
   const J = LIDLE.J, C = GD.ui.lobbyIdle, [footY, figH, bot] = C.stage[which], k = figH / (J.anchor.y - C.figTop), { fi, d } = lidleState(), can = lidleFrame(fi, d);
-  const sk = GD.skins[skin || SAVE.skin] || GD.skins.default, flt = sk.filter && sk.filter !== 'none' ? sk.filter : 'none', F = C.stage.floor;
+  const sk = GD.skins[skinOf(skin || SAVE.skin)], flt = sk.filter && sk.filter !== 'none' ? sk.filter : 'none', F = C.stage.floor;
   ctx.save();
   if (F && F.on && F.on.includes(which)) { const g = ctx.createLinearGradient(0, bot - F.h, 0, bot); g.addColorStop(0, 'rgba(' + F.color + ',0)'); g.addColorStop(1, 'rgba(' + F.color + ',' + F.alpha + ')'); ctx.fillStyle = g; ctx.fillRect(66, bot - F.h, 948, F.h); }   // 시안의 바닥 쪽 그늘만(타일 무늬는 부품 없음)
   const sg = ctx.createRadialGradient(cx, footY - 4, 0, cx, footY - 4, figH * 0.2); sg.addColorStop(0, 'rgba(40,30,20,0.45)'); sg.addColorStop(1, 'rgba(40,30,20,0)');
@@ -3228,7 +3229,7 @@ function drawSheetBase(y0, close, o) {   // 아래에서 올라오는 시트: �
   else { uiBox(0, y0, L.W, L.H - y0 + 40, '#25222e', '#6a6478', 40); ctx.fillStyle = '#e0413a'; roundRect(440, y0 + 20, 200, 12, 6); ctx.fill(); }
   hit('sheet', 0, y0, L.W, L.H - y0, null);
 }
-function drawWeaponPreview(x, y, w, h, wid, cmpWid, gest) {   // 콤보 호 + 바깥 원 = 사거리. cmpWid면 장착 중 무기를 점선으로 겹침, gest면 그 스킬 판정 띠
+function drawWeaponPreview(x, y, w, h, wid, cmpWid) {   // 콤보 호 + 바깥 원 = 사거리. cmpWid면 장착 중 무기를 점선으로 겹침
   const wi = weaponInfo(wid), wc = cmpWid && cmpWid !== wid ? weaponInfo(cmpWid) : null, R = Math.max(wi.range, wc ? wc.range : 0, 1), k = (h / 2 - 40) / R, cx = x + w / 2, cy = y + h / 2 + 20, d = Math.PI / 180, f0 = -Math.PI / 2;
   const cols = ['rgba(127,216,255,0.35)', 'rgba(255,107,94,0.30)', 'rgba(255,210,74,0.22)'];
   uiBox(x, y, w, h, '#14121a', '#7fd8ff'); ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
@@ -3236,9 +3237,6 @@ function drawWeaponPreview(x, y, w, h, wid, cmpWid, gest) {   // 콤보 호 + �
   ctx.setLineDash([12, 10]); ctx.lineWidth = 3; ctx.strokeStyle = '#7fd8ff'; ctx.beginPath(); ctx.arc(cx, cy, wi.range * k, 0, Math.PI * 2); ctx.stroke();
   if (wc) { ctx.strokeStyle = '#ffd24a'; wc.cyc.forEach(hh => { const a = hh.arc; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, a.rOut * k, f0 + a.from * d, f0 + a.to * d, a.dir === 'ccw'); ctx.closePath(); ctx.stroke(); }); }
   ctx.setLineDash([]);
-  const hb = gest && GD.weapons[wid].hitbox[gest];
-  if (hb) { ctx.save(); ctx.translate(cx, cy); ctx.rotate(gest === 'DIAG' ? -Math.PI / 4 : 0); ctx.fillStyle = 'rgba(255,60,240,0.4)'; ctx.strokeStyle = '#ff3cf0'; ctx.lineWidth = 3;
-    if (gest === 'CIRCLE') { ctx.beginPath(); ctx.arc(0, 0, hb.length / 2 * k, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); } else { ctx.fillRect(-hb.length / 2 * k, -(hb.offset || 0) * k - hb.width / 2 * k, hb.length * k, hb.width * k); } ctx.restore(); }
   ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx, cy, 10, 0, Math.PI * 2); ctx.fill(); ctx.restore();
   uiText(GD.weapons[wid].name + ' ' + wi.cyc.length + '타 · 사거리 ' + wi.range + (wc ? '   (점선 노랑 = 장착 중 ' + GD.weapons[cmpWid].name + ')' : ''), x + 30, y + 50, 28, '#7fd8ff', 'left', true, w - 60);
 }
@@ -3426,7 +3424,7 @@ function drawGearSheet(id) {   // 장비 상세 시트: 수치·궤적 비교, �
   const wpn = it.slot === 'weapon', tab = wpn ? UI.cmpTab : 'stat';
   uiBtn('cmpStat', 40, 1190, 490, 80, '수치 비교', tab === 'stat' ? 'cy' : 'sub', () => { UI.cmpTab = 'stat'; });
   uiBtn('cmpArc', 550, 1190, 490, 80, '궤적 비교', !wpn ? 'off' : (tab === 'arc' ? 'cy' : 'sub'), () => wpn ? (UI.cmpTab = 'arc') : toast('궤적 비교는 무기만 있어요'));
-  if (tab === 'arc') drawWeaponPreview(40, 1290, 1000, 360, it.weapon, cur && cur.weapon, null);
+  if (tab === 'arc') drawWeaponPreview(40, 1290, 1000, 360, it.weapon, cur && cur.weapon);
   else {
     const sk = UI.skin, T1 = sk ? INK : '#efedf2', T2 = sk ? INK2 : '#a8a2b2', UP = sk ? '#1e8a3a' : '#4ee06a', DN = sk ? '#c0392b' : '#ff5a5a';
     if (sk) nine('panel_inset', 40, 1290, 1000, 360, 40, 22); else uiBox(40, 1290, 1000, 360, null, '#4a4555', 18, true);
@@ -3607,9 +3605,10 @@ function illCanvas(src, w, h) {   // 원화: 칸 크기로 한 번만 줄여 둠
     const k = Math.max(w / im.naturalWidth, h / im.naturalHeight), dw = im.naturalWidth * k; g.drawImage(im, (w - dw) / 2, 0, dw, im.naturalHeight * k); E.c = c; };
   im.onerror = () => { E.fail = true; console.warn('원화 로드 실패 → 도트 확대', src); }; im.src = src; return null;
 }
-const SKILL_GLYPH = { H_LINE: '—', DIAG: '/', CIRCLE: '◯' }, GLYPH_IMG = { weapon: 'glyph_weapon', H_LINE: 'glyph_slash_h', DIAG: 'glyph_slash_d', CIRCLE: 'glyph_circle' };
+const SKILL_GLYPH = { LINE: '/', CIRCLE: '◯' }, GLYPH_IMG = { weapon: 'glyph_weapon', LINE: 'glyph_slash_d', CIRCLE: 'glyph_circle' };
+const SKILL_IMG = { sword_thrust: 'glyph_iai_flash' }, glyphOf = g => SKILL_IMG[shapeSkill(g, equipBuild().weapon)] || GLYPH_IMG[g];   // 전용 아이콘이 있는 스킬 → 실제 스킬 기준, 나머지는 제스처 아이콘
 function hexIcon(x, y, s, fn, glyph) {   // 육각 틀(92×120, 통째로) + 가운데 기호. 부품이 없으면 작은 남색 네모 + fn이 그리는 대체 표시
-  const H = mimg('hex_frame'), G = glyph && mimg(GLYPH_IMG[glyph]);
+  const H = mimg('hex_frame'), G = glyph && mimg(glyphOf(glyph));
   if (UI.skin && H) { const k = s / 92; ctx.save(); smooth(H); ctx.drawImage(H, Math.round(x), Math.round(y), Math.round(92 * k), Math.round(120 * k)); if (G) { smooth(G); ctx.drawImage(G, Math.round(x + 16 * k), Math.round(y + 30 * k), Math.round(60 * k), Math.round(60 * k)); } ctx.restore();
     if (G || !glyph) return; ctx.globalAlpha = 0.5; fn(x + s / 2, y + 60 * k); ctx.globalAlpha = 1; return; }
   if (UI.skin) nine('btn_small_navy', x, y, s, s, 40, 20); else uiBox(x, y, s, s, '#1d2a44', '#7fd8ff', 18); fn(x + s / 2, y + s / 2);
@@ -3639,7 +3638,7 @@ function drawChar() {   // 캐릭터 창(세로 목업 char.jpg): 일러스트 �
   const inUse = sel.id === SAVE.char;   // 주력 표식(누르면 장비 보기) · 보유한 다른 캐릭터면 "주력으로"
   if (inUse) navyBtn('use', 525, 205, 150, 68, '주력', () => goScreen('bag'), '#8ff0d6');
   else uiBtn('use', 495, 205, 180, 72, sel.own ? '주력으로' : '미보유', sel.own ? 'main' : 'off', () => { if (!sel.own) return toast('아직 얻지 못한 캐릭터예요'); SAVE.char = sel.id; SAVE.skin = SAVE.charSkin[sel.id] || 'default'; writeSave(); toast(sel.name + ' 주력'); });
-  if (sel.own) { if (!(sk && drawStageHero(IX + 130, 'illust', skinId))) drawHeroAt(IX + 130, IY + IH - 215, 200, 0, skinId);   // 일러스트 위 인게임 도트(대기 애니)
+  if (sel.own) {
     const W = SAVE.equip.weapon, A = SAVE.autoSkills || [];
     const hy = IY + IH - (MA.img.hex_frame ? 136 : 110);   // 육각 틀은 세로로 길어 아래 여백 16px
     hexIcon(IX + IW - 316, hy, 92, (cx, cy) => { if (!(sk && W && maPic(mitem(W), cx, cy - 34, 68, 68))) uiText(sel.weaponType[0], cx, cy + 14, 36, '#fff', 'center', true); }, 'weapon');
@@ -3679,49 +3678,89 @@ function drawChar() {   // 캐릭터 창(세로 목업 char.jpg): 일러스트 �
   });
   // 행동 줄: 스킨 · 기술(AUTO 지정) · 파티 편성(준비 중)
   const own = !!sel.own;
-  uiBtn('toSkin', 40, 2015, 320, 135, '스킨', own ? 'sub' : 'off', () => own ? (UI.charView = 'detail', UI.detailTab = 'skin', UI.skinSel = SAVE.charSkin[sel.id]) : toast('보유한 캐릭터만 볼 수 있어요'), own ? sel.skins.length + ' / ' + sel.skins.length : '');
+  uiBtn('toSkin', 40, 2015, 320, 135, '스킨', own ? 'sub' : 'off', () => own ? (UI.charView = 'detail', UI.detailTab = 'skin', UI.skinSel = SAVE.charSkin[sel.id]) : toast('보유한 캐릭터만 볼 수 있어요'), own ? (n => n + ' / ' + n)(sel.skins.filter(skinShown).length) : '');
   uiBtn('toTech', 380, 2015, 320, 135, '기술', own ? 'sub' : 'off', () => own ? (UI.charView = 'detail', UI.detailTab = 'tech') : toast('보유한 캐릭터만 볼 수 있어요'), 'AUTO 지정');
   uiBtn('party', 720, 2015, 320, 135, '파티 편성', 'main', () => toast('파티 편성은 준비 중이에요'));
   drawTabBar('char');
 }
-function drawCharDetail(c) {   // 상세: 미리보기 + 모션 칩, 정보·스킨·기술 탭. 탭 바 숨김, 뒤로 = 왼쪽 아래 버튼 또는 왼쪽 끝에서 오른쪽으로 쓸기
-  uiBg(null); topBar();
-  const tab = UI.detailTab || 'info', skin = (tab === 'skin' && UI.skinSel) || SAVE.charSkin[c.id] || 'default', back = () => { UI.charView = 'roster'; };
+const DETAIL_PARTS = ['panel_stage', 'illust_frame_wide', 'panel_inset', 'panel_popup', 'chip_normal', 'chip_selected', 'btn_cream', 'btn_primary_red', 'btn_teal', 'btn_disabled', 'card_selected', 'card_owned', 'band_equipped',
+  'cell_r1_gray', 'cell_r2_blue', 'cell_r3_purple', 'cell_r4_orange', 'slot_dashed', 'skill_slot', 'skill_slot_on', 'glyph_iai_flash', 'glyph_slash_d', 'glyph_circle', 'icon_check'];   // 하나라도 없으면 상세 페이지 전체를 Canvas 대체 화면으로
+const GOLD_T = '#e8d49a', SUB_T = '#9aa3bf';
+let floorC = null;
+function floorStrip(w, h) {   // 무대 돌바닥: 위쪽을 배경으로 녹여 이음선 없앰(한 번만 만듦)
+  if (floorC) return floorC; const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(PT.img.stage_floor, 0, 0, w, h);
+  g.globalCompositeOperation = 'destination-in'; const m = g.createLinearGradient(0, 0, 0, h); m.addColorStop(0, 'rgba(0,0,0,0)'); m.addColorStop(0.45, 'rgba(0,0,0,.85)'); m.addColorStop(1, '#000'); g.fillStyle = m; g.fillRect(0, 0, w, h); return (floorC = c);
+}
+function skillPreview(x, y, w, h, wid, gest) {   // 기술 탭: 콤보 호 + 금 점선 = 사거리, 고른 제스처의 실제 판정 = 하늘색
+  if (UI.skin) nine('panel_popup', x, y, w, h); else uiBox(x, y, w, h, '#14121a', '#4a4555');
+  const wi = weaponInfo(wid), R = Math.max(wi.range, 1), cx = x + w / 2, cy = y + h / 2 + 14, k = (h / 2 - 46) / R, d = Math.PI / 180, f0 = -Math.PI / 2;
+  ctx.save(); ctx.beginPath(); ctx.rect(x + 22, y + 22, w - 44, h - 44); ctx.clip();
+  const cols = ['243,234,216', '214,170,92', '176,128,62'];
+  wi.cyc.forEach((hh, i) => { const a = hh.arc, g = ctx.createRadialGradient(cx, cy, 0, cx, cy, a.rOut * k); g.addColorStop(0, 'rgba(' + cols[i % 3] + ',.06)'); g.addColorStop(1, 'rgba(' + cols[i % 3] + ',.42)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, a.rOut * k, f0 + a.from * d, f0 + a.to * d, a.dir === 'ccw'); ctx.closePath(); ctx.fill(); });
+  ctx.setLineDash([14, 10]); ctx.lineWidth = 4; ctx.strokeStyle = GOLD_T; ctx.beginPath(); ctx.arc(cx, cy, wi.range * k, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+  const sid = gest && shapeSkill(gest, wid), HB = GD.weapons[wid].hitbox, hb = sid && (HB[gest] || HB.DIAG);
+  if (hb) { ctx.save(); ctx.translate(cx, cy); ctx.strokeStyle = '#d8f3ff'; ctx.lineWidth = 4;
+    const band = (bx, by, bw, bh) => { const g = ctx.createLinearGradient(0, by, 0, by + bh); g.addColorStop(0, 'rgba(96,178,236,.45)'); g.addColorStop(.5, 'rgba(190,236,255,.72)'); g.addColorStop(1, 'rgba(96,178,236,.45)'); ctx.fillStyle = g; ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx, by, bw, bh); };
+    if (GD.skills[sid].thrust) { const T = GD.thrust; band(T.range[0] * k, -T.width / 2 * k, (T.range[1] - T.range[0]) * k, T.width * k); }   // 찌르기: 무기와 상관없이 GD.thrust 판정. 사거리 원보다 길어 넓은 가로로 눕힘(전진 dash 제외)
+    else if (gest === 'CIRCLE') { const r = hb.length / 2 * k, g = ctx.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, 'rgba(96,178,236,.15)'); g.addColorStop(1, 'rgba(140,214,250,.6)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    else { ctx.rotate(-Math.PI / 4); band(-hb.length / 2 * k, -((hb.offset || 0) + hb.width / 2) * k, hb.length * k, hb.width * k); }
+    ctx.restore(); }
+  ctx.fillStyle = '#f3ead8'; ctx.strokeStyle = '#8a6630'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx, cy, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+  uiText(GD.weapons[wid].name + ' ' + wi.cyc.length + '타', x + 44, y + 70, 34, GOLD_T, 'left', true); uiText('사거리 ' + wi.range, x + w - 44, y + 70, 34, GOLD_T, 'right', true);
+}
+function drawCharDetail(c) {   // 상세(시안 art/ui_char_detail): 무대 + 모션 칩, 정보·스킨·기술 탭. 탭 바 숨김, 뒤로 = 왼쪽 아래 버튼 또는 왼쪽 끝에서 오른쪽으로 쓸기
+  const sk = UI.skin = UI.paint = MA.ok && DETAIL_PARTS.every(p => PT.img[p]); uiBg(null); topBar();
+  const worn = skinOf(SAVE.charSkin[c.id]), tab = UI.detailTab || 'info', skin = tab === 'skin' && UI.skinSel ? skinOf(UI.skinSel) : worn, back = () => { UI.charView = 'roster'; };
+  const T1 = sk ? INK : '#efedf2', T2 = sk ? INK2 : '#a8a2b2', panel = (name, x, y, w, h, stroke, dash) => sk ? nine(name, x, y, w, h) : uiBox(x, y, w, h, '#1d1b24', stroke || '#4a4555', 18, dash);
   UI.swipe = (dir, D) => { if (dir < 0 && D.x0 < 80) back(); };
-  uiBox(40, 160, 1000, 860, '#16151c', '#3a3545'); drawHeroAt(540, 200, 700, 0, skin, UI.motion);
-  uiText(c.name, 70, 240, 44, '#efedf2', 'left', true); uiText((GD.skins[skin] || {}).name + ' 스킨', 70, 295, 30, '#a8a2b2', 'left');
+  // 무대: 캐릭터 창과 같은 틀 + 그림 칸 + 아래 모션 띠
+  panel('panel_stage', 40, 150, 1000, 1075);
+  const IX = 75, IY = 185, IW = 930, IH = 885, FH = 260;
+  const g = ctx.createLinearGradient(0, IY, 0, IY + IH); g.addColorStop(0, '#fbf6ea'); g.addColorStop(0.45, '#e4e0d0'); g.addColorStop(1, '#8fb8ac'); ctx.fillStyle = g; ctx.fillRect(IX, IY, IW, IH);
+  if (sk && PT.img.stage_floor) ctx.drawImage(floorStrip(IW, FH), IX, IY + IH - FH);
+  drawHeroAt(540, 230, 765.2, 0, skin, UI.motion);   // 765.2 = 대기 도트가 정확히 4배
+  if (sk) nine('illust_frame_wide', IX - 4, IY - 4, IW + 8, IH + 8); else { ctx.save(); ctx.strokeStyle = '#c9a35a'; ctx.lineWidth = 6; ctx.strokeRect(IX, IY, IW, IH); ctx.restore(); }
+  uiTextO(c.name, IX + 25, IY + 72, 54, '#2a2230', 'left', 9, '#fff'); uiTextO(GD.skins[skin].name + ' 스킨', IX + 25, IY + 125, 32, '#3a3040', 'left', 7, '#fff');
+  panel('panel_inset', 75, 1085, 930, 120); uiText('모션', 110, 1157, 34, T1, 'left', true);
   const runOk = ANIM['hero.run.se'] && ANIM['hero.run.se'].img;
-  [['idle', '대기'], ['run', '달리기'], ['atk', '공격']].forEach(([k, n], i) => { const ok = k === 'idle' || (k === 'run' && runOk);
-    uiBtn('mot:' + k, 700 + i * 115, 900, 105, 90, n, !ok ? 'off' : ((UI.motion || 'idle') === k ? 'cy' : 'sub'), () => ok ? (UI.motion = k) : toast('공격 모션은 준비 중이에요')); });
-  [['info', '정보'], ['skin', '스킨'], ['tech', '기술']].forEach(([k, n], i) => uiBtn('dt:' + k, 40 + i * 340, 1050, 320, 100, n, tab === k ? 'cy' : 'sub', () => { UI.detailTab = k; UI.skinSel = SAVE.charSkin[c.id]; }));
-  const backBtn = () => uiBtn('back', 40, 1950, 300, 200, '뒤로', 'sub', back);
+  [['idle', '대기', 450, 160], ['run', '달리기', 625, 180], ['atk', '공격', 820, 160]].forEach(([k, n, x, w]) => { const ok = k === 'idle' || (k === 'run' && runOk);
+    uiBtn('mot:' + k, x, 1100, w, 90, n, !ok ? 'off' : ((UI.motion || 'idle') === k ? 'cy' : 'sub'), () => ok ? (UI.motion = k) : toast('공격 모션은 준비 중이에요')); });
+  [['info', '정보'], ['skin', '스킨'], ['tech', '기술']].forEach(([k, n], i) => uiBtn('dt:' + k, 40 + i * 340, 1245, 320, 100, n, tab === k ? 'cy' : 'sub', () => { UI.detailTab = k; UI.skinSel = SAVE.charSkin[c.id]; }));
+  const Y = 1370; uiBtn('back', 40, 1950, 300, 200, '뒤로', 'sub', back);
   if (tab === 'info') {
-    const S = statLines();
-    uiBox(40, 1180, 1000, 300, '#1d1b24', '#4a4555');
-    [['공격력', S.atk], ['최대 HP', S.hp], ['기본공격 사거리', S.range], ['콤보 간격', S.gap.toFixed(1) + '초']].forEach(([n, v], i) => { uiText(n, 80, 1250 + i * 64, 34, '#a8a2b2', 'left'); uiText(String(v), 1000, 1250 + i * 64, 36, '#efedf2', 'right', true); });
-    GD.slots.forEach((Sl, i) => { const x = 40 + i * 255, it = itemOf(SAVE.equip[Sl.key]); uiBox(x, 1510, 235, 180, '#1d1b24', it ? rarCol(it) : '#4a4555', 18, !it);
-      uiText(Sl.name, x + 117, 1570, 28, '#a8a2b2', 'center', true); uiText(it ? it.name : '비어 있음', x + 117, 1630, 26, it ? '#efedf2' : '#77727f', 'center', true, 215);
-      hit('sum:' + Sl.key, x, 1510, 235, 180, () => { goScreen('bag'); UI.gearSlot = Sl.key; UI.bagFilter = Sl.type; }); });
-    backBtn(); uiBtn('detailMain', 360, 1950, 680, 200, c.id === SAVE.char ? '장비 보기' : '사용', 'main', () => { if (c.id === SAVE.char) return goScreen('bag'); SAVE.char = c.id; SAVE.skin = SAVE.charSkin[c.id]; writeSave(); });
+    const S = statLines(); panel('panel_inset', 40, Y, 1000, 250);
+    ctx.save(); ctx.strokeStyle = sk ? 'rgba(160,120,60,.45)' : '#4a4555'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(80, Y + 125); ctx.lineTo(1000, Y + 125); ctx.moveTo(540, Y + 34); ctx.lineTo(540, Y + 216); ctx.stroke(); ctx.restore();
+    [['공격력', S.atk], ['최대 HP', S.hp], ['기본공격 사거리', S.range], ['콤보 간격', S.gap.toFixed(1) + '초']].forEach(([n, v], i) => { const x = 40 + (i % 2) * 500, y = Y + 92 + (i >> 1) * 104; uiText(n, x + 45, y - 5, 34, T1, 'left', true); uiText(String(v), x + (i % 2 ? 455 : 465), y, 50, T1, 'right', true); });
+    GD.slots.forEach((Sl, i) => { const x = 40 + i * 255, y = 1645, w = 235, h = 280, id = SAVE.equip[Sl.key], it = itemOf(id), nm = (t, ty) => sk ? uiTextO(t, x + w / 2, ty, 26, INK, 'center', 6, '#f3ead8') : uiText(t, x + w / 2, ty, 26, T1, 'center', true, w - 20);
+      panel(it ? maCell(it) : 'slot_dashed', x, y, w, h, it && rarCol(it), !it);
+      if (it) { maPic(mitem(id), x + w / 2, y + 62, 146, 170); if (it.lv) uiTextO('+' + it.lv, x + w - 24, y + 92, 32, '#fff', 'right', 6, '#2a2230'); nm(Sl.name, y + 50); nm(GD.items[id].name, y + h - 32); }
+      else { uiText(Sl.name, x + w / 2, y + 62, 26, GOLD_T, 'center', true); uiText('비어 있음', x + w / 2, y + h / 2 + 22, 30, SUB_T, 'center', true); }
+      hit('sum:' + Sl.key, x, y, w, h, () => { goScreen('bag'); UI.gearSlot = Sl.key; UI.bagFilter = Sl.type; }); });
+    uiBtn('detailMain', 360, 1950, 680, 200, c.id === SAVE.char ? '장비 보기' : '사용', 'main', () => { if (c.id === SAVE.char) return goScreen('bag'); SAVE.char = c.id; SAVE.skin = SAVE.charSkin[c.id]; writeSave(); });
   } else if (tab === 'skin') {
-    c.skins.forEach((sid, i) => { const x = 40 + i * 290, on = SAVE.charSkin[c.id] === sid, pk = skin === sid;
-      uiBox(x, 1180, 270, 400, '#1d1b24', pk ? '#e0413a' : '#4a4555'); if (pk) { ctx.save(); ctx.strokeStyle = '#e0413a'; ctx.lineWidth = 7; roundRect(x, 1180, 270, 400, 18); ctx.stroke(); ctx.restore(); }
-      drawHeroAt(x + 135, 1200, 250, 0, sid); uiText(GD.skins[sid].name, x + 135, 1520, 34, '#efedf2', 'center', true); uiText(on ? '착용 중' : '보유', x + 135, 1560, 26, on ? '#ff6b5e' : '#a8a2b2', 'center');
-      hit('skin:' + sid, x, 1180, 270, 400, () => { UI.skinSel = sid; }); });
-    uiBox(40, 1690, 1000, 220, null, '#4a4555', 18, true);
-    uiText(GD.skins[skin].name + ' · ' + (skin === 'default' ? '기본 보유' : '보유(시험용 무료 · 다이아 가격 추후 결정)'), 80, 1770, 34, '#efedf2', 'left', true, 920);
-    uiText('외형만 바뀌고 능력치는 같아요', 80, 1830, 30, '#a8a2b2', 'left');
-    const worn = SAVE.charSkin[c.id] === skin;
-    backBtn(); uiBtn('wear', 360, 1950, 680, 200, worn ? '착용 중' : '착용', worn ? 'on' : 'main', () => { if (worn) return; SAVE.charSkin[c.id] = skin; if (c.id === SAVE.char) SAVE.skin = skin; writeSave(); toast(GD.skins[skin].name + ' 착용'); });
-  } else {   // 기술: 제스처 판정 띠 미리보기 + AUTO 칸 지정(바로 저장)
-    const wid = equipBuild().weapon;
-    drawWeaponPreview(40, 1180, 1000, 460, wid, null, UI.preview);
-    [['H_LINE', 'ㅡ'], ['DIAG', '/'], ['CIRCLE', 'o']].forEach(([g, sym], i) => { const sid = GD.weapons[wid].gestureMap[g];
-      uiBtn('chip:' + g, 40 + i * 340, 1660, 320, 90, sym + ' ' + (sid ? GD.skills[sid].name : '—'), UI.preview === g ? 'cy' : 'sub', () => { UI.preview = UI.preview === g ? null : g; }); });
-    uiText('AUTO ' + GP.auto.maxSkills + '칸', 40, 1830, 34, '#a8a2b2', 'left', true);
-    [['LINE', '/'], ['CIRCLE', 'o']].forEach(([g, sym], i) => { const A = SAVE.autoSkills, on = A.includes(g);   // 스킬이 있는 슬롯만(꺾임·지그재그는 스킬이 정해지면 추가)
-      uiBtn('autoSk:' + g, 260 + i * 260, 1780, 240, 90, (on ? '✓ ' : '') + sym, on ? 'on' : 'sub', () => { if (on) A.splice(A.indexOf(g), 1); else if (A.length >= GP.auto.maxSkills) return toast('자동 시전은 ' + GP.auto.maxSkills + '칸까지예요'); else A.push(g); writeSave(); }); });
-    backBtn();
+    c.skins.filter(skinShown).forEach((sid, i) => { const x = 40 + i * 340, w = 320, h = 400, pk = skin === sid;
+      panel(pk ? 'card_selected' : 'card_owned', x, Y, w, h, pk && '#e0413a'); drawHeroAt(x + w / 2, Y + 28, 270, 0, sid); uiText(GD.skins[sid].name, x + w / 2, Y + 332, 34, T1, 'center', true);
+      if (worn === sid) { if (sk) nine('band_equipped', x + 34, Y + 343, w - 68, 42); uiText('착용 중', x + w / 2, Y + 373, 26, sk ? '#fff' : '#ff6b5e', 'center', true); }
+      else uiText('보유', x + w / 2, Y + 372, 26, T2, 'center', true);
+      hit('skin:' + sid, x, Y, w, h, () => { UI.skinSel = sid; }); });
+    panel('panel_inset', 40, 1790, 1000, 140);
+    uiText(GD.skins[skin].name + ' · ' + (skin === 'default' ? '기본 보유' : '보유(시험용 무료 · 다이아 가격 추후 결정)'), 85, 1853, 34, T1, 'left', true, 910); uiText('외형만 바뀌고 능력치는 같아요', 85, 1900, 28, T2, 'left', true);
+    const on = worn === skin;
+    uiBtn('wear', 360, 1950, 680, 200, on ? '착용 중' : '착용', on ? 'on' : 'main', () => { if (on) return; SAVE.charSkin[c.id] = skin; if (c.id === SAVE.char) SAVE.skin = skin; writeSave(); toast(GD.skins[skin].name + ' 착용'); });
+  } else {   // 기술: 전투 슬롯(GP.slots.layout) 순서의 칩 + 판정 미리보기 + AUTO 칸 지정(바로 저장)
+    const wid = equipBuild().weapon, SL = GP.slots.layout.filter(s => s.type === 'skill'), cw = Math.floor((1000 - 20 * (SL.length - 1)) / SL.length); skillPreview(40, Y, 1000, 450, wid, UI.preview);
+    SL.forEach((s, i) => { const id = s.id, sid = shapeSkill(id, wid), sym = SLOT_TYPES.skill.sym(s), x = 40 + i * (cw + 20), y = 1838, h = 92, on = UI.preview === id, G2 = sk && mimg(glyphOf(id));
+      if (!sid) { ctx.save(); ctx.globalAlpha = 0.7; panel('slot_dashed', x, y, cw, h, null, true); ctx.globalAlpha = 0.45; uiTextO(sym, x + cw / 2, y + h / 2 + 16, 46, '#c8c4d4', 'center', 7, '#0b1220'); ctx.restore(); return; }   // 빈칸: 전투 슬롯처럼 점선 + 흐린 기호, 눌러도 아무 일 없음
+      uiBtn('chip:' + id, x, y, cw, h, '', on ? 'cy' : 'sub', () => { UI.preview = on ? null : id; });
+      if (G2) maPic(G2, x + 41, y + 27, 38, 40);
+      uiText(sym + ' ' + GD.skills[sid].name, x + (G2 ? 144 : cw / 2), y + 56, 28, !sk ? T1 : on ? '#fff' : INK, 'center', true, G2 ? cw - 92 : cw - 24); });
+    panel('panel_popup', 360, 1950, 680, 200); uiText('AUTO', 447, 2042, 38, GOLD_T, 'center', true); uiText(GP.auto.maxSkills + '칸', 447, 2092, 34, GOLD_T, 'center', true);
+    ['LINE', 'CIRCLE'].forEach((id, i) => { const A = SAVE.autoSkills, on = A.includes(id), x = 524 + i * 250, y = 1975, w = 240, h = 150;   // 스킬이 있는 슬롯만(꺾임·지그재그는 스킬이 정해지면 추가)
+      const press = () => { if (on) A.splice(A.indexOf(id), 1); else if (A.length >= GP.auto.maxSkills) return toast('자동 시전은 ' + GP.auto.maxSkills + '칸까지예요'); else A.push(id); writeSave(); };
+      if (!sk) return uiBtn('autoSk:' + id, x, y, w, h, (on ? '✓ ' : '') + SLOT_TYPES.skill.sym({ id }), on ? 'on' : 'sub', press);
+      nine(on ? 'skill_slot_on' : 'skill_slot', x, y, w, h); ctx.save(); if (!on) ctx.globalAlpha = .55; maPic(mimg(glyphOf(id)), x + w / 2, y + 25, 100, 110); ctx.restore(); if (on) maPic(mimg('icon_check'), x + w - 46, y + 20, 44, 50);
+      hit('autoSk:' + id, x, y, w, h, press); });
   }
 }
 /* ---------- 결과 ---------- */

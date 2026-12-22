@@ -58,7 +58,7 @@ window.GAME_DATA = {
     // 위력·쿨타임·넉백·히트스톱·방패 파훼. 판정 영역(모양·크기)은 무기의 hitbox가 정한다. launch: 띄우기 세기
     sword_sweep: { name: '가로베기', mul: 1.0, cooldown: 0.1,  knock: 110, hitstop: 45, breaks: ['h'] },
     sword_slash: { name: '참격',     mul: 1.3, cooldown: 0.1,  knock: 130, hitstop: 50, breaks: ['d'] },
-    sword_thrust: { name: '발도 후 찌르기', mul: 1.6, cooldown: 0.16, knock: 60, hitstop: 50, breaks: ['h', 'd'], thrust: true },   // 방패: 가로베기(h)·참격(d)이 슬롯에서 빠져 찌르기가 둘 다 깸   // 가안(위력·쿨타임·넉백은 창 찌르기 값). 판정·전진은 GD.thrust
+    sword_thrust: { name: '발도섬광', mul: 1.6, cooldown: 0.16, knock: 60, hitstop: 50, breaks: ['h', 'd'], thrust: true },   // 방패: 가로베기(h)·참격(d)이 슬롯에서 빠져 찌르기가 둘 다 깸   // 가안(위력·쿨타임·넉백은 창 찌르기 값). 판정·전진은 GD.thrust
     sword_upper: { name: '올려베기', mul: 1.5, cooldown: 0.25, knock: 60,  hitstop: 60, breaks: ['v'], launch: 950 },
     spear_sweep: { name: '휩쓸기',   mul: 0.9, cooldown: 0.14, knock: 90,  hitstop: 40, breaks: ['h'] },
     spear_thrust:{ name: '찌르기',   mul: 1.6, cooldown: 0.16, knock: 170, hitstop: 50, breaks: ['d'] },
@@ -290,7 +290,7 @@ window.GAME_DATA = {
     //   sheet: lobby_idle_v2.json 값을 옮겨 둠(file:// 로 열어도 fetch 없이 읽게). 시트를 바꾸면 이 값만 맞추면 됨
     lobbyIdle: { sheet: { file: 'assets/sprites/pixellab_hero/lobby_idle/v2/lobby_idle_v2.png', frameWidth: 192, frameHeight: 192, anchor: { x: 96, y: 188 }, frames: 9, fps: 8 }, figTop: 12, dropLast: true, pingpong: false,   // 2판(2026-12-22 사용자 교체): 마지막 프레임 = 첫 자세라 빼고 순방향 반복. 1판은 lobby_idle.png + pingpong: true
                  // stage: 무대별 [발 y, 키 px, 무대 안쪽 아래 y]. A안 시안 비율(캐릭터 키 = 무대 안쪽 높이의 장비 76%·캐릭터 모음 64%, 발 = 90%대). floor: 바닥 쪽 따뜻한 그늘(on = 쓰는 무대, 시안은 장비 화면만. 색, 높이 px), 바닥 타일 부품이 오면 교체
-                 stage: { gear: [706, 420, 735], roster: [844, 440, 875], band: [384, 196, 390], illust: [960, 190, 970], floor: { on: [], color: '150,110,60', h: 250, alpha: 0.38 } },
+                 stage: { gear: [706, 420, 735], roster: [844, 440, 875], band: [384, 196, 390], floor: { on: [], color: '150,110,60', h: 250, alpha: 0.38 } },
                  // deco: A안 무대 부품(assets/ui/menu_a, 2026-12-22). floor = 돌바닥 쓰는 무대, floorH 높이, fadeX·fadeY = 좌우·위 가장자리가 사라지는 비율, knots = 붉은 매듭 쓰는 무대, knotSize px(시안 비율 80 안팎)
                  deco: { floor: ['gear'], floorH: 238, fadeX: 0.28, fadeY: 0.35, floorAlpha: 1, knots: ['roster'], knotSize: 66 },
                  bust: { on: false,   /* 1판 확정으로 끔(코드는 남김) */ amp: 1.5, period: 'loop', lag: 0.15, rect: [82, 80, 36, 20] } },
@@ -323,6 +323,7 @@ window.GAME_DATA = {
     characters: [ { id: 'heroine', name: '흑련', weaponType: '대태도', skins: ['default', 'crimson'], own: true, lv: 1, lvMax: 50, star: 1,
                     illust: 'assets/concepts/main_character/odachi_female_final_i2i_s55_107212499.png' },
                   { id: 'hero_m', name: '남자 주인공', from: '준비 중' } ],
+    hiddenSkins: ['crimson'],   // 목록에서 숨길 스킨(GD.skins 키). 비우면([]) 다시 보임. 착용 중이던 저장값은 지우지 않고 기본으로만 보임
     rosterSlots: 6,
     gearSorts: [['rarity', '등급순'], ['lv', '강화순'], ['new', '최근 획득순']],
     bulkGrades: [1, 2],   // 일괄 분해 등급 체크(일반·희귀)
