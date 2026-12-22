@@ -279,7 +279,7 @@ window.GAME_DATA = {
     tabs: [['char', '캐릭터'], ['bag', '장비'], ['lobby', '출격'], ['gacha', '뽑기'], ['quest', '도전']],
     // 캐릭터 모음: own 없는 칸은 실루엣 + 획득처. 장비는 계정 공용 4칸. skins는 GD.skins 키
     // lv·lvMax·star: 캐릭터 창 표시용(올리는 방법은 추후 결정). illust: 캐릭터 창 일러스트(없으면 도트 확대)
-    characters: [ { id: 'heroine', name: '대태도 여검사', weaponType: '대태도', skins: ['default', 'crimson'], own: true, lv: 1, lvMax: 50, star: 1,
+    characters: [ { id: 'heroine', name: '흑련', weaponType: '대태도', skins: ['default', 'crimson'], own: true, lv: 1, lvMax: 50, star: 1,
                     illust: 'assets/concepts/main_character/odachi_female_final_i2i_s55_107212499.png' },
                   { id: 'hero_m', name: '남자 주인공', from: '준비 중' } ],
     rosterSlots: 6,
