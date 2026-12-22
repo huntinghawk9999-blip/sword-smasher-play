@@ -15,13 +15,14 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<script src="data/gameplay.js"></script>
-<script src="data/progression.js"></script>
-<script src="data/segments.js"></script>
-<script src="data/maps/index.js"></script>
-<script src="data/gacha.js"></script>
-<script src="js/stageGen.js"></script>
-<script>if (new URLSearchParams(location.search).get('tiletest') === '1') document.write('<script src="js/tileTest.js"><\/script>');   // 기와지붕·나무다리 시험 구간</script>
+<script src="data/asset-ver.js?v=ce85e7e8"></script>
+<script src="data/gameplay.js?v=d9077ad7"></script>
+<script src="data/progression.js?v=27356c34"></script>
+<script src="data/segments.js?v=78255d99"></script>
+<script src="data/maps/index.js?v=d7645d22"></script>
+<script src="data/gacha.js?v=f0c2a9ab"></script>
+<script src="js/stageGen.js?v=b2c27082"></script>
+<script>if (new URLSearchParams(location.search).get('tiletest') === '1') document.write('<script src="js/tileTest.js?v=d61d80f5"><\/script>');   // 기와지붕·나무다리 시험 구간</script>
 <script>
 'use strict';
 /* =====================================================================
@@ -240,6 +241,21 @@ const PIX = {
     '..kSssssssssSk..', '..kSSSSSSSSSSk..', '...kdk....kdk...', '...kkk....kkk...'
   ], { k: OUT, a: '#9aa4b0', A: '#c8d0da', d: '#5f6873', s: '#7d8794', S: '#d8dee6', v: '#1a1423', e: '#ff5050' })
 };
+/* 그림 읽기: 읽는 중(wait) · 됨(ok) · 실패(fail)를 구분한다. 그리는 데 필요한 그림이 읽는 중이면 옛 대체 그림 대신 준비 화면(drawPrep)으로 덮고,
+   실패했거나 오래 멈췄으면(late) 지금까지처럼 대체 그림을 그린다. 순서: 대기실(0) → 스테이지 선택·첫 전투(0.5) → 나머지 새 그림(1) → 대체용·테스터용(2). 화면에 필요해진 그림은 바로 읽는다 */
+const IMQ = { q: [], busy: new Set(), max: 6, live: false }, PREP = { draw: false, on: false, need: [], max: 0, t: 0, idle: 0, G: null, STALL: 20, LIMIT: 60 };
+const verOf = src => { const k = src.split('?')[0], v = (window.ASSET_VER || {})[k]; return v ? k + '?v=' + v : src; };   // 파일 내용이 바뀌면 주소도 바뀜(tools/stamp-assets.mjs) → 캐시된 옛 그림을 안 씀
+function imgLoad(im, src, pri = 1) {   // im.onload·onerror를 붙인 뒤 부른다
+  const r = { st: 'wait', late: false, go: false, im, src: verOf(src), pri }, end = st => () => { r.st = st; PREP.idle = 0; IMQ.busy.delete(r); imgPump(); };
+  im.addEventListener('load', end('ok')); im.addEventListener('error', end('fail')); IMQ.q.push(r); imgPump(); return r;
+}
+function imgGo(r) { if (r.go) return; r.go = true; IMQ.busy.add(r); const i = IMQ.q.indexOf(r); if (i >= 0) IMQ.q.splice(i, 1); r.im.src = r.src; }
+function imgPump() {   // 앞 순서(또는 화면이 기다리는) 그림이 오는 동안 뒤 순서는 시작하지 않음
+  while (IMQ.live && IMQ.busy.size < IMQ.max && IMQ.q.length) { const r = IMQ.q.reduce((a, b) => b.pri < a.pri ? b : a); if ([...IMQ.busy].some(b => b.pri < r.pri && !b.late)) return; imgGo(r); }
+}
+const waiting = r => !!r && r.st === 'wait' && !r.late;
+function need(r) { if (!waiting(r)) return false; if (PREP.draw) { PREP.need.push(r); if (app !== 'title') { r.pri = -1; if (r.im) imgGo(r); } } return true; }   // 아직 읽는 중이면 true. 타이틀은 기다리지 않으므로 순서를 앞당기지 않음
+const imgMap = rec => new Proxy({}, { get(o, k) { if (!o[k]) need(rec[k]); return o[k]; } });   // 없는 그림을 찾으면 '필요함'으로 표시
 const SPR = {};
 SPR.archer = { status: 'fallback(no png)', img: null, fallback: PIX.archer, white: makeWhite(PIX.archer) };   // 궁수는 아직 PNG 없음(404 방지로 로드 안 함)
 for (const name of ['hero', 'grunt', 'runner', 'shield']) {
@@ -250,36 +266,36 @@ for (const name of ['hero', 'grunt', 'runner', 'shield']) {
     else s.status = 'fallback(empty)';
   };
   img.onerror = () => { s.status = 'fallback'; };
-  img.src = 'assets/sprites/' + name + '.png';
+  s.rec = imgLoad(img, 'assets/sprites/' + name + '.png', 0);
 }
-const sprImg = n => SPR[n].img || SPR[n].fallback;
+const sprImg = n => SPR[n].img || (need(SPR[n].rec), SPR[n].fallback);
 /* ---------- 방향별 프레임 시트 (GD.anims) ---------- */
 const ANIM = {}, DIR8 = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'], MIRROR = { sw: 'se', se: 'sw', w: 'e', e: 'w', nw: 'ne', ne: 'nw' };
 for (const [who, set] of Object.entries(GD.anims || {})) for (const [act, A] of Object.entries(set)) for (const [dir, src] of Object.entries(A.dirs)) {
   const k = who + '.' + act + '.' + dir, a = ANIM[k] = { status: 'loading', img: null, n: 0 }, img = new Image();
   img.onload = () => { if (img.naturalHeight > 0) Object.assign(a, { img, n: Math.max(1, Math.round(img.naturalWidth / img.naturalHeight)), status: 'png' }); else a.status = 'fail'; };
   img.onerror = () => { a.status = 'fail'; };
-  img.src = src;
+  a.rec = imgLoad(img, src, act === 'idle' ? 2 : dir === 'n' ? 0.5 : 1);
 }
 /* PixelLab 주인공: JSON → 시트 이미지들. 걷기 줄이 있는 방향은 프레임 재생, 없으면 5방향 기준 1장. 남서·서·북서는 JSON flip 규칙대로 좌우 반전 */
 const PXL = { status: 'off', sheets: {} }, PXN = { south: 's', 'south-east': 'se', east: 'e', 'north-east': 'ne', north: 'n', 'south-west': 'sw', west: 'w', 'north-west': 'nw' };
 const heroPxlOn = () => (new URLSearchParams(location.search).get('hero') || GD.heroSprite) === 'pixellab';
 /* 달리기 정지 도트(테스터 옵션 ?hero=run180): 달릴 때만 방향마다 1장, 없는 방향(sw·w·nw)은 좌우 반전. 대기·공격은 지금 그림. 정수 배율·보간 끔·발 줄(footY)이 지금과 같은 자리 */
-const R180 = { on: new URLSearchParams(location.search).get('hero') === 'run180', img: {}, lastRunT: -1, run: false };
-if (R180.on && GD.heroRun180) for (const d of GD.heroRun180.dirs) { const im = new Image(); im.onload = () => { R180.img[d] = im; }; im.src = GD.heroRun180.path + d + '.png'; }
+const R180 = { on: new URLSearchParams(location.search).get('hero') === 'run180', img: {}, rec: {}, lastRunT: -1, run: false };
+if (R180.on && GD.heroRun180) for (const d of GD.heroRun180.dirs) { const im = new Image(); im.onload = () => { R180.img[d] = im; }; R180.rec[d] = imgLoad(im, GD.heroRun180.path + d + '.png'); }
 function r180Pick(ang) { const d = DIR8[((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8]; if (R180.img[d]) return { im: R180.img[d], flip: false, dir: d }; const m = MIRROR[d]; return m && R180.img[m] ? { im: R180.img[m], flip: true, dir: d } : null; }
 (function loadPixellab() {
   const C = GD.heroPixellab; if (!C || !heroPxlOn()) return; PXL.status = 'loading'; const dir = C.json.replace(/[^/]*$/, '');
-  fetch(C.json).then(res => { if (!res.ok) throw new Error(res.status); return res.json(); }).then(J => {
+  fetch(verOf(C.json)).then(res => { if (!res.ok) throw new Error(res.status); return res.json(); }).then(J => {
     const ks = Object.keys(J.sheets || {}); let left = ks.length; if (!left || !J.frameWidth) throw new Error('시트 정보 없음'); PXL.J = J; PXL.flip = {};
     for (const [a, b] of Object.entries(J.flip || {})) PXL.flip[PXN[a]] = PXN[b];
     for (const k of ks) { const S = J.sheets[k], im = new Image();
       im.onload = () => { if (!im.naturalWidth) { PXL.status = 'fail'; return; } PXL.sheets[k] = { S, img: im, dirs: (S.directions || []).map(d => PXN[d]) }; if (--left === 0 && PXL.status === 'loading') PXL.status = 'ok'; };
-      im.onerror = () => { PXL.status = 'fail'; console.warn('PixelLab 시트 로드 실패 → 기존판', S.file); }; im.src = dir + S.file; }
+      im.onerror = () => { PXL.status = 'fail'; console.warn('PixelLab 시트 로드 실패 → 기존판', S.file); }; imgLoad(im, dir + S.file, 0); }
   }).catch(e => { PXL.status = 'fail'; console.warn('PixelLab JSON 로드 실패 → 기존판', e.message); });
 })();
 function pxlPick(ang) {   // 각도 → { img, sx, sy, fw, fh, flip, dir, f, anim }. 준비 안 됐으면 null(기존판으로 그림)
-  if (PXL.status !== 'ok') return null;
+  if (PXL.status === 'loading') need(PXL.rec = PXL.rec || { st: 'wait' }); if (PXL.status !== 'ok') return null;
   const J = PXL.J, d = DIR8[((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8], base = PXL.flip[d] || d, flip = !!PXL.flip[d], fw = J.frameWidth, fh = J.frameHeight;
   const W = PXL.sheets.walk || PXL.sheets.run, row = W ? W.dirs.indexOf(base) : -1, C = GD.heroPixellab, fps = C.fps === 'run' ? GD.anims.hero.run.fps : (C.fps || W && W.S.fps || 10);
   if (row >= 0) { const n = Math.max(1, W.S.frames || 1), fr = Math.floor((G.runT || 0) * fps) % n; return { img: W.img, sx: fr * fw, sy: row * fh, fw, fh, flip, dir: d, f: fr, anim: true }; }
@@ -293,6 +309,7 @@ function animPick(who, act, ang) {   // 바라보는 각도 → { a(시트), fli
     const d = DIR8[i], own = ANIM[who + '.' + act + '.' + d], mir = MIRROR[d] && ANIM[who + '.' + act + '.' + MIRROR[d]];
     if (own && own.img) opts.push({ i, a: own, flip: false, dir: d }); else if (mir && mir.img) opts.push({ i, a: mir, flip: true, dir: d });
   }
+  { const d = DIR8[want], r = ANIM[who + '.' + act + '.' + d] || ANIM[who + '.' + act + '.' + MIRROR[d]]; if (r) need(r.rec); }   // 바라보는 방향 시트가 아직이면 필요 표시
   if (!opts.length) return null;
   const dist = o => { const v = Math.abs(o.i - want) % 8; return Math.min(v, 8 - v); };
   return Object.assign(opts.reduce((x, y) => dist(y) < dist(x) ? y : x), { A });
@@ -434,7 +451,7 @@ function newGame(id) {
   stroke = null; lastSwipe = null; whiteFrames = 0; acc = 0;   // 재시작 시 전역 잔여값 초기화
   if (!G.stage.waves) startWave(0);   // 스테이지 웨이브는 동선 거리로 시작
 }
-function startGame(id) { ensureAudio(); newGame(id); kickReset(); app = 'play'; uiRun = false; SFX.wave(); }
+function startGame(id) { ensureAudio(); newGame(id); kickReset(); app = 'play'; uiRun = false; PREP.snd = true; }   // 시작음은 그림이 준비돼 전투가 보일 때(prepCheck)
 const skinShown = id => !(GD.ui.hiddenSkins || []).includes(id), skinOf = id => GD.skins[id] && skinShown(id) ? id : 'default';   // 숨긴 스킨은 저장값은 두고 화면·전투에서만 기본으로
 function equipBuild() {   // 장착 4칸 → 인게임 빌드(weapon · equipment[] · skin)
   const I = GD.items, E = SAVE.equip, w = I[E.weapon];
@@ -1799,9 +1816,10 @@ function roadRuns(P, M, a, b) {   // 폭이 같은 구간끼리 묶은 점 목�
 const BGI = {};
 function bgImg(id) {   // 배경 이미지: 로드 전·실패면 null(그 자리는 Canvas 폴백)
   const D0 = GD.bgImages.items[id]; if (D0 && D0.code) return null;
-  let b = BGI[id]; if (!b) { const im = new Image(); b = BGI[id] = { im, ok: false, bad: false }; im.onload = () => { if (im.naturalWidth > 0) b.ok = true; else b.bad = true; }; im.onerror = () => { b.bad = true; }; im.src = GD.bgImages.dir + id + '.png'; }
-  return b.ok ? b.im : null;
+  let b = BGI[id]; if (!b) { const im = new Image(); b = BGI[id] = { im, ok: false, bad: false }; im.onload = () => { if (im.naturalWidth > 0) b.ok = true; else b.bad = true; }; im.onerror = () => { b.bad = true; }; b.rec = imgLoad(im, GD.bgImages.dir + id + '.png', 2); if (!bgImg.all) { bgImg.all = true; const d = PREP.draw; PREP.draw = false; for (const k in GD.bgImages.items) bgImg(k); PREP.draw = d; } }   // 배경 그림을 쓰는 맵이면 나머지도 미리 읽음(기다리지는 않음)
+  if (!b.ok) need(b.rec); return b.ok ? b.im : null;
 }
+const bgWait = id => !!BGI[id] && waiting(BGI[id].rec);   // 읽는 중: 전투 도중이면 대체 모양 대신 그 자리를 비워 둠
 function bgSize(id, im) { const D = GD.bgImages.items[id] || {}, a = im ? im.width / im.height : (D.w && D.h ? D.w / D.h : 0.7); return D.w ? { w: D.w, h: D.w / a } : { w: (D.h || 200) * a, h: D.h || 200 }; }
 const BAND = {};
 function bandFor(Z) {   // 1~3층(하늘·먼 산·중경)은 구역마다 한 번 오프스크린에 그려 두고 가로로 밀기만 한다(아래쪽은 투명하게 지면으로 녹임)
@@ -1926,7 +1944,7 @@ function drawWorld() {   // 4층 지면·길(투영) + 1~3층 원경(화면) + �
     if (Z.ambient && Z.ambient.birds) drawBirds(Z);
     if (Z.mid.img && bgImg(Z.mid.img)) { ctx.save(); ctx.globalAlpha = 0.55; ctx.translate(0, -60); slide(Bd.mid, 0.3); ctx.restore(); }   // 뒷줄(×0.3, 60 위, 흐리게)
     if (Z.far3) drawFar3(Z, cx);
-    slide(Bd.mid, Z.mid.img ? 0.45 : 0.4);
+    if (!Z.mid.img || !bgWait(Z.mid.img)) slide(Bd.mid, Z.mid.img ? 0.45 : 0.4);
   }
   const g = ctx.createLinearGradient(0, 0, 0, 500);
   g.addColorStop(0, 'rgba(0,0,0,0.55)'); g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -2069,7 +2087,7 @@ function drawFar3(Z, cx) {   // 3층 원경 랜드마크: 천수각(구역 진�
 function drawBirds(Z) {   // 까마귀: 30초에 한 번 원경을 가로지름(6초), 날갯짓 2프레임
   const per = Z.ambient.birds, ph = (G.t % per) / 6; if (ph > 1) return;
   const im = bgImg(Math.floor(G.t * 6) % 2 ? 'crow_a' : 'crow_b'), x = -80 + ph * 1240, y = 110 + Math.sin(ph * 6) * 18;
-  if (im) ctx.drawImage(im, x - 30, y - 30, 60, 60); else { ctx.strokeStyle = '#111'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x - 18, y - (Math.floor(G.t * 6) % 2 ? 8 : -4)); ctx.lineTo(x, y); ctx.lineTo(x + 18, y - (Math.floor(G.t * 6) % 2 ? 8 : -4)); ctx.stroke(); }
+  if (im) ctx.drawImage(im, x - 30, y - 30, 60, 60); else if (!bgWait('crow_a') && !bgWait('crow_b')) { ctx.strokeStyle = '#111'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x - 18, y - (Math.floor(G.t * 6) % 2 ? 8 : -4)); ctx.lineTo(x, y); ctx.lineTo(x + 18, y - (Math.floor(G.t * 6) % 2 ? 8 : -4)); ctx.stroke(); }
 }
 let NIGHT = null;
 function drawNight(Z, props) {   // 어둠 막(캐릭터 둘레 360은 절반) + 등불 소품 밑 빛 웅덩이(최대 24). 블렌드 모드 없이 source-over만
@@ -2099,7 +2117,7 @@ function propAlpha(o, ens) {   // 캐릭터(반지름 360 안 앞쪽 소품)나 
 function drawProp(o, al) {
   if (o.kind === 'img') {
     const im = bgImg(o.img);
-    if (im) { drawImgProp(o, al, im); return; }
+    if (im) { drawImgProp(o, al, im); return; } if (bgWait(o.img)) return;
     const D0 = GD.bgImages.items[o.img] || {}; if (D0.code || ['pot', 'tub', 'wall', 'boat'].includes(D0.fb)) { drawCodeProp(o, al, D0.code || D0.fb); return; }
     const fb = (GD.bgImages.items[o.img] || {}).fb || 'tree';
     if (fb === 'house') { ctx.save(); ctx.globalAlpha = al; const w = o.dw * 0.8, h = o.dh * 0.75, Z = MAP.zone || ZONE0; ctx.fillStyle = Z.side; ctx.fillRect(o.x - w / 2, o.y - h, w, h); ctx.fillStyle = Z.mid.color; ctx.beginPath(); ctx.moveTo(o.x - w / 2 - 30, o.y - h + 10); ctx.lineTo(o.x, o.y - o.dh); ctx.lineTo(o.x + w / 2 + 30, o.y - h + 10); ctx.closePath(); ctx.fill(); ctx.fillStyle = 'rgba(255,208,138,0.55)'; ctx.fillRect(o.x - w / 4, o.y - h * 0.7, w / 2, h * 0.18); ctx.restore(); return; }
@@ -2207,6 +2225,7 @@ function onDown(e) {
   e.preventDefault(); ensureAudio();
   const p = toLogical(e.clientX, e.clientY);
   if (app === 'title') { Object.assign(BTN, TITLE_BTN); if (inButton(p)) { buildIdx = (buildIdx + 1) % GD.builds.length; return; } if (window.TILE_TEST) sortie('tiletest'); else goScreen('lobby'); return; }   // 빌드 버튼은 디버그용
+  if (PREP.on && !btnAt(p)) return;   // 준비 화면에서는 뒤로 버튼만
   if (app !== 'play') { if (app === 'over' || app === 'clear') { if (overT <= 0.4) return; if (!btnAt(p) && inButton(p)) { resultPrimary(); return; } uiDown(p, e); return; } uiDown(p, e); return; }
   if (p.y < L.hudH) { hudTap(p); return; }
   if (app === 'play' && GP.slots.potionBtn && inRect(p, GP.slots.potionBtn)) { itemTap(GP.slots.potionBtn.id); return; }   // 회복약 작은 버튼
@@ -2241,6 +2260,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyD') debug = !debug;
   if (e.code === 'KeyH') showHitbox = !showHitbox;
   if (e.code === 'KeyB' && app === 'title') buildIdx = (buildIdx + 1) % GD.builds.length;
+  if (prepHold()) { if (e.code === 'Space') e.preventDefault(); return; }
   if (e.code === 'Space') { e.preventDefault(); ensureAudio(); if (app === 'title') { if (window.TILE_TEST) sortie('tiletest'); else startGame(); } else if ((app === 'over' || app === 'clear') && overT > 0.2) resultPrimary(); }
   if (e.code === 'Escape') { if (app === 'play') pauseGame(); else if (app === 'pause') app = 'play'; }
 });
@@ -2460,7 +2480,7 @@ function drawPlayer() {   // 고정 위치 캐릭터: 달리기 모션 + 바라�
     rot += (1 - k) * 0.4 * (z === 'arc' ? 1 : -1) * (Math.cos(P.face) >= 0 ? 1 : -1);
   }
   ctx.globalAlpha = (G.invuln > 0 && Math.floor(G.invuln * 20) % 2 === 0) ? 0.45 : 1;
-  if (R180.on) { R180.run = (G.runT || 0) !== R180.lastRunT && P.state !== 'strike'; R180.lastRunT = G.runT || 0; const q = R180.run && r180Pick(P.face);   // 달리는 중(재생 시간이 흐름)이고 베는 중이 아닐 때만
+  if (R180.on) { const d8 = DIR8[((Math.round(P.face / (Math.PI / 4)) % 8) + 8) % 8]; need(R180.rec[d8] || R180.rec[MIRROR[d8]]); R180.run = (G.runT || 0) !== R180.lastRunT && P.state !== 'strike'; R180.lastRunT = G.runT || 0; const q = R180.run && r180Pick(P.face);   // 달리는 중(재생 시간이 흐름)이고 베는 중이 아닐 때만
     if (q) { const C = GD.heroRun180, k = C.scale, w = q.im.naturalWidth * k, h = q.im.naturalHeight * k; G.heroFrame = { dir: q.dir, flip: q.flip, r180: true };
       ctx.save(); ctx.translate(Math.round(P.x), Math.round(P.y + C.feetAt + dy)); if (q.flip) ctx.scale(-1, 1); if (filt !== 'none') ctx.filter = filt;
       ctx.imageSmoothingEnabled = false; ctx.drawImage(q.im, -w / 2, -C.footY * k, w, h); ctx.restore(); ctx.globalAlpha = 1; return; } }
@@ -2807,28 +2827,31 @@ function uiBox(x, y, w, h, fill, stroke, r, dash) {
   roundRect(x, y, w, h, r == null ? 18 : r); if (fill) { ctx.fillStyle = fill; ctx.fill(); }
   if (stroke) { ctx.save(); ctx.strokeStyle = stroke; ctx.lineWidth = 3; if (dash) ctx.setLineDash([12, 10]); ctx.stroke(); ctx.restore(); }
 }
-/* A안 도트 UI 부품: 틀·버튼은 모서리 고정 9분할(값은 아트 조립 예 preview.html 그대로), 픽셀 보간 끔. 하나라도 못 읽으면 MA.ok = false → 지금 화면 */
-const MA = { ok: false, img: {}, item: {} }, INK = '#1e2440', INK2 = '#5a5f78';
+/* A안 도트 UI 부품: 틀·버튼은 모서리 고정 9분할(값은 아트 조립 예 preview.html 그대로), 픽셀 보간 끔. 그림 부품·도트 부품 둘 다 없는 게 하나라도 있으면 MA.ok = false → 지금 화면 */
+const MA = { parts: [], rec: {}, irec: {}, get ok() { return MA.parts.filter(p => !PT.img[p] && (waiting(PT.rec[p]) || !MA.img[p])).length === 0; } }, INK = '#1e2440', INK2 = '#5a5f78';
+MA.img = imgMap(MA.rec); MA.item = imgMap(MA.irec);
 (function loadMenuA() {
   const dir = 'assets/ui/menu_a/', parts = ['badge_up', 'badge_equipped_blank', 'badge_new_dot', 'btn_cream', 'btn_disabled', 'btn_small_navy', 'btn_primary_red', 'btn_teal', 'card_locked', 'card_owned', 'card_selected',
     'cell_r1_gray', 'cell_r2_blue', 'cell_r3_purple', 'cell_r4_orange', 'chip_normal', 'chip_selected', 'currency_pill', 'cur_gold', 'cur_steel', 'cur_seal', 'cur_diamond', 'icon_check', 'icon_lock',
     'panel_inset', 'panel_sheet', 'panel_stage', 'stage_floor', 'knot_tl', 'knot_tr', 'knot_bl', 'sheet_handle', 'silhouette_locked', 'slot_equipped', 'tabcell_normal', 'tabcell_selected', 'tab_character', 'tab_gear', 'tab_sortie', 'tab_gacha', 'tab_challenge'];
-  let left = parts.length, bad = false;
-  for (const p of parts) { const im = new Image(); im.onload = () => { MA.img[p] = im; if (--left === 0 && !bad) MA.ok = true; }; im.onerror = () => { bad = true; MA.ok = false; console.warn('메뉴 부품 로드 실패 → 기본 화면', p); }; im.src = dir + p + '.png'; }
-  for (const id of Object.keys(GD.items || {}).filter(id => !GD.items[id].portrait)) { const im = new Image(); im.onload = () => { MA.item[id] = im; }; im.src = dir + 'item_' + id + '.png'; }   // 장비 아이콘은 없으면 글자로
+  MA.parts = parts;
+  for (const p of parts) { const im = new Image(); im.onload = () => { MA.img[p] = im; }; im.onerror = () => console.warn('메뉴 부품 로드 실패', p); MA.rec[p] = imgLoad(im, dir + p + '.png', 2); }
+  for (const id of Object.keys(GD.items || {}).filter(id => !GD.items[id].portrait)) { const im = new Image(); im.onload = () => { MA.item[id] = im; }; MA.irec[id] = imgLoad(im, dir + 'item_' + id + '.png', 2); }   // 장비 아이콘은 없으면 글자로
   // 캐릭터 창·아이템 창 부품(2026-12-22 추가): 하나씩 따로 읽고, 없으면 그 자리만 지금 대체 표시로
   for (const p of ['filter_all', 'filter_weapon', 'filter_armor', 'filter_accessory', 'hex_frame', 'glyph_weapon', 'glyph_slash_h', 'glyph_slash_d', 'glyph_circle', 'illust_frame_wide', 'illust_frame_party', 'equip_strip_frame', 'band_equipped', 'cattab_selected', 'cattab_normal']) {
-    const im = new Image(); im.onload = () => { MA.img[p] = im; }; im.onerror = () => console.warn('창 부품 없음 → 대체 표시', p); im.src = dir + p + '.png'; }
+    const im = new Image(); im.onload = () => { MA.img[p] = im; }; im.onerror = () => console.warn('창 부품 없음 → 대체 표시', p); MA.rec[p] = imgLoad(im, dir + p + '.png', 2); }
 })();
 /* 그림 UI 부품(menu_paint, README 값). 원본이 크고 그림이라 부드럽게 축소한다. 화면이 UI.paint를 켠 동안만 쓰고, 없는 부품은 도트 부품으로 */
-const PT = { img: {}, bad: {}, set: new WeakSet(), cfg: {
+const PT = { rec: {}, irec: {}, set: new WeakSet(), cfg: {
   panel_stage: [160, 60], illust_frame_wide: [150, 36], illust_frame_party: [56, 14], panel_inset: [56, 16],
   btn_primary_red: [[50, 60, 60, 60], [30, 36, 36, 36]], btn_cream: [[50, 60, 60, 60], [30, 36, 36, 36]], btn_small_navy: [[45, 55, 50, 55], [22, 28, 25, 28]],
   chip_selected: [[55, 60, 55, 60], [36, 40, 36, 40]], chip_normal: [[55, 60, 55, 60], [36, 40, 36, 40]], card_selected: [[71, 69, 71, 69], 30], card_locked: [48, 22],
   currency_pill: [[74, 110, 74, 110], [37, 55, 37, 55]], tabcell_normal: 'whole', tabcell_selected: 'whole', hex_frame: 'whole',
   cell_r1_gray: [80, 40], cell_r2_blue: [60, 30], cell_r3_purple: [60, 30], cell_r4_orange: [60, 30], slot_equipped: [84, 34], equip_strip_frame: [60, 30], band_equipped: [20, 7],
   cattab_selected: [56, 20], cattab_normal: [56, 20], btn_teal: [[50, 60, 50, 60], [30, 36, 30, 36]], btn_disabled: [[50, 60, 50, 60], [30, 36, 30, 36]], panel_popup: [70, 32], hud_hp_frame: [[60, 110, 60, 110], [14, 26, 14, 26]], hud_hp_fill: [[20, 46, 20, 46], [8, 18, 8, 18]], hud_track: [[20, 40, 20, 40], [5, 10, 5, 10]],
-  skill_slot: [[60, 70, 60, 70], [30, 35, 30, 35]], skill_slot_on: [[60, 70, 60, 70], [30, 35, 30, 35]], toast_pill: [[80, 92, 80, 92], [43, 50, 43, 50]], result_row: [40, 14], card_owned: [60, 26], slot_dashed: [90, 60, 'fit'], panel_sheet: [[140, 130, 20, 130], [70, 65, 10, 65]] }, item: {} };
+  skill_slot: [[60, 70, 60, 70], [30, 35, 30, 35]], skill_slot_on: [[60, 70, 60, 70], [30, 35, 30, 35]], toast_pill: [[80, 92, 80, 92], [43, 50, 43, 50]], result_row: [40, 14], card_owned: [60, 26], slot_dashed: [90, 60, 'fit'], panel_sheet: [[140, 130, 20, 130], [70, 65, 10, 65]] } };
+PT.img = imgMap(PT.rec); PT.item = imgMap(PT.irec);
+const TAB_PARTS = ['tabcell_selected', 'tabcell_normal', 'tab_character', 'tab_gear', 'tab_sortie', 'tab_gacha', 'tab_challenge'], LOBBY_PARTS = TAB_PARTS.concat(['btn_primary_red', 'btn_small_navy', 'btn_teal', 'btn_disabled', 'lobby_dais', 'currency_pill', 'cur_gold', 'cur_diamond', 'icon_gear', 'toast_pill']);   // 첫 화면(대기실)에 쓰는 부품은 먼저 읽음
 (function loadPaint() { for (const p of ['btn_cream', 'btn_primary_red', 'btn_small_navy', 'card_locked', 'card_selected', 'chip_normal', 'chip_selected', 'currency_pill', 'cur_diamond', 'cur_gold', 'cur_seal', 'cur_steel',
   'glyph_circle', 'glyph_iai_flash', 'glyph_slash_d', 'glyph_slash_h', 'glyph_weapon', 'hex_frame', 'icon_star', 'illust_frame_party', 'illust_frame_wide', 'panel_inset', 'panel_stage', 'silhouette_female', 'silhouette_locked', 'silhouette_male',
   'tabcell_normal', 'tabcell_selected', 'tab_challenge', 'tab_character', 'tab_gacha', 'tab_gear', 'tab_sortie',
@@ -2836,10 +2859,10 @@ const PT = { img: {}, bad: {}, set: new WeakSet(), cfg: {
   'filter_accessory', 'filter_armor', 'filter_weapon', 'icon_lock', 'panel_sheet', 'sheet_handle', 'slot_equipped',
   'panel_popup', 'stagecell_normal', 'stagecell_fork', 'stagecell_mid', 'stagecell_boss', 'stagecell_locked', 'stagecell_cursor', 'btn_arrow_left', 'icon_gear', 'lobby_dais',
   'title_clear', 'title_fail', 'result_row', 'hud_hp_frame', 'hud_hp_fill', 'hud_track', 'hud_btn_pause', 'skill_slot', 'skill_slot_on', 'glyph_heal', 'toast_pill', 'badge_up', 'badge_new_dot', 'icon_check', 'card_owned', 'slot_dashed', 'stage_floor']) {
-  const im = new Image(); im.onload = () => { PT.img[p] = im; PT.set.add(im); }; im.onerror = () => { PT.bad[p] = 1; console.warn('그림 부품 없음 → 도트 부품', p); }; im.src = 'assets/ui/menu_paint/' + p + '.png'; }
-  for (const id of Object.keys(GD.items || {})) { const im = new Image(); im.onload = () => { PT.item[id] = im; PT.set.add(im); }; im.src = 'assets/ui/menu_paint/item_' + id + '.png'; } })();   // 장비 아이콘(그림)
-const mitem = id => (UI.paint && PT.item[id]) || MA.item[id] || (GD.items[id] && GD.items[id].portrait ? PT.item[id] || wpIcon(id) : null);   // 장비 아이콘: 그림 UI 화면이면 그림(부드럽게), 아니면 도트
-const mimg = name => (UI.paint && PT.img[name]) || MA.img[name];   // 지금 화면이 그림 UI면 그림 부품, 아니면(또는 없으면) 도트 부품
+  const im = new Image(); im.onload = () => { PT.img[p] = im; PT.set.add(im); }; im.onerror = () => console.warn('그림 부품 없음 → 도트 부품', p); PT.rec[p] = imgLoad(im, 'assets/ui/menu_paint/' + p + '.png', LOBBY_PARTS.includes(p) ? 0 : /^(stagecell|hud|skill_slot|slot_dashed|btn_|panel_(stage|inset)|illust_frame_wide|cattab_selected|icon_|cur_|glyph_(iai|circle|heal))/.test(p) ? 0.5 : 1); }
+  for (const id of Object.keys(GD.items || {})) { const im = new Image(); im.onload = () => { PT.item[id] = im; PT.set.add(im); }; PT.irec[id] = imgLoad(im, 'assets/ui/menu_paint/item_' + id + '.png'); } })();   // 장비 아이콘(그림)
+const mitem = id => (UI.paint && PT.item[id]) || (UI.paint && waiting(PT.irec[id]) ? null : MA.item[id]) || (GD.items[id] && GD.items[id].portrait ? PT.item[id] || wpIcon(id) : null);   // 장비 아이콘: 그림 UI 화면이면 그림(부드럽게), 아니면 도트
+const mimg = name => (UI.paint && PT.img[name]) || (UI.paint && waiting(PT.rec[name]) ? null : MA.img[name]);   // 지금 화면이 그림 UI면 그림 부품, 아니면(또는 없으면) 도트 부품
 function withPaint(fn) { const o = UI.paint; UI.paint = true; try { fn(); } finally { UI.paint = o; } }
 function smooth(im) { ctx.imageSmoothingEnabled = PT.set.has(im); if (ctx.imageSmoothingEnabled) ctx.imageSmoothingQuality = 'high'; }   // 그림 = 부드럽게, 도트 = 최근접
 const NC = new Map();   // 그림 9분할 캐시
@@ -2900,13 +2923,13 @@ function drawToast() {
   const T = UI.toast; if (!T) return;
   ctx.globalAlpha = Math.min(1, T.t / 0.25); if (PT.img.toast_pill) withPaint(() => nine('toast_pill', 140, 1430, 800, 100)); else uiBox(140, 1430, 800, 100, 'rgba(10,10,16,0.92)', '#e0413a', 50); uiText(T.text, 540, 1495, 38, '#fff', 'center', true, 760); ctx.globalAlpha = 1;
 }
-/* 메뉴 배경: 지금 머무는 스테이지의 구역 그림(표 = GD.ui.menuBg). 그림이 없는 구역·읽는 중·실패는 단색 그대로 */
-const MBG = { img: {}, st: {}, cv: null, key: '' };
+/* 메뉴 배경: 지금 머무는 스테이지의 구역 그림(표 = GD.ui.menuBg). 그림이 없는 구역·실패는 단색 그대로, 읽는 중이면 준비 화면. 구역 '-' = 늘 단색(준비 화면·타이틀) */
+const MBG = { img: {}, st: {}, rec: {}, cv: null, key: '' };
 function curStage() { const s = stageInfo(SAVE.last); return s && s.n ? s : stageInfo(FIRST_STAGE); }   // 대기실에 표시하는 현재 스테이지
 function menuBgImg(z) {   // 필요한 구역부터 한 장씩 읽고, 다 읽으면 나머지 구역을 이어서 읽음
-  const T = GD.ui.menuBg, f = T.zones[z]; if (!f) return null; if (MBG.img[z] || MBG.st[z]) return MBG.img[z] || null;
+  const T = GD.ui.menuBg, f = T.zones[z]; if (!f) return null; if (MBG.img[z] || MBG.st[z]) { need(MBG.rec[z]); return MBG.img[z] || null; }
   const im = new Image(), next = () => { const n = Object.keys(T.zones).find(k => !MBG.st[k]); if (n) menuBgImg(n); }; MBG.st[z] = 'load';
-  im.onload = () => { MBG.img[z] = im; MBG.st[z] = 'ok'; next(); }; im.onerror = () => { MBG.st[z] = 'bad'; console.warn('메뉴 배경 없음 → 단색', z); next(); }; im.src = T.dir + f; return null;
+  im.onload = () => { MBG.img[z] = im; MBG.st[z] = 'ok'; next(); }; im.onerror = () => { MBG.st[z] = 'bad'; console.warn('메뉴 배경 없음 → 단색', z); next(); }; need(MBG.rec[z] = imgLoad(im, T.dir + f, Object.keys(MBG.rec).length ? 1 : 0)); return null;
 }
 function menuBgCanvas(z) {   // 화면을 채우게 확대(늘리지 않음) + 음영. 구역이 바뀔 때만 다시 그림
   const im = menuBgImg(z); if (!im) return null; if (MBG.key === z) return MBG.cv;
@@ -2930,6 +2953,7 @@ function drawHeroAt(cx, top, size, bob, skin, mot) {   // 대기 도트(top~top+
     if (flt !== 'none') ctx.filter = flt; ctx.imageSmoothingEnabled = false;
     ctx.drawImage(can, Math.round(cx - J.anchor.x * k), Math.round(footY - J.anchor.y * k), Math.round(J.frameWidth * k), Math.round(J.frameHeight * k)); ctx.restore(); return;
   }
+  if (need(mot === 'run' ? (ANIM['hero.run.se'] || {}).rec : LIDLE.rec)) return;   // 새 그림을 읽는 중이면 옛 도트를 그리지 않음
   const sk =GD.skins[skinOf(skin || SAVE.skin)], f = sk.filter && sk.filter !== 'none' ? sk.filter : 'none', k = 1 + 0.012 * Math.sin(UI.t * 2.4);
   ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(cx, top + size * 0.95, size * 0.2, size * 0.035, 0, 0, Math.PI * 2); ctx.fill();
   ctx.translate(cx, top + size + (bob || 0)); ctx.scale(1, k); if (f !== 'none') ctx.filter = f;
@@ -2942,7 +2966,7 @@ const LIDLE = { status: 'off', cache: {} };
 (function loadLobbyIdle() {
   const C = GD.ui.lobbyIdle, J = C && C.sheet; if (!J || !J.frameWidth || !J.anchor || !J.frames) { if (C) LIDLE.status = 'fail'; return; } LIDLE.status = 'loading';
   const im = new Image(); im.onload = () => { LIDLE.J = J; LIDLE.S = J; LIDLE.img = im; LIDLE.status = 'ok'; };
-  im.onerror = () => { LIDLE.status = 'fail'; console.warn('대기 애니 로드 실패 → 기존 대기 도트'); }; im.src = J.file;
+  im.onerror = () => { LIDLE.status = 'fail'; console.warn('대기 애니 로드 실패 → 기존 대기 도트'); }; LIDLE.rec = imgLoad(im, J.file, 0);
 })();
 function lidleFrame(fi, d) {   // 프레임 fi, 가슴 변위 d(원본 px, 0.25 단위). 영역 안 픽셀을 d·가중치만큼 세로로 옮겨 다시 채움(빈 줄 없음)
   const key = fi + ':' + d; if (LIDLE.cache[key]) return LIDLE.cache[key];
@@ -3028,7 +3052,7 @@ function stageOpen(id) {   // 1칸은 열림(다음 맵은 앞 맵 보스를 깨
 }
 function drawTabBar(active) { withPaint(() => drawTabBar0(active)); }
 function drawTabBar0(active) {
-  if (MA.ok) {
+  if (TAB_PARTS.filter(p => !mimg(p)).length === 0) {
     const ic = { char: 'tab_character', bag: 'tab_gear', lobby: 'tab_sortie', gacha: 'tab_gacha', quest: 'tab_challenge' }, y = L.H - 160; ctx.fillStyle = '#1b2238'; ctx.fillRect(0, y, L.W, 160);
     GD.ui.tabs.forEach(([k, name], i) => { const x = i * 216, on = k === active, lock = k === 'quest';
       nine(on ? 'tabcell_selected' : 'tabcell_normal', x, y, 216, 160, 40, 30); ctx.globalAlpha = lock ? 0.45 : 1;
@@ -3141,10 +3165,10 @@ const drawSortie = (() => {
     cream('back', 40, 1940, 300, 200, '뒤로', () => goScreen('lobby')); ptBtn('go', 360, 1940, 680, 200, '출격', 'main', () => sortie(st.id));
   }
 })();
-function drawStageSel() {   // 부품이 다 있으면 새 출격창, 하나라도 못 읽었으면 옛 배치(drawStageSel0), 아직 읽는 중이면 배경만(옛 화면이 먼저 보이지 않게)
-  if (SORTIE_PARTS.some(p => PT.bad[p])) return drawStageSel0();
+function drawStageSel() {   // 부품이 다 있으면 새 출격창, 하나라도 못 읽었으면 옛 배치(drawStageSel0), 아직 읽는 중이면 준비 화면(옛 화면이 먼저 보이지 않게)
+  if (SORTIE_PARTS.filter(p => !PT.img[p] && !waiting(PT.rec[p])).length) return drawStageSel0();
   UI.paint = true; UI.pbtn = pbOk(); const ord = GAME_MAP_ORDER, mi = Math.max(0, ord.indexOf(UI.mapSel)), mid = ord[mi], st = stageInfo(UI.stageSel) || stageInfo(mid + ':1');
-  uiBg(null, st.zone); if (!SORTIE_PARTS.every(p => PT.img[p])) { uiText('불러오는 중', 540, 1180, 40, '#b9b4c6', 'center', true); return uiBtn('back', 40, 1940, 300, 200, '뒤로', 'sub', () => goScreen('lobby')); }
+  uiBg(null, st.zone); if (!SORTIE_PARTS.every(p => PT.img[p])) return;   // 읽는 중: prepCheck가 준비 화면(뒤로 버튼 포함)으로 덮음
   drawSortie(ord, mi, mid, GAME_MAPS[mid], st, !!SAVE.cleared[st.id]);
 }
 function drawStageSel0() {   // 대체 화면(그림 부품을 못 읽었을 때). 맵(◀▶) → 10칸 묶음 줄(한 줄 = 묶음) → 칸 하나. 회색 일반 · 청록 갈림길 · 주홍 중간보스 · 금색 보스
@@ -3359,7 +3383,7 @@ function drawGear() {   // 아이템 창(세로 목업 item.jpg): 장착 띠 →
   UI.skin = MA.ok; UI.paint = true; uiBg(null); topBar();
   const sk = UI.skin, B = UI.bulk, cat = UI.bagCat || 'gear';
   // 장착 띠: 도트 캐릭터(누르면 캐릭터 창) · 전투력 · 장착 4칸
-  if (sk) { if (MA.img.equip_strip_frame) nine('equip_strip_frame', 40, 150, 1000, 250, 36, 20); else nine('panel_stage', 40, 150, 1000, 250, 110, 40); } else uiBox(40, 150, 1000, 250, '#16151c', '#3a3545');
+  if (sk) { if (mimg('equip_strip_frame')) nine('equip_strip_frame', 40, 150, 1000, 250, 36, 20); else nine('panel_stage', 40, 150, 1000, 250, 110, 40); } else uiBox(40, 150, 1000, 250, '#16151c', '#3a3545');
   if (!(sk && drawStageHero(160, 'band'))) drawHeroAt(160, 182, 210);
   hit('stageHero', 40, 150, 240, 250, () => goScreen('char'));
   uiText('전투력 ' + powerOf().toLocaleString(), 300, 213, 38, sk ? INK : '#efedf2', 'left', true);
@@ -3379,7 +3403,7 @@ function drawGear() {   // 아이템 창(세로 목업 item.jpg): 장착 띠 →
   GD.ui.bagCats.forEach(([k, n], i) => uiBtn('cat:' + k, 40 + i * 290, 425, 270, 85, n, cat === k ? 'cy' : 'sub', () => { UI.bagCat = k; UI.gridScroll = 0; if (B && k !== 'gear') UI.bulk = null; }));
   // 오른쪽 세로 필터 줄(스크롤해도 제자리): 전체 · 무기 · 방어구 · 장신구 · 잠금
   if (cat === 'gear') GD.ui.bagFilters.forEach(([k, n, ic], i) => {
-    const x = 914, y = 535 + i * 170, w = 124, h = 144, on = (UI.bagFilter || 'all') === k, tab = MA.img[on ? 'cattab_selected' : 'cattab_normal'];
+    const x = 914, y = 535 + i * 170, w = 124, h = 144, on = (UI.bagFilter || 'all') === k, tab = mimg(on ? 'cattab_selected' : 'cattab_normal');
     if (sk) { if (tab) nine(on ? 'cattab_selected' : 'cattab_normal', x, y, w, h, on ? [60, 60, 72, 60] : [40, 40, 52, 40], on ? [23, 23, 28, 23] : [16, 16, 20, 16]); else nine(on ? 'btn_primary_red' : 'btn_cream', x, y, w, h, 40, 22); } else uiBox(x, y, w, h, on ? '#e0413a' : '#2f2b3a', on ? '#e0413a' : '#6a6478', 16);
     if (ic && sk && maPic(mimg(ic), x + w / 2, y + 16, 72, 72)) uiText(n, x + w / 2, y + h - 22, 22, on ? '#fff' : '#3a3f5c', 'center', true, w - 16);
     else uiText(n, x + w / 2, y + h / 2 + 14, 36, on || !sk ? '#fff' : INK, 'center', true, w - 16);
@@ -3396,7 +3420,7 @@ function drawGear() {   // 아이템 창(세로 목업 item.jpg): 장착 띠 →
     if (sk) { nine(maCell(it), x, y, w, h, 60, 22); if (!maPic(mitem(id), x + w / 2, y + 24, 140, 170)) uiText(GD.items[id].name, x + w / 2, y + 110, 26, INK, 'center', true, w - 30); }
     else { uiBox(x, y, w, h, '#1d1b24', rarCol(it)); uiText(GD.items[id].name, x + w / 2, y + 112, 26, '#efedf2', 'center', true, w - 20); }
     if (it.lv) uiTextO('+' + it.lv, x + 14, y + 46, 32, '#fff', 'left', 6, '#2a2230');
-    if (eq) { if (sk && MA.img.band_equipped) { nine('band_equipped', x + 10, y + 140, w - 20, 48, [20, 24], [8, 10]); uiText('장착 중', x + w / 2, y + 173, 24, '#fff', 'center', true); }
+    if (eq) { if (sk && mimg('band_equipped')) { nine('band_equipped', x + 10, y + 140, w - 20, 48, [20, 24], [8, 10]); uiText('장착 중', x + w / 2, y + 173, 24, '#fff', 'center', true); }
       else { ctx.fillStyle = 'rgba(30,28,36,0.78)'; ctx.fillRect(x + 10, y + h - 58, w - 20, 46); uiText('장착 중', x + w / 2, y + h - 23, 30, '#9ff0b4', 'center', true); } }
     if (lock) { if (!(sk && maPic(mimg('icon_lock'), x + w - 36, y + 12, 44))) uiText('🔒', x + w - 34, y + 48, 30, '#efedf2', 'center'); }
     else if (SAVE.fresh.includes(id) && !pick) { if (!(sk && maPic(mimg('badge_new_dot'), x + w - 30, y + 12, 30))) { ctx.fillStyle = '#ff5a5a'; ctx.beginPath(); ctx.arc(x + w - 26, y + 26, 13, 0, Math.PI * 2); ctx.fill(); } }
@@ -3437,7 +3461,7 @@ function drawBulkSheet(B) {   // 분해 목록 시트(sel.jpg): 격자에서 누
       hit('bulkRm:' + id, x, y, w, h, () => { B.ask = false; B.pick = B.pick.filter(z => z !== id); }); }
   }
   if (n > 10) uiText('+' + (n - 10) + '개 더', 1030, Y + 590, 28, '#ffe9a8', 'right', true);
-  if (!(sk && maPic(MA.img.cur_steel, 95, Y + 580, 70, 100))) uiText('강철', 95, Y + 625, 30, '#c8d0da', 'center', true);
+  if (!(sk && maPic(mimg('cur_steel'), 95, Y + 580, 70, 100))) uiText('강철', 95, Y + 625, 30, '#c8d0da', 'center', true);
   uiText('강철 조각 +' + st, 160, Y + 635, 44, '#ffe9a8', 'left', true); uiText('장착·잠금·강화한 장비는 선택 안 됨', 1030, Y + 630, 24, '#b9bfcd', 'right', true);
   uiBtn('bulkCancel', 40, 2090, 320, 170, '취소', 'sub', () => { UI.bulk = null; });
   uiBtn('bulkGo', 390, 2090, 650, 170, B.ask ? '정말 분해' : '분해', n ? 'main' : 'off', bulkSalvage, B.ask ? '한 번 더 누르면 분해해요' : n + '개');
@@ -3454,7 +3478,8 @@ const WPA = {}, WPN = ['sword', 'scab', 'pet1', 'pet2', 'pet3', 'stage', 'stage_
 const wcl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), wseg = (t, a, b) => wcl((t - a) / (b - a)), wout = u => 1 - Math.pow(1 - u, 3);
 function wpArt(it) {   // 전용 무기 그림 묶음: 다 읽으면 객체, 읽는 중·실패면 null(실패 = 아이콘으로)
   const P = it && it.portrait; if (!P) return null; let A = WPA[P.dir];
-  if (!A) { A = WPA[P.dir] = { im: {}, n: 0, bad: false }; for (const n of WPN) { const im = new Image(); im.onload = () => { A.im[n] = im; A.n++; }; im.onerror = () => { A.bad = true; }; im.src = /^stage/.test(n) || !P.parts ? P.dir + n + '.webp' : P.parts + n + '.png'; } }
+  if (!A) { A = WPA[P.dir] = { im: {}, n: 0, bad: false, rec: [] }; for (const n of WPN) { const im = new Image(); im.onload = () => { A.im[n] = im; A.n++; }; im.onerror = () => { A.bad = true; }; A.rec.push(imgLoad(im, /^stage/.test(n) || !P.parts ? P.dir + n + '.webp' : P.parts + n + '.png', 2)); } }
+  if (!A.bad) A.rec.forEach(need);
   return !A.bad && A.n === WPN.length ? A : null;
 }
 function wpIcon(id) {   // 전용 무기 장비 칸 아이콘: 칼 그림을 대각선으로 줄여 만든 그림(아이콘 파일이 따로 생기면 그걸 씀)
@@ -3562,9 +3587,9 @@ function portraitOf(id) {
   E = PORT[id] = { D, im: {}, lv: 0, t: 0, last: -1, acc: 0, cost: [], P: null, seed: 7 };
   const parts = (PQ.get('pmode') || D.mode) === 'parts' && D.parts, keys = parts ? ['bg', 'petals'].concat(D.parts.order) : ['hero', 'bg', 'petals', 'mw', 'ms']; let left = keys.length;
   for (const k of keys) { if (parts && D.parts.box[k]) { const im = new Image(); im.onload = () => { E.im[k] = im; if (--left === 0) rigInit(E); };
-      im.onerror = () => { E.fail = true; console.warn('원화 부위 그림 없음 → 정지 원화', k); }; im.src = D.dir + 'parts/' + k + '.webp' + (D.parts.ver ? '?v=' + D.parts.ver : ''); continue; }   // ver: 그림을 바꾸면 올려서 캐시된 예전 그림을 안 씀
-    if (parts) { const im = new Image(); im.onload = () => { E.im[k] = im; if (--left === 0) rigInit(E); }; im.onerror = () => { E.fail = true; }; im.src = D.dir + k + '.webp'; continue; } const im = new Image(); im.onload = () => { E.im[k] = im; if (--left === 0) portInit(E); };
-    im.onerror = () => { E.fail = true; console.warn('원화 움직임 그림 없음 → 정지 원화', k); }; im.src = D.dir + k + (k === 'mw' || k === 'ms' ? '.png' : '.webp'); }
+      im.onerror = () => { E.fail = true; console.warn('원화 부위 그림 없음 → 정지 원화', k); }; imgLoad(im, D.dir + 'parts/' + k + '.webp' + (D.parts.ver ? '?v=' + D.parts.ver : '')); continue; }   // ver: 그림을 바꾸면 올려서 캐시된 예전 그림을 안 씀
+    if (parts) { const im = new Image(); im.onload = () => { E.im[k] = im; if (--left === 0) rigInit(E); }; im.onerror = () => { E.fail = true; }; imgLoad(im, D.dir + k + '.webp'); continue; } const im = new Image(); im.onload = () => { E.im[k] = im; if (--left === 0) portInit(E); };
+    im.onerror = () => { E.fail = true; console.warn('원화 움직임 그림 없음 → 정지 원화', k); }; imgLoad(im, D.dir + k + (k === 'mw' || k === 'ms' ? '.png' : '.webp')); }
   return E;
 }
 function portInit(E) {
@@ -3701,11 +3726,11 @@ function portraitCanvas(id) {   // 캐릭터 창에서만 부름: 갱신 시간�
 }
 const ILL = {};
 function illCanvas(src, w, h) {   // 원화: 칸 크기로 한 번만 줄여 둠(줄일 때만 보간, 화면에는 1:1로 그려 보간 끔 유지). 위쪽 맞춤으로 잘라 얼굴이 보이게
-  const key = src + '@' + w + 'x' + h; let E = ILL[key]; if (E) return E.c || null;
+  const key = src + '@' + w + 'x' + h; let E = ILL[key]; if (E) { need(E.rec); return E.c || null; }
   E = ILL[key] = {}; const im = new Image();
   im.onload = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     const k = Math.max(w / im.naturalWidth, h / im.naturalHeight), dw = im.naturalWidth * k; g.drawImage(im, (w - dw) / 2, 0, dw, im.naturalHeight * k); E.c = c; };
-  im.onerror = () => { E.fail = true; console.warn('원화 로드 실패 → 도트 확대', src); }; im.src = src; return null;
+  im.onerror = () => { E.fail = true; console.warn('원화 로드 실패 → 도트 확대', src); }; need(E.rec = imgLoad(im, src)); return null;
 }
 const SKILL_GLYPH = { LINE: '/', CIRCLE: '◯' }, GLYPH_IMG = { weapon: 'glyph_weapon', LINE: 'glyph_slash_d', CIRCLE: 'glyph_circle' };
 const SKILL_IMG = { sword_thrust: 'glyph_iai_flash' }, glyphOf = g => SKILL_IMG[shapeSkill(g, equipBuild().weapon)] || GLYPH_IMG[g];   // 전용 아이콘이 있는 스킬 → 실제 스킬 기준, 나머지는 제스처 아이콘
@@ -3732,7 +3757,7 @@ function drawChar() {   // 캐릭터 창(세로 목업 char.jpg): 일러스트 �
   else { const g = ctx.createLinearGradient(0, IY, 0, IY + IH); g.addColorStop(0, '#f3ead8'); g.addColorStop(1, '#9cc0b4'); ctx.fillStyle = g; ctx.fillRect(IX, IY, IW, IH);
     if (sel.own) drawHeroAt(IX + IW / 2, IY + 120, 640, 0, skinId); else if (!(sk && maPic(mimg(silOf(sel)), IX + IW / 2, IY + 150, 600))) uiText('?', IX + IW / 2, IY + 480, 200, '#4a4555', 'center', true); }
   if (PDBG) { const E = PORT[sel.id]; uiText(!E ? '원화: 없음' : E.fail ? '원화: 못 읽음(정지)' : E.off ? '원화: 정지(재시도 ' + (E.retry || 0) + ')' : '원화: 단계 ' + E.lv + ' · ' + (E.ms || 0).toFixed(1) + 'ms', IX + 300, IY + 770, 24, '#ffe070', 'center', true, 600); }
-  if (sk && MA.img.illust_frame_wide) nine('illust_frame_wide', IX - 4, IY - 4, IW + 8, IH + 8, 64, 24); else { ctx.save(); ctx.strokeStyle = '#c9a35a'; ctx.lineWidth = 6; ctx.strokeRect(IX, IY, IW, IH); ctx.restore(); }
+  if (sk && mimg('illust_frame_wide')) nine('illust_frame_wide', IX - 4, IY - 4, IW + 8, IH + 8, 64, 24); else { ctx.save(); ctx.strokeStyle = '#c9a35a'; ctx.lineWidth = 6; ctx.strokeRect(IX, IY, IW, IH); ctx.restore(); }
   uiTextO(sel.name, IX + 25, IY + 72, 54, sel.own ? '#2a2230' : '#5d5a60', 'left', 9, '#fff');
   if (sel.own) { uiTextO('무기 계열 · ' + sel.weaponType, IX + 25, IY + 125, 32, '#3a3040', 'left', 7, '#fff');
     starRow(sel.star || 1, IX + 25, IY + 140, 46, 'left'); uiTextO('Lv. ' + (sel.lv || 1) + ' / ' + (sel.lvMax || 50), IX + 25, IY + 225, 38, '#2a2230', 'left', 8, '#fff'); }
@@ -3742,14 +3767,14 @@ function drawChar() {   // 캐릭터 창(세로 목업 char.jpg): 일러스트 �
   else uiBtn('use', 495, 205, 180, 72, sel.own ? '주력으로' : '미보유', sel.own ? 'main' : 'off', () => { if (!sel.own) return toast('아직 얻지 못한 캐릭터예요'); SAVE.char = sel.id; SAVE.skin = SAVE.charSkin[sel.id] || 'default'; writeSave(); toast(sel.name + ' 주력'); });
   if (sel.own) {
     const W = SAVE.equip.weapon, A = SAVE.autoSkills || [];
-    const hy = IY + IH - (MA.img.hex_frame ? 136 : 110);   // 육각 틀은 세로로 길어 아래 여백 16px
+    const hy = IY + IH - (mimg('hex_frame') ? 136 : 110);   // 육각 틀은 세로로 길어 아래 여백 16px
     hexIcon(IX + IW - 316, hy, 92, (cx, cy) => { if (!(sk && W && maPic(mitem(W), cx, cy - 34, 68, 68))) uiText(sel.weaponType[0], cx, cy + 14, 36, '#fff', 'center', true); }, 'weapon');
     [0, 1].forEach(j => hexIcon(IX + IW - 212 + j * 104, hy, 92, (cx, cy) => uiText(SKILL_GLYPH[A[j]] || '·', cx, cy + 16, 46, A[j] ? '#fff' : '#5d6a8a', 'center', true), A[j])); }
   hit('illust', IX, IY + 290, IW, IH - 400, null);
   UI.swipe = dir => { if (owned.length < 2) return toast('보유한 캐릭터가 하나예요'); const i = owned.indexOf(sel); UI.charSel = owned[(i + dir + owned.length) % owned.length].id; };
   // 파티원 칸 3개(빈 자리, 편성은 준비 중)
   for (let i = 0; i < 3; i++) { const x = 708 + i * 104, w = 92;
-    if (sk && MA.img.illust_frame_party) nine('illust_frame_party', x - 3, IY - 4, w + 6, IH + 8, 72, 18); else { ctx.fillStyle = '#1b2238'; ctx.fillRect(x, IY, w, IH); ctx.strokeStyle = '#2c3552'; ctx.lineWidth = 4; ctx.strokeRect(x, IY, w, IH); }
+    if (sk && mimg('illust_frame_party')) nine('illust_frame_party', x - 3, IY - 4, w + 6, IH + 8, 72, 18); else { ctx.fillStyle = '#1b2238'; ctx.fillRect(x, IY, w, IH); ctx.strokeStyle = '#2c3552'; ctx.lineWidth = 4; ctx.strokeRect(x, IY, w, IH); }
     uiText('파티원', x + w / 2, IY + 52, 24, '#e8d49a', 'center', true); uiText(String(i + 1), x + w / 2, IY + 108, 46, '#e8d49a', 'center', true);
     if (sk) { ctx.save(); ctx.globalAlpha = 0.3; maPic(mimg('silhouette_locked'), x + w / 2, IY + 190, 420, w - 20); ctx.restore(); }   // 빈 파티원 자리도 사람 자리로 보이게
     uiText('+', x + w / 2, IY + 715, 70, '#c9c2d6', 'center', true);
@@ -3770,7 +3795,7 @@ function drawChar() {   // 캐릭터 창(세로 목업 char.jpg): 일러스트 �
     if (sk) nine(on ? 'card_selected' : (c.own ? 'card_owned' : 'card_locked'), x, y, w, h, 60, 26); else uiBox(x, y, w, h, '#1d1b24', on ? '#e0413a' : '#4a4555', 18, !c.own);
     if (c.own) { drawHeroAt(x + w / 2, y + 40, 230, 0, SAVE.charSkin[c.id]);
       uiTextO('Lv. ' + (c.lv || 1), x + 22, y + 50, 28, '#2a2230', 'left', 6, '#fff'); starRow(c.star || 1, x + w - 22, y + 56, 32, 'right');
-      if (MA.img.hex_frame) hexIcon(x + 18, y + h - 78, 46, () => {}, 'weapon');
+      if (mimg('hex_frame')) hexIcon(x + 18, y + h - 78, 46, () => {}, 'weapon');
       else hexIcon(x + 20, y + h - 92, 72, (cx, cy) => { const W = SAVE.equip.weapon; if (!(sk && W && maPic(mitem(W), cx, cy - 26, 52, 52))) uiText(c.weaponType[0], cx, cy + 12, 30, '#fff', 'center', true); });
       uiText(c.name.replace(/^대태도 /, ''), x + w / 2 + 40, y + h - 34, 34, sk ? INK : '#efedf2', 'center', true, w - 110); }
     else { ctx.save(); ctx.globalAlpha = 0.5; const shown = sk && maPic(mimg(silOf(c)), x + w / 2, y + 28, 196, 200); ctx.restore();   // 잠긴 카드: 글자 위로 오게 칸을 줄이고 옅게
@@ -3812,7 +3837,7 @@ function skillPreview(x, y, w, h, wid, gest) {   // 기술 탭: 콤보 호 + 금
   uiText(GD.weapons[wid].name + ' ' + wi.cyc.length + '타', x + 44, y + 70, 34, GOLD_T, 'left', true); uiText('사거리 ' + wi.range, x + w - 44, y + 70, 34, GOLD_T, 'right', true);
 }
 function drawCharDetail(c) {   // 상세(시안 art/ui_char_detail): 무대 + 모션 칩, 정보·스킨·기술 탭. 탭 바 숨김, 뒤로 = 왼쪽 아래 버튼 또는 왼쪽 끝에서 오른쪽으로 쓸기
-  const sk = UI.skin = UI.paint = MA.ok && DETAIL_PARTS.every(p => PT.img[p]); uiBg(null); topBar();
+  const sk = UI.skin = UI.paint = DETAIL_PARTS.filter(p => !PT.img[p]).length === 0 && MA.ok; uiBg(null); topBar();
   const worn = skinOf(SAVE.charSkin[c.id]), tab = UI.detailTab || 'info', skin = tab === 'skin' && UI.skinSel ? skinOf(UI.skinSel) : worn, back = () => { UI.charView = 'roster'; };
   const T1 = sk ? INK : '#efedf2', T2 = sk ? INK2 : '#a8a2b2', panel = (name, x, y, w, h, stroke, dash) => sk ? nine(name, x, y, w, h) : uiBox(x, y, w, h, '#1d1b24', stroke || '#4a4555', 18, dash);
   UI.swipe = (dir, D) => { if (dir < 0 && D.x0 < 80) back(); };
@@ -4019,7 +4044,23 @@ function kickXform(sx, sy) {   // 플레이어 기준 확대 + 공격 방향으�
   if (z === 1) { ctx.translate(dx, dy); return; }
   ctx.translate(dx + P.x, dy + P.y); ctx.scale(z, z); ctx.translate(-P.x, -P.y);
 }
+const prepHold = () => PREP.on || (app === 'play' && PREP.G !== G);   // 준비 화면이 떠 있거나, 새 전투의 그림 확인(첫 그리기)이 아직이면 게임 시간·입력을 멈춤
+/* 준비 화면: 이 화면에 필요한 그림이 아직 오는 중이면 덮는다. 전투는 시작할 때만(도중에는 안 덮음). STALL초 동안 하나도 안 오거나 LIMIT초를 넘기면 풀고 대체 그림으로 */
+function prepCheck() {
+  PREP.draw = false; const w = PREP.need.filter(waiting);
+  if (!w.length || (app === 'play' && PREP.G === G)) { PREP.on = false; if (app === 'play') { PREP.G = G; if (PREP.snd) { PREP.snd = false; SFX.wave(); } } return; }
+  if (!PREP.on) Object.assign(PREP, { on: true, max: 0, t: 0, idle: 0 });
+  if (PREP.idle > PREP.STALL || PREP.t > PREP.LIMIT) { w.forEach(r => { r.late = true; }); console.warn('그림을 기다리다 멈춤 → 대체 그림', w.length); }
+  PREP.max = Math.max(PREP.max, w.length); drawPrep(1 - w.length / PREP.max);
+}
+function drawPrep(k) {
+  UI.hold = null; UI.btns = []; UI.swipe = UI.swipeDown = UI.scrollRect = null; ctx.globalAlpha = 1; uiBg(null, '-');
+  if (SCREENS[app] && app !== 'lobby') { uiText('뒤로', 190, 2055, 44, '#b9b4c6', 'center', true); hit('back', 40, 1940, 300, 200, () => goScreen('lobby')); }   // 읽는 중에도 대기실로 나갈 수 있음
+  uiText('준비 중', 540, 1130, 56, '#efedf2', 'center', true); ctx.fillStyle = '#2a2733'; ctx.fillRect(290, 1190, 500, 10); ctx.fillStyle = '#c9a35a'; ctx.fillRect(290, 1190, 500 * k, 10);
+  if (PREP.t > 8) uiText('네트워크가 느려 그림을 받고 있어요', 540, 1270, 32, '#a8a2b2', 'center');
+}
 function render() {
+  PREP.need.length = 0; PREP.draw = true;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
   const k = view.scale * view.dpr;
@@ -4027,7 +4068,7 @@ function render() {
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, L.W, L.H); ctx.clip();
   ctx.imageSmoothingEnabled = false;
   UI.btns = []; UI.swipe = UI.swipeDown = UI.scrollRect = null; UI.skin = false; UI.paint = false; UI.pbtn = false;
-  if (SCREENS[app]) { SCREENS[app](); drawToast(); if (debug) drawDebug(); ctx.restore(); return; }
+  if (SCREENS[app]) { SCREENS[app](); drawToast(); prepCheck(); if (debug) drawDebug(); ctx.restore(); return; }
   let sx = 0, sy = 0;
   if (G.shakeT > 0) { const a = G.shakeAmp * (G.shakeT / CONFIG.shake.decay); sx = rand(-a, a); sy = rand(-a, a); }
   BASE_T = ctx.getTransform();
@@ -4044,9 +4085,11 @@ function render() {
     ctx.fillStyle = g; ctx.fillRect(0, 0, L.W, L.H);
   }
   if (whiteFrames > 0) { whiteFrames--; ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillRect(0, 0, L.W, L.H); }
-  drawOverlay();
+  if (app === 'title') { PREP.draw = PREP.on = false; if (PREP.need.length) uiBg(null, '-'); }   // 타이틀은 바로 띄우고, 뒤 전투 장면은 그림이 다 오면 보임
+  drawOverlay(); if (PREP.G === G) PREP.need.length = 0;   // 이미 시작한 전투의 배경은 일시정지·결과 화면을 막지 않음
   if (app === 'pause') drawPause(); else if (app === 'over' || app === 'clear') drawResult();
-  drawToast();
+  drawToast(); if (app === 'play') PT.img.toast_pill;   // 전투 중 처음 뜰 알림 칸도 시작 전에 준비
+  if (app !== 'title') prepCheck();
   if (debug) drawDebug();
   ctx.restore();
 }
@@ -4057,6 +4100,7 @@ function frame(now) {
   if (RUN.pend) runPend();
   const rdt = Math.min(CONFIG.sim.maxFrameDt, Math.max(0, (now - lastT) / 1000)); lastT = now;
   fpsAcc += rdt; fpsN++; if (fpsAcc >= 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
+  if (prepHold()) { PREP.t += rdt; PREP.idle += rdt; UI.t += rdt; render(); requestAnimationFrame(frame); return; }   // 준비 동안 전투·결과·알림·배너 시간은 모두 멈춤
   if (app === 'play') {
     kickTick(rdt);
     updateCharge(stroke, now);
@@ -4081,7 +4125,9 @@ function frame(now) {
   render();
   requestAnimationFrame(frame);
 }
-newGame();
+newGame(); menuBgImg(curStage().zone);
+{ const z = JSON.stringify(GD.zones[curStage().zone] || 0); for (const k in GD.bgImages.items) if (z.includes('"' + k + '"') || z.includes('img:' + k)) { bgImg(k); if (BGI[k]) BGI[k].rec.pri = 0.6; } }   // 지금 스테이지 구역의 전투 배경은 메뉴에 있는 동안 미리 읽음
+IMQ.live = true; imgPump();   // 그림 목록이 다 모인 뒤 순서대로 읽기 시작
 requestAnimationFrame(frame);
 </script>
 </body>
