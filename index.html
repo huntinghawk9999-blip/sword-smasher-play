@@ -3242,9 +3242,9 @@ function drawChar() {   // 캐릭터 창(세로 목업 char.jpg): 일러스트 �
   const IX = 75, IY = 185, IW = 615, IH = 785, ill = sel.own && sel.illust && illCanvas(sel.illust, IW, IH);
   const anim = sel.own && portraitCanvas(sel.id);
   if (anim) { ctx.save(); ctx.imageSmoothingEnabled = false; ctx.drawImage(anim, IX, IY); ctx.restore(); } else if (ill) ctx.drawImage(ill, IX, IY);
-  if (PDBG) { const E = PORT[sel.id]; uiText(!E ? '원화: 없음' : E.fail ? '원화: 못 읽음(정지)' : E.off ? '원화: 정지(재시도 ' + (E.retry || 0) + ')' : '원화: 단계 ' + E.lv + ' · ' + (E.ms || 0).toFixed(1) + 'ms', IX + 300, IY + 770, 24, '#ffe070', 'center', true, 600); }
   else { const g = ctx.createLinearGradient(0, IY, 0, IY + IH); g.addColorStop(0, '#f3ead8'); g.addColorStop(1, '#9cc0b4'); ctx.fillStyle = g; ctx.fillRect(IX, IY, IW, IH);
     if (sel.own) drawHeroAt(IX + IW / 2, IY + 120, 640, 0, skinId); else if (!(sk && maPic(mimg(silOf(sel)), IX + IW / 2, IY + 150, 600))) uiText('?', IX + IW / 2, IY + 480, 200, '#4a4555', 'center', true); }
+  if (PDBG) { const E = PORT[sel.id]; uiText(!E ? '원화: 없음' : E.fail ? '원화: 못 읽음(정지)' : E.off ? '원화: 정지(재시도 ' + (E.retry || 0) + ')' : '원화: 단계 ' + E.lv + ' · ' + (E.ms || 0).toFixed(1) + 'ms', IX + 300, IY + 770, 24, '#ffe070', 'center', true, 600); }
   if (sk && MA.img.illust_frame_wide) nine('illust_frame_wide', IX - 4, IY - 4, IW + 8, IH + 8, 64, 24); else { ctx.save(); ctx.strokeStyle = '#c9a35a'; ctx.lineWidth = 6; ctx.strokeRect(IX, IY, IW, IH); ctx.restore(); }
   uiTextO(sel.name, IX + 25, IY + 72, 54, sel.own ? '#2a2230' : '#5d5a60', 'left', 9, '#fff');
   if (sel.own) { uiTextO('무기 계열 · ' + sel.weaponType, IX + 25, IY + 125, 32, '#3a3040', 'left', 7, '#fff');
