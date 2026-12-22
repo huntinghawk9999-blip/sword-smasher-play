@@ -1,0 +1,26 @@
+{
+ "generator": "PixelLab v2 /animate-with-text-v3",
+ "source": "art/lobby_idle/lobby_idle_dot_v1.png (Gemini dot, nearest-neighbor to 192)",
+ "frameWidth": 192,
+ "frameHeight": 192,
+ "anchor": {
+  "x": 96,
+  "y": 188
+ },
+ "render": {
+  "imageSmoothingEnabled": false
+ },
+ "sheets": {
+  "idle": {
+   "file": "lobby_idle.png",
+   "frames": 9,
+   "fps": 8,
+   "loop": true,
+   "directions": [
+    "south"
+   ],
+   "note": "frame 0 = input dot; petals are baked into frames 3-8"
+  }
+ },
+ "seed": 7301
+}
