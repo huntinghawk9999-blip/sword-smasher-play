@@ -2974,7 +2974,8 @@ function equipItem(id, slotKey) {   // 장신구는 같은 걸 두 칸에 못 �
 function drawSheetBase(y0, close) {   // 아래에서 올라오는 시트: 바깥을 누르거나 아래로 쓸면 닫힘
   UI.btns.length = 0; hit('sheetClose', 0, 0, L.W, L.H, close); UI.swipeDown = close;
   ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, L.W, L.H);
-  if (UI.skin) { const ix = UI.paint && PT.img.panel_sheet ? 8 : 0; nine('panel_sheet', ix, y0, L.W - ix * 2, L.H - y0 + 40, 60, 30); maPic(mimg('sheet_handle'), 540, y0 + 8, 40, 180); }
+  if (UI.skin) { const ix = UI.paint && PT.img.panel_sheet ? 8 : 0; if (ix) { ctx.fillStyle = '#141a2b'; ctx.fillRect(0, y0 + 140, ix, L.H); ctx.fillRect(L.W - ix, y0 + 140, ix, L.H); }   // 들여 그린 양옆 틈(매듭 아래)만 가림
+    nine('panel_sheet', ix, y0, L.W - ix * 2, L.H - y0 + 40, 60, 30); maPic(mimg('sheet_handle'), 540, y0 + 8, 40, 180); }
   else { uiBox(0, y0, L.W, L.H - y0 + 40, '#25222e', '#6a6478', 40); ctx.fillStyle = '#e0413a'; roundRect(440, y0 + 20, 200, 12, 6); ctx.fill(); }
   hit('sheet', 0, y0, L.W, L.H - y0, null);
 }
@@ -3108,7 +3109,7 @@ function drawGearSheet(id) {   // 장비 상세 시트: 수치·궤적 비교, �
   else { uiBox(40, 960, 200, 200, '#1d1b24', rarCol(it)); uiText({ weapon: '무기', armor: '방어구', accessory: '장신구' }[it.slot], 140, 1075, 40, rarCol(it), 'center', true); }
   uiText((GD.rarity[it.rarity] || {}).name + ' · ' + it.name, 270, 1030, 44, rarCol(it), 'left', true, 610);
   uiText('강화 ' + (it.lv || 0) + ' / ' + GP.upgrade.max + ' · ' + (eqK ? GD.slots.find(x => x.key === eqK).name + '에 장착 중' : '미장착'), 270, 1090, 30, '#a8a2b2', 'left', false, 610);
-  uiBtn('lock', 900, 980, 140, 100, lock ? '🔒' : '잠금', lock ? 'on' : 'sub', () => { SAVE.locked = lock ? SAVE.locked.filter(x => x !== id) : SAVE.locked.concat(id); writeSave(); toast(lock ? '잠금 해제' : '잠금 · 분해·추천에서 보호'); });
+  uiBtn('lock', 875, 980, 140, 100, lock ? '🔒' : '잠금', lock ? 'on' : 'sub', () => { SAVE.locked = lock ? SAVE.locked.filter(x => x !== id) : SAVE.locked.concat(id); writeSave(); toast(lock ? '잠금 해제' : '잠금 · 분해·추천에서 보호'); });
   const wpn = it.slot === 'weapon', tab = wpn ? UI.cmpTab : 'stat';
   uiBtn('cmpStat', 40, 1190, 490, 80, '수치 비교', tab === 'stat' ? 'cy' : 'sub', () => { UI.cmpTab = 'stat'; });
   uiBtn('cmpArc', 550, 1190, 490, 80, '궤적 비교', !wpn ? 'off' : (tab === 'arc' ? 'cy' : 'sub'), () => wpn ? (UI.cmpTab = 'arc') : toast('궤적 비교는 무기만 있어요'));
@@ -3140,7 +3141,7 @@ function drawGearSheet(id) {   // 장비 상세 시트: 수치·궤적 비교, �
 const charOf = id => GD.ui.characters.find(c => c.id === id);
 /* 원화 움직임: 원화 832×1216을 칸(615×785, 폭 맞춤·위쪽 맞춤)으로 셰이더에서 휘게 그림. 가중치(mw: 머리 r·옷 g·가슴 b)가 0인 얼굴·손·칼·다리는 그대로.
    원화에 그려져 있던 꽃잎은 오려 낸 판(petals.webp)으로 따로 날림. 캐릭터 창이 그려질 때만 갱신, 못 읽거나 느리면 정지 원화 */
-const PORT = {};
+const PORT = {}, PQ = new URLSearchParams(location.search), PLV = PQ.get('plv'), PDBG = PQ.has('pdbg');   // 주소로 단계 고정·표시(폰 확인용)
 function portraitOf(id) {
   const D = GD.ui.portrait && GD.ui.portrait[id]; if (!D) return null;
   let E = PORT[id]; if (E) return E.fail ? null : E;
@@ -3197,14 +3198,19 @@ function portRender(E, t) {   // 한 장 그리기(칸 크기). 단계 1이면 �
   if (on.petal) portPetals(E, g, false); g.drawImage(E.glc, 0, 0, 615, 785); if (on.petal) portPetals(E, g, true);
 }
 function portraitCanvas(id) {   // 캐릭터 창에서만 부름: 갱신 시간이 되면 한 장 새로 그림. 못 쓰면 null → 정지 원화
-  const E = portraitOf(id); if (!E || !E.ok || E.off) return null;
+  const E = portraitOf(id); if (!E || !E.ok || PLV === 'still') return null;
+  const PF = GD.ui.portraitPerf, now = UI.t;
+  if (E.off) { if (E.retry >= PF.retries || now < E.offUntil) return null; E.off = false; E.lv = PF.fps.length - 1; E.retry++; E.warm = 0; E.cost = []; console.warn('원화 움직임 다시 시도 → 단계 ' + E.lv); }
+  if (PLV === '0' || PLV === '1') E.lv = +PLV;
   if (document.hidden) return E.last >= 0 ? E.out : null;   // 백그라운드: 갱신 안 함
-  const PF = GD.ui.portraitPerf, now = UI.t, dt = E.last < 0 ? 0 : Math.min(.1, now - E.last);
+  if (E.last >= 0 && now - E.last > .5) { E.warm = 0; E.cost = []; }   // 창을 다시 열면 처음 몇 장은 재지 않음(열 때 잠깐 느린 구간)
+  const dt = E.last < 0 ? 0 : Math.min(.1, now - E.last);
   if (E.last >= 0 && dt < 1 / PF.fps[E.lv] - 1e-3) return E.out;
   E.last = now; E.t += dt; if (E.D.on.petal) portStep(E, dt, E.t);
   const t0 = performance.now(); portRender(E, E.t); const c = performance.now() - t0;
+  E.ms = c; if ((E.warm = (E.warm || 0) + 1) <= PF.warmup || PLV) return E.out;
   E.cost.push(c); if (E.cost.length >= PF.window) { const avg = E.cost.reduce((a, b) => a + b, 0) / E.cost.length; E.cost = [];
-    if (avg > PF.budgetMs) { E.lv++; console.warn('원화 움직임 느림(' + avg.toFixed(1) + 'ms) → 단계 ' + E.lv); if (E.lv >= PF.fps.length) { E.off = true; return null; } } }
+    if (avg > PF.budgetMs) { E.lv++; console.warn('원화 움직임 느림(' + avg.toFixed(1) + 'ms) → 단계 ' + E.lv); if (E.lv >= PF.fps.length) { E.off = true; E.offUntil = now + PF.retrySec; E.retry = E.retry || 0; return null; } } }
   return E.out;
 }
 const ILL = {};
@@ -3236,6 +3242,7 @@ function drawChar() {   // 캐릭터 창(세로 목업 char.jpg): 일러스트 �
   const IX = 75, IY = 185, IW = 615, IH = 785, ill = sel.own && sel.illust && illCanvas(sel.illust, IW, IH);
   const anim = sel.own && portraitCanvas(sel.id);
   if (anim) { ctx.save(); ctx.imageSmoothingEnabled = false; ctx.drawImage(anim, IX, IY); ctx.restore(); } else if (ill) ctx.drawImage(ill, IX, IY);
+  if (PDBG) { const E = PORT[sel.id]; uiText(!E ? '원화: 없음' : E.fail ? '원화: 못 읽음(정지)' : E.off ? '원화: 정지(재시도 ' + (E.retry || 0) + ')' : '원화: 단계 ' + E.lv + ' · ' + (E.ms || 0).toFixed(1) + 'ms', IX + 300, IY + 770, 24, '#ffe070', 'center', true, 600); }
   else { const g = ctx.createLinearGradient(0, IY, 0, IY + IH); g.addColorStop(0, '#f3ead8'); g.addColorStop(1, '#9cc0b4'); ctx.fillStyle = g; ctx.fillRect(IX, IY, IW, IH);
     if (sel.own) drawHeroAt(IX + IW / 2, IY + 120, 640, 0, skinId); else if (!(sk && maPic(mimg(silOf(sel)), IX + IW / 2, IY + 150, 600))) uiText('?', IX + IW / 2, IY + 480, 200, '#4a4555', 'center', true); }
   if (sk && MA.img.illust_frame_wide) nine('illust_frame_wide', IX - 4, IY - 4, IW + 8, IH + 8, 64, 24); else { ctx.save(); ctx.strokeStyle = '#c9a35a'; ctx.lineWidth = 6; ctx.strokeRect(IX, IY, IW, IH); ctx.restore(); }

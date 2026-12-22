@@ -284,7 +284,7 @@ window.GAME_DATA = {
       on: { petal: true, cloth: true, hair: true, bust: true },
       amp: { hair: 12, hairY: 0.45, cloth: 10, clothY: 0.55, bust: 3.3, bustX: 0.9, breath: 4.0, lag: 0.22 },
       petals: [[529, 94, 16], [348, 157, 10], [241, 189, 23], [603, 205, 49], [602, 258, 19], [716, 271, 20], [631, 293, 17], [711, 398, 18], [151, 422, 16], [95, 440, 46], [741, 452, 16], [138, 479, 30], [789, 587, 45], [709, 620, 23], [686, 617, 10], [109, 638, 29], [88, 656, 9], [651, 920, 50], [112, 984, 54], [651, 983, 26], [587, 999, 32], [630, 1007, 13], [132, 1018, 17], [177, 1040, 29], [503, 1095, 16]] } },
-    portraitPerf: { fps: [30, 20], scale: [1, 0.5], budgetMs: 7, window: 20 },   // 단계 0 → 1(해상도 절반·20fps) → 정지 그림. 그리기 평균이 budget을 넘으면 한 단계 내림
+    portraitPerf: { fps: [30, 20], scale: [1, 0.5], budgetMs: 7, window: 20, warmup: 12, retrySec: 8, retries: 2 },   // 단계 0 → 1(해상도 절반·20fps) → 정지 그림. 창을 연 직후 warmup장은 재지 않음, 정지로 내려가도 retrySec 뒤 단계 1로 retries번 다시 시도. 주소 ?plv=0|1|still 고정, ?pdbg 단계 표시
     characters: [ { id: 'heroine', name: '흑련', weaponType: '대태도', skins: ['default', 'crimson'], own: true, lv: 1, lvMax: 50, star: 1,
                     illust: 'assets/concepts/main_character/odachi_female_final_i2i_s55_107212499.png' },
                   { id: 'hero_m', name: '남자 주인공', from: '준비 중' } ],
