@@ -265,14 +265,19 @@ window.GAME_DATA = {
     //   sheet: lobby_idle_v2.json 값을 옮겨 둠(file:// 로 열어도 fetch 없이 읽게). 시트를 바꾸면 이 값만 맞추면 됨
     lobbyIdle: { sheet: { file: 'assets/sprites/pixellab_hero/lobby_idle/v2/lobby_idle_v2.png', frameWidth: 192, frameHeight: 192, anchor: { x: 96, y: 188 }, frames: 9, fps: 8 }, figTop: 12, dropLast: true, pingpong: false,   // 2판(2026-12-22 사용자 교체): 마지막 프레임 = 첫 자세라 빼고 순방향 반복. 1판은 lobby_idle.png + pingpong: true
                  // stage: 무대별 [발 y, 키 px, 무대 안쪽 아래 y]. A안 시안 비율(캐릭터 키 = 무대 안쪽 높이의 장비 76%·캐릭터 모음 64%, 발 = 90%대). floor: 바닥 쪽 따뜻한 그늘(on = 쓰는 무대, 시안은 장비 화면만. 색, 높이 px), 바닥 타일 부품이 오면 교체
-                 stage: { gear: [706, 420, 735], roster: [844, 440, 875], floor: { on: [], color: '150,110,60', h: 250, alpha: 0.38 } },
+                 stage: { gear: [706, 420, 735], roster: [844, 440, 875], band: [384, 196, 390], illust: [960, 190, 970], floor: { on: [], color: '150,110,60', h: 250, alpha: 0.38 } },
                  // deco: A안 무대 부품(assets/ui/menu_a, 2026-12-22). floor = 돌바닥 쓰는 무대, floorH 높이, fadeX·fadeY = 좌우·위 가장자리가 사라지는 비율, knots = 붉은 매듭 쓰는 무대, knotSize px(시안 비율 80 안팎)
                  deco: { floor: ['gear'], floorH: 238, fadeX: 0.28, fadeY: 0.35, floorAlpha: 1, knots: ['roster'], knotSize: 66 },
                  bust: { on: false,   /* 1판 확정으로 끔(코드는 남김) */ amp: 1.5, period: 'loop', lag: 0.15, rect: [82, 80, 36, 20] } },
-    bagFilters: [['all', '전체'], ['weapon', '무기'], ['armor', '방어구'], ['accessory', '장신구'], ['material', '재료']],
+    // 아이템 창(세로 목업 2026-12-22): 분류 탭 + 오른쪽 세로 필터 줄. icon = 필터 칸 그림(전용 아이콘 부품이 오면 교체)
+    bagCats: [['gear', '장비'], ['material', '재료'], ['consume', '소모품']],
+    bagFilters: [['all', '전체'], ['weapon', '무기', 'item_odachi_basic'], ['armor', '방어구', 'item_cloth_armor'], ['accessory', '장신구', 'item_iron_ring'], ['lock', '잠금', 'icon_lock']],
+    bulkMax: 20,   // 분해 목록 최대 개수
     tabs: [['char', '캐릭터'], ['bag', '장비'], ['lobby', '출격'], ['gacha', '뽑기'], ['quest', '도전']],
     // 캐릭터 모음: own 없는 칸은 실루엣 + 획득처. 장비는 계정 공용 4칸. skins는 GD.skins 키
-    characters: [ { id: 'heroine', name: '대태도 여검사', weaponType: '대태도', skins: ['default', 'crimson'], own: true },
+    // lv·lvMax·star: 캐릭터 창 표시용(올리는 방법은 추후 결정). illust: 캐릭터 창 일러스트(없으면 도트 확대)
+    characters: [ { id: 'heroine', name: '대태도 여검사', weaponType: '대태도', skins: ['default', 'crimson'], own: true, lv: 1, lvMax: 50, star: 1,
+                    illust: 'assets/concepts/main_character/odachi_female_final_i2i_s55_107212499.png' },
                   { id: 'hero_m', name: '남자 주인공', from: '준비 중' } ],
     rosterSlots: 6,
     gearSorts: [['rarity', '등급순'], ['lv', '강화순'], ['new', '최근 획득순']],
