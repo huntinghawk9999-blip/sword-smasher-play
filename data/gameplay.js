@@ -151,6 +151,9 @@ window.GAME_DATA = {
     audio: { compThreshold: -18, compRatio: 4, compAttack: 0.003, compRelease: 0.12, maxVoices: 12, voiceLife: 0.3, pitchJitter: 0.04 }
   },
   basicAttack: { enabled: true, aim: 'target-in-area', skillCancelsWindup: true, grade: 'C', showArea: 'engaged' },
+  // 기본공격 카메라 밀기·복귀(가안 2026-12-22, 기획 B안). 그리기 전용·실제 시간. push/zoom/ret는 [헛스윙, 적중], 3타는 밀기 없이 살짝 물러남
+  camKick: { lead: 0.04, pushTime: 0.06, margin: 144, maxPush: 80, zoomMin: 0.96, zoomMax: 1.08, repeatWin: 0.8, repeatMul: 0.5, autoMul: 0.6, levels: [1, 0.5, 0],
+    hits: [{ pull: -12, push: [30, 46], zoom: [1.02, 1.04], ret: [0.20, 0.28] }, { pull: 0, push: [16, 16], zoom: [1, 1], ret: [0.16, 0.20] }, { pull: 0, push: [0, 0], zoom: [0.97, 0.97], ret: [0.20, 0.24] }] },
 
   // ---------- 이동 (방향키 = 카메라/월드 이동, 캐릭터 화면 좌표는 고정) ----------
   move: {
