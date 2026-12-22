@@ -812,6 +812,34 @@ function endStroke(cancelled) {
 }
 
 /* ============================== 제스처 인식층 ============================== */
+/* 모양 인식기(기획 시험용 plan/gesture-shape/shape.js를 그대로 옮김, 2026-12-22). shapeRec(points) → {id: LINE|O|V|Z|ZM|O2|FAIL, dir}
+   게임에서는 기존 인식기가 직선·원으로 못 본 획에만 써서 꺾임(V)·지그재그(Z·역Z = ZIG)를 고른다 */
+const shapeRec = (() => {
+const R2D=180/Math.PI,wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),ang=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x),dist=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
+const C={two:false,minLen:140,close:.5,aspect:.35,circleMin:250,circle2:[560,900],straight:.85,bend:[55,163],bendFull:235,revMax:60,arm:.22,dp:.10,merge:35,corner:75,trim:.17,par:50,seg:.15};
+const plen=p=>{let s=0;for(let i=1;i<p.length;i++)s+=dist(p[i-1],p[i]);return s};
+function resample(p,n){const L=plen(p),out=[{x:p[0].x,y:p[0].y}];let k=1,acc=0;for(let i=1;i<n-1;i++){const t=L*i/(n-1);while(k<p.length-1&&acc+dist(p[k-1],p[k])<t){acc+=dist(p[k-1],p[k]);k++}const d=dist(p[k-1],p[k])||1,f=Math.min(1,(t-acc)/d);out.push({x:p[k-1].x+(p[k].x-p[k-1].x)*f,y:p[k-1].y+(p[k].y-p[k-1].y)*f})}const e=p[p.length-1];out.push({x:e.x,y:e.y});return out}
+function dseg(p,a,b){const vx=b.x-a.x,vy=b.y-a.y,l=vx*vx+vy*vy;let t=l?((p.x-a.x)*vx+(p.y-a.y)*vy)/l:0;t=Math.max(0,Math.min(1,t));return Math.hypot(p.x-a.x-t*vx,p.y-a.y-t*vy)}
+function dp(p,e){const k=p.map(()=>false);k[0]=k[p.length-1]=true;const s=[[0,p.length-1]];while(s.length){const[a,b]=s.pop();let m=-1,mi=0;for(let i=a+1;i<b;i++){const d=dseg(p[i],p[a],p[b]);if(d>m){m=d;mi=i}}if(m>e){k[mi]=true;s.push([a,mi],[mi,b])}}return p.filter((_,i)=>k[i])}
+function shape(raw){const F=w=>({id:'FAIL',why:w,dir:null});if(raw.length<2)return F('short');const L=plen(raw);if(L<C.minLen)return F('short');
+  const p=resample(raw,64);let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const q of p){x0=Math.min(x0,q.x);x1=Math.max(x1,q.x);y0=Math.min(y0,q.y);y1=Math.max(y1,q.y)}
+  const big=Math.max(x1-x0,y1-y0),small=Math.min(x1-x0,y1-y0),s=p[0],e=p[63],net=dist(s,e);
+  const sm=p.map((_,i)=>{let x=0,y=0,c=0;for(let j=Math.max(0,i-2);j<=Math.min(63,i+2);j++){x+=p[j].x;y+=p[j].y;c++}return{x:x/c,y:y/c}}),q=resample(sm,24);
+  const turn=(a,b)=>{let r=0,P=0,N=0;for(let i=a+2;i<=b;i++){const d=wrap(ang(q[i-1],q[i])-ang(q[i-2],q[i-1]));r+=d;d>0?P+=d:N-=d}return[Math.abs(r)*R2D,Math.min(P,N)*R2D]},[rot,rev]=turn(0,23);
+  /* 원: 거의 닫혔거나(긴 변의 절반) 한쪽으로 많이 돌았을 때. 삼각·사각도 닫힌 도형이라 원으로 받음 */
+  if((net/big<=C.close&&rot>=C.circleMin-20)||(rot>=C.circleMin&&net/big<=.8)){if(small/big<C.aspect)return F('flat');if(rev>C.revMax)return F('noisy');
+    if(C.two){if(rot>=C.circle2[0]&&rot<=C.circle2[1])return{id:'O2',dir:null,rot};if(rot>=520)return F('gap')}
+    return{id:'O',dir:null,rot}}
+  if(net/L>=C.straight)return{id:'LINE',dir:ang(s,e)};
+  {const c0=3,c1=20,[cr,cv]=turn(c0,c1);if(rot<C.bendFull&&cr>=C.bend[0]&&cr<=C.bend[1]&&cv<=35){const a=q[c0],b=q[c1];let m=-1,mi=0;for(let i=1;i<63;i++){const d=dseg(p[i],a,b);if(d>m){m=d;mi=i}}if(Math.min(mi,63-mi)/63<C.arm)return F('arm');
+    const ka=p[mi],u=ang(p[5],ka),v=ang(p[58],ka);if(Math.abs(wrap(u-v))*R2D<180-C.bend[1])return F('back');return{id:'V',dir:Math.atan2(Math.sin(u)+Math.sin(v),Math.cos(u)+Math.cos(v)),turn:cr}}}
+  let v=dp(p,C.dp*Math.hypot(x1-x0,y1-y0)),ch=true;while(ch&&v.length>2){ch=false;for(let i=1;i<v.length-1;i++)if(Math.abs(wrap(ang(v[i],v[i+1])-ang(v[i-1],v[i])))*R2D<C.merge){v.splice(i,1);ch=true;break}}
+  const sl=i=>dist(v[i],v[i+1]);while(v.length>4&&sl(0)<C.trim*L)v.shift();while(v.length>4&&sl(v.length-2)<C.trim*L)v.pop();
+  while(v.length===5&&Math.min(sl(0),sl(3))<.24*L){sl(0)<sl(3)?v.shift():v.pop()}
+  if(v.length===3&&rot<C.bendFull+40){const l0=sl(0),l1=sl(1),t=Math.abs(wrap(ang(v[1],v[2])-ang(v[0],v[1])))*R2D;if(Math.min(l0,l1)>=C.arm*L&&t>=C.bend[0]&&t<=C.bend[1]){const u=ang(v[0],v[1]),w=ang(v[2],v[1]);return{id:'V',dir:Math.atan2(Math.sin(u)+Math.sin(w),Math.cos(u)+Math.cos(w)),turn:t}}}
+  if(v.length===4){const a=ang(v[0],v[1]),b=ang(v[1],v[2]),c=ang(v[2],v[3]),t1=wrap(b-a)*R2D,t2=wrap(c-b)*R2D;if(Math.abs(t1)<C.corner||Math.abs(t2)<C.corner||t1*t2>0)return F('corner');if(Math.min(sl(0),sl(1),sl(2))<C.seg*L)return F('seg');if(Math.abs(wrap(c-a))*R2D>C.par)return F('parallel');return{id:t1>0?'Z':'ZM',dir:c}}
+  return F('unclear')}
+return shape; })();
 // 입력층이 모은 패드 샘플({x,y})만 받아 추상 ID를 낸다: H_LINE(ㅡ) / DIAG(/) / CIRCLE(o) / FAIL. 스킬·데미지는 모른다.
 function recognizeGesture(samples, cfg) {
   const n = samples.length, out = { id: 'FAIL', reason: 'short', variant: null, length: 0, net: 0, straight: 0, rotDeg: 0, closure: 1, aspect: 0, angle: 0, diam: 0 };
@@ -837,12 +865,15 @@ function recognizeGesture(samples, cfg) {
   if (out.rotDeg >= C.minRotationDeg && out.closure <= C.maxClosure && out.aspect >= C.minAspect && big >= C.minDiam && big <= C.maxDiam) return res('CIRCLE');
   if (out.straight >= cfg.line.minStraightness && net >= cfg.line.minNet) {
     if (out.angle <= cfg.horizontal.maxAngle) return res('H_LINE');
+    if (cfg.line.anyAngle && out.angle < cfg.diag.minAngle) return res('DIAG', null, dx * dy < 0 ? '/' : '\\');   // 가로·사선 사이 틈도 직선
     if (out.angle >= cfg.diag.minAngle && out.angle <= cfg.diag.maxAngle) {
       const slash = dx * dy < 0;   // 화면 y는 아래가 + → 우상↗/좌하↙ = '/'
       return (slash || cfg.diag.allowBackslash) ? res('DIAG', null, slash ? '/' : '\\') : res('FAIL', 'backslash');
     }
-    if (out.angle > cfg.diag.maxAngle) return res('FAIL', 'vertical');
+    if (out.angle > cfg.diag.maxAngle && cfg.line.anyAngle) return res('DIAG', null, '|');
+    if (out.angle > cfg.diag.maxAngle && !cfg.shapes) return res('FAIL', 'vertical');
   }
+  if (cfg.shapes) { const sh = shapeRec(samples); if (sh.id === 'V' || sh.id === 'Z' || sh.id === 'ZM') { out.dir = sh.dir; return res(sh.id === 'V' ? 'V' : 'ZIG', null, sh.id); } }   // 꺾임: 뾰족한 끝 방향, 지그재그: 마지막 획 방향
   return res('FAIL', 'ambiguous');
 }
 
@@ -879,7 +910,9 @@ function updateTarget(dt) {
 }
 
 /* ============================== 스킬 실행층 ============================== */
-function skillName(gid) { const id = GD.weapons[G.build.weapon].gestureMap[gid]; return id ? GD.skills[id].name : ''; }
+const shapeOf = gid => gid === 'H_LINE' || gid === 'DIAG' ? 'LINE' : gid;   // ㅡ·/·세로 = 같은 직선
+function shapeSkill(gid) { const k = shapeOf(gid), M = GD.input.shapeSkills || {}; const W = GD.weapons[G.build.weapon].gestureMap, sid = k in M ? M[k] : (W[gid] || W[k]); return sid && GD.skills[sid] ? sid : null; }
+function skillName(gid) { const id = shapeSkill(gid); return id ? GD.skills[id].name : ''; }
 // 제스처 → 장착 무기 매핑 → 스킬. 캐릭터는 고정 좌표(G.pl)에서 움직이지 않는다.
 // 판정: 실제로 그린 제스처 궤적을 무기 히트박스 데이터(weapons.*.hitbox[제스처])로 늘려 캐릭터 앞(원형은 캐릭터 둘레)에 놓고,
 // 그 궤적 띠 안의 적을 전부 벤다. 안에 적이 없으면 헛스윙. 같은 적은 스윙당 hits회까지만(hitInterval 간격).
@@ -921,16 +954,21 @@ function stepHitbox(H) {   // 히트박스 안 적 전부 타격(스윙당 hits�
   return res.length;
 }
 function castGesture(g, m, pts) {
-  const W = GD.weapons[G.build.weapon], skillId = W.gestureMap[g.id];
-  if (!skillId) return null;
-  const sk = GD.skills[skillId], hb = W.hitbox[g.id];
+  const W = GD.weapons[G.build.weapon], shape = shapeOf(g.id), skillId = shapeSkill(g.id);
+  if (!skillId) return null;   // 빈칸(꺾임·지그재그 등): 아무 일도 안 일어남
+  const drawn = pts && pts.length >= 2;   // 그은 획이면 모양이 방향을 정함: 직선 = 시작점→끝점, 꺾임·지그재그 = 인식기 방향, 원 = 없음. 버튼·AUTO는 고정 방향/자동 조준 상대
+  const lineAng = !drawn ? null : shape === 'LINE' ? Math.atan2(pts[pts.length - 1].y - pts[0].y, pts[pts.length - 1].x - pts[0].x) : (g.dir ?? null);
+  if (GD.skills[skillId].thrust) return castThrust(g, m, skillId, lineAng);
+  const sk = GD.skills[skillId], hb = W.hitbox[g.id] || W.hitbox.DIAG;
   if ((G.cd[skillId] || 0) > 0) return { cool: true };
   G.cd[skillId] = sk.cooldown;
   basicOnSkill();   // 스킬 우선: 선딜이면 그 타 취소(순서 유지), 판정·후딜이면 판정 종료
   updateTarget(0);
   const P = G.pl, t = G.target;
-  const aim = padAim(pts);   // 패드 중앙 흰 점 기준으로 그린 쪽으로 즉시 돌아섬(위치는 그대로)
-  if (aim) P.face = aim.ang; else if (t) P.face = Math.atan2(t.y - P.y, t.x - P.x);   // 중앙 근처면 예전처럼 조준 방향
+  const aim = null;   // 흰 점 기준 위치 판정은 뺌(2026-12-22): 화면 어디에 그어도 결과가 같음
+  if (lineAng != null) P.face = lineAng;   // 직선: 선이 끝나는 쪽. 자동 조준이 바꾸지 않음
+  else if (ONE.on) { const lk = G.input.lockUse ?? (G.lockT > 0 ? G.lockAng : null); if (lk != null) { P.face = lk; G.lockAng = lk; G.lockT = GD.input.one.lockTime; } else if (t) P.face = Math.atan2(t.y - P.y, t.x - P.x); }   // 쓸 때마다 고정 시간 다시 참(스킬 버튼도 같음)
+  else if (t) P.face = Math.atan2(t.y - P.y, t.x - P.x);   // 원·스킬 버튼: 자동 조준 상대 쪽
   Object.assign(P, { state: 'strike', t: 0, sk, skillId, g, m });
   const wp = buildHitbox(pts, hb, g.id, P, aim), a = wp[0], b = wp[wp.length - 1];
   const H = { pts: wp, hb, sk, W, m, closed: g.id === 'CIRCLE', cut: g.id === 'CIRCLE' ? -Math.PI / 2 : Math.atan2(b.y - a.y, b.x - a.x),
@@ -949,16 +987,69 @@ function castGesture(g, m, pts) {
   G.castLabel = G.texts[G.texts.length - 1];
   if (hit && m.grade === 'S') { showBanner('스매셔!', '', '#ff3cf0', 0.7); whiteFrames = CONFIG.flash.sFrames; }
   G.lastCast = H.cast = { skillId, gesture: g.id, targetId: t ? t.id : null, targetType: t ? t.type : null, hits: H.hits, hitIds: H.ids.slice(),
-    power: H.power, whiff: !hit, face: P.face, aim: aim && { ang: aim.ang, rel: aim.rel }, struck: true, at: { x: P.x, y: P.y }, hitbox: wp.map(p => ({ x: p.x, y: p.y })) };
+    power: H.power, whiff: !hit, face: P.face, aim: null, struck: true, at: { x: P.x, y: P.y }, hitbox: wp.map(p => ({ x: p.x, y: p.y })) };
   return G.lastCast;
+}
+/* 발도 후 찌르기(직선 제스처): 칼이 칼집에 있으면 발도(기본공격 1타 범위, 데미지 GD.thrust.draw.mul — 0이면 맞았는지만 기록) → 찌르기.
+   찌르기는 선이 끝나는 쪽으로 dash만큼 전진(캐릭터 화면 좌표 고정, 월드만 이동, 적 추적 없음)하며, 출발점+range[0] ~ 지금 칼끝(range[1])을 빠짐없이 1회씩 관통 */
+function castThrust(g, m, sid, ang) {
+  const sk = GD.skills[sid], T = GD.thrust, P = G.pl;
+  if ((G.cd[sid] || 0) > 0) return { cool: true };
+  G.cd[sid] = sk.cooldown;
+  const needDraw = !!GD.weapons[G.build.weapon].sheath && G.basic.wstate !== 'drawn';   // 이미 뽑았으면 발도(와 발도 판정) 건너뜀
+  basicOnSkill(); updateTarget(0);
+  if (ang == null) { const lk = ONE.on ? (G.input.lockUse ?? (G.lockT > 0 ? G.lockAng : null)) : null, t = G.target; ang = lk ?? (t ? Math.atan2(t.y - P.y, t.x - P.x) : P.face); if (lk != null) G.lockT = GD.input.one.lockTime; }   // 버튼·AUTO: 고정 방향 → 자동 조준 상대 → 보던 쪽
+  if (needDraw) setWeaponState('sheathed');   // basicOnSkill이 바로 뽑아 버리므로 발도 끝날 때 뽑음
+  P.face = ang; Object.assign(P, { state: 'strike', t: 0, sk, skillId: sid, g, m });
+  const cast = { skillId: sid, gesture: 'LINE', thrust: true, face: ang, drew: needDraw, drawHitIds: [], hits: 0, hitIds: [], power: 0, whiff: true, struck: true, at: { x: P.x, y: P.y }, dash: 0 };
+  G.thrust = { sid, sk, g, m, ang, t: 0, draw: needDraw ? T.drawTime : 0, trav: 0, H: null, log: {}, cast };
+  if (needDraw) { const h = comboHit(0); G.basicFx.push({ arc: h.arc, fx: h.fx, face: ang, p: 1, t: 0, life: Math.max(h.fx.life, T.drawTime), hit: false }); emit('skill:drawStart', ang); }   // 임시 표현: 기본공격 발도 칼날 섬광
+  else thrustGo(G.thrust);
+  G.lastCast = cast; return cast;
+}
+function thrustGo(th) {   // 찌르기 시작: 판정 만들기 + 섬광
+  const T = GD.thrust, P = G.pl, W = GD.weapons[G.build.weapon], c = Math.cos(th.ang), sn = Math.sin(th.ang);
+  th.o = { x: P.x, y: P.y }; th.go = true;   // 출발점(적과 같은 비율로 화면에서 밀림)
+  const H = th.H = { pts: thrustPts(th), hb: { width: T.width, length: T.range[1] - T.range[0], hits: T.hits, hitInterval: 99, duration: T.dashTime + T.tail }, sk: th.sk, W, m: th.m, closed: false, cut: th.ang,
+    t: 0, log: {}, hits: 0, ids: [], power: 0, anyHit: false, cast: th.cast };
+  stepHitbox(H); G.hitboxes.push(H);
+  G.skillFx.push({ pts: [{ x: P.x + c * T.range[0], y: P.y + sn * T.range[0] }, { x: P.x + c * T.range[1], y: P.y + sn * T.range[1] }], w: T.width, closed: false, hit: H.anyHit, t: 0, life: T.dashTime + 0.2, gi: th.m.gi });
+  G.swingT = 0.2; if (!H.anyHit) SFX.whoosh(th.m.gi);
+}
+function thrustPts(th) {   // 출발점(적이 밀린 만큼 같이 밀린 화면 좌표) + range[0] ~ 캐릭터 + range[1]: 지나간 길 빠짐없이
+  const T = GD.thrust, P = G.pl, c = Math.cos(th.ang), sn = Math.sin(th.ang), o = th.o || P;
+  return [{ x: o.x + c * T.range[0], y: o.y + sn * T.range[0] }, { x: P.x + c * T.range[1], y: P.y + sn * T.range[1] }];
+}
+function updateThrust(dt) {
+  const th = G.thrust; if (!th) return;
+  const T = GD.thrust, P = G.pl, C = G.cam; th.t += dt; P.state = 'strike'; P.t = 0; P.face = th.ang;
+  if (!th.go) {   // 발도: 각자 판정. 데미지 0이면 숫자·콤보·방패·패링 그대로(맞은 적만 기록)
+    const h = comboHit(0), p = clamp(th.t / th.draw, 0, 1), gA = arcGeom(h.arc, th.ang, 0, p), D = T.draw, res = [];
+    if (p >= D.from) for (const e of G.enemies) if (!e.dead && !th.log[e.id] && inArc(e, gA)) {
+      th.log[e.id] = 1; th.cast.drawHitIds.push(e.id);
+      if (D.mul > 0) res.push(applyHit(e, { power: calcPower(th.sk, GD.weapons[G.build.weapon], th.m, e) * D.mul, dir: th.g.id, breaks: D.breaks, ignoreShield: false, knock: D.knock, kbAng: Math.atan2(e.y - P.y, e.x - P.x), ang: th.ang, grade: th.m.grade, launch: 0 }));
+    }
+    if (res.length) feedback(res, D.hitstop, false);
+    if (th.t < th.draw) return;
+    setWeaponState('drawn'); thrustGo(th);
+  }
+  const want = Math.min(T.dash - th.trav, T.dash / T.dashTime * dt);
+  if (want > 0.5) {   // 선이 끝나는 쪽으로만 전진(dash는 화면 px). 길 가장자리·맵 끝에서 막히면 거기서 멈춤
+    const a = toWorld(P.x, P.y, C), b = toWorld(P.x + Math.cos(th.ang) * want, P.y + Math.sin(th.ang) * want, C), x0 = C.x, y0 = C.y;
+    moveCam(C.x + b.x - a.x, C.y + b.y - a.y);
+    const o = toScreen(x0, y0, C), mv = Math.hypot(o.x - P.x, o.y - P.y);
+    if (th.o) { th.o.x += (o.x - P.x) * MAP.groundLock; th.o.y += (o.y - P.y) * MAP.groundLock; } th.trav = mv < want * 0.25 ? T.dash : th.trav + mv; th.cast.dash += mv;
+  }
+  if (th.H) th.H.pts = thrustPts(th);
+  if (th.trav >= T.dash - 0.5 && th.H && !G.hitboxes.includes(th.H)) G.thrust = null;   // 전진 끝 + 판정 끝
 }
 /* 공통 슬롯: GP.slots.layout의 {type, id}만 바꾸면 역할 교체. type별 처리기만 SLOT_TYPES에 추가하면 새 종류 */
 const SLOT_TYPES = {
   skill: {   // id = 제스처 id. 탭 = 즉시 시전(조준 타깃 방향), 쿨타임은 스킬 쿨타임 공유
-    sym: s => ({ H_LINE: 'ㅡ', DIAG: '/', CIRCLE: 'o' })[s.id] || '?', name: s => skillName(s.id),
-    cd: s => { const sid = GD.weapons[G.build.weapon].gestureMap[s.id]; return sid ? [G.cd[sid] || 0, GD.skills[sid].cooldown || 1] : [0, 1]; },
+    sym: s => ({ LINE: '/', CIRCLE: 'o', V: 'V', ZIG: 'Z' })[s.id] ?? '?', blank: s => !shapeSkill(s.id), name: s => skillName(s.id),
+    cd: s => { const sid = shapeSkill(s.id); return sid ? [G.cd[sid] || 0, GD.skills[sid].cooldown || 1] : [0, 1]; },
     auto: s => autoSlotSkills().includes(s.id),
-    use: s => { const W = GD.weapons[G.build.weapon]; if (!W.gestureMap[s.id]) return false; const gs = CONFIG.speed.grades, gi = gs.findIndex(x => x.g === GP.slots.tapGrade);
+    use: s => { if (!shapeSkill(s.id)) return false; const gs = CONFIG.speed.grades, gi = gs.findIndex(x => x.g === GP.slots.tapGrade);
       const c = castGesture({ id: s.id }, { grade: GP.slots.tapGrade, gr: gs[gi], gi, speed: gs[gi].min }, null); return !!(c && !c.cool); }
   },
   item: {   // id = GP.slots.items 키. 출격마다 perRun개
@@ -971,7 +1062,7 @@ const SLOT_TYPES = {
   },
   empty: { sym: () => '', name: () => '비어 있음', cd: () => [0, 1], use: () => false }
 };
-function autoSlotSkills() { return GP.slots.layout.filter(s => s.type === 'skill' && (SAVE.autoSkills || []).includes(s.id)).map(s => s.id).slice(0, GP.auto.maxSkills); }
+function autoSlotSkills() { return GP.slots.layout.filter(s => s.type === 'skill' && shapeSkill(s.id) && (SAVE.autoSkills || []).includes(s.id)).map(s => s.id).slice(0, GP.auto.maxSkills); }
 function slotTap(i) {
   const s = GP.slots.layout[i], T = SLOT_TYPES[s.type] || SLOT_TYPES.empty;
   G.itemCd = G.itemCd || {}; G.itemUsed = G.itemUsed || {}; G.slotFx = G.slotFx || [];
@@ -980,11 +1071,24 @@ function slotTap(i) {
   if (!ok && s.type !== 'empty') SFX.whoosh(0);
   return ok;
 }
+function itemTap(id) { G.itemCd = G.itemCd || {}; G.itemUsed = G.itemUsed || {}; const s = { type: 'item', id }, T = SLOT_TYPES.item, ok = T.cd(s)[0] <= 0 && T.count(s) > 0 && T.use(s); if (!ok) SFX.whoosh(0); return ok; }   // 슬롯 탭과 같은 조건(쿨타임·남은 개수)
+function drawPotionBtn() {   // 회복약 작은 버튼(쿨타임 어둡게 + 남은 개수)
+  const B = GP.slots.potionBtn; if (!B) return; const s = { type: 'item', id: B.id }, T = SLOT_TYPES.item, [cd, max] = T.cd(s), cnt = T.count(s), off = cd > 0 || cnt === 0, gim = PT.img.glyph_heal;
+  if (PT.img.skill_slot) withPaint(() => nine(off ? 'skill_slot' : 'skill_slot_on', B.x, B.y, B.w, B.h)); else uiBox(B.x, B.y, B.w, B.h, 'rgba(12,14,22,0.62)', 'rgba(127,216,255,0.85)', 20);
+  if (gim) { ctx.save(); ctx.globalAlpha = off ? 0.38 : 1; maPic(gim, B.x + B.w / 2, B.y + 10, 60); ctx.restore(); } else uiText('+', B.x + B.w / 2, B.y + 72, 56, off ? '#77727f' : '#7fd8ff', 'center', true);
+  if (cd > 0) { const k = clamp(cd / max, 0, 1); ctx.save(); roundRect(B.x, B.y, B.w, B.h, 20); ctx.clip(); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(B.x, B.y + B.h * (1 - k), B.w, B.h * k); ctx.restore(); }
+  uiTextO('×' + cnt, B.x + B.w - 10, B.y + B.h - 12, 26, cnt ? '#ffd24a' : '#9a97a6', 'right', 6, '#0b1220');
+}
 function drawSlots() {
-  G.itemCd = G.itemCd || {}; G.itemUsed = G.itemUsed || {}; const fx = G.slotFx || [];
+  G.itemCd = G.itemCd || {}; G.itemUsed = G.itemUsed || {}; drawPotionBtn(); const fx = G.slotFx || [];
   GP.slots.layout.forEach((s, i) => {
     const T = SLOT_TYPES[s.type] || SLOT_TYPES.empty, R = slotRect(i), [cd, max] = T.cd(s), cnt = T.count ? T.count(s) : null, off = cd > 0 || cnt === 0 || s.type === 'empty';
+    if (T.blank && T.blank(s)) {   // 스킬 빈칸: 점선 칸 + 제스처 기호만 흐리게(설정에 스킬을 넣으면 바로 채워짐)
+      if (PT.img.slot_dashed) { ctx.save(); ctx.globalAlpha = 0.7; smooth(PT.img.slot_dashed); ctx.drawImage(PT.img.slot_dashed, R.x, R.y, R.w, R.h); ctx.restore(); } else uiBox(R.x, R.y, R.w, R.h, 'rgba(12,14,22,0.62)', 'rgba(120,120,140,0.5)', 26, true);
+      ctx.save(); ctx.globalAlpha = 0.45; uiTextO(T.sym(s), R.x + R.w / 2, R.y + R.h / 2 + 22, 64, '#c8c4d4', 'center', 7, '#0b1220'); ctx.restore(); return;
+    }
     const f = fx[i] && fx[i].until > G.t ? fx[i] : null;
+    // 직선(찌르기)은 찌르기 아이콘이 없어 참격 아이콘(/)을 임시로 씀
     const GL = { 'ㅡ': 'glyph_slash_h', '/': 'glyph_slash_d', 'o': 'glyph_circle', '+': 'glyph_heal' }[T.sym(s)], gim = GL && PT.img[GL], pk = PT.img.skill_slot && PT.img.skill_slot_on && (s.type === 'empty' ? PT.img.slot_dashed : gim);
     if (pk) {   // 그림 칸: 쓸 수 있으면 밝은 칸, 대기·불가·0개면 어두운 칸 + 아이콘 흐리게. 긋는 모양은 작은 기호로 함께
       if (s.type === 'empty') { ctx.save(); ctx.globalAlpha = 0.7; smooth(PT.img.slot_dashed); ctx.drawImage(PT.img.slot_dashed, R.x, R.y, R.w, R.h); ctx.restore(); }
@@ -1005,8 +1109,9 @@ function autoCast() {   // 자동 모드: 캐릭터 창에서 고른 제스처 2
   const W = GD.weapons[G.build.weapon], A = GP.auto, gs = CONFIG.speed.grades, gi = gs.findIndex(x => x.g === A.grade);
   const L2 = G.autoLast = G.autoLast || {};   // 두 칸을 번갈아(오래 안 쓴 칸부터)
   for (const gid of autoSlotSkills().sort((a, b) => (L2[a] || 0) - (L2[b] || 0))) {
-    const sid = W.gestureMap[gid], hb = W.hitbox[gid]; if (!sid || !hb || (G.cd[sid] || 0) > 0) continue;
-    updateTarget(0); const t = G.target; if (!t) return; if ( Math.hypot(t.x - G.pl.x, t.y - G.pl.y) > (hb.offset || 0) + hb.length / 2 + t.r) continue;
+    const sid = shapeSkill(gid), hb = W.hitbox[gid] || W.hitbox.DIAG; if (!sid || !hb || (G.cd[sid] || 0) > 0) continue;
+    const reach = GD.skills[sid].thrust ? GD.thrust.range[1] : (hb.offset || 0) + hb.length / 2;   // 찌르기: 칼끝까지(전진 전)
+    updateTarget(0); const t = G.target; if (!t) return; if ( Math.hypot(t.x - G.pl.x, t.y - G.pl.y) > reach + t.r) continue;
     castGesture({ id: gid }, { grade: A.grade, gr: gs[gi], gi, speed: gs[gi].min }, null); G.autoT = L2[gid] = G.t; return;
   }
 }
@@ -1023,7 +1128,7 @@ function updatePlayer(dt) {
   const P = G.pl, t = G.target;
   P.t += dt;
   if (P.state === 'strike' && P.t >= GD.combat.swingTime) { P.state = 'idle'; P.t = 0; }
-  if (P.state === 'idle' && t && G.input.state !== 'AIM') {   // 대기 중엔 조준 적 쪽으로 몸을 돌림
+  if (P.state === 'idle' && t && G.input.state !== 'AIM' && !(ONE.on && oneArrow() != null)) {   // 대기 중엔 조준 적 쪽으로 몸을 돌림
     let da = Math.atan2(t.y - P.y, t.x - P.x) - P.face;
     while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
     P.face += da * Math.min(1, GD.combat.faceTurn * dt);
@@ -1331,9 +1436,9 @@ function rawMap(M, P) {   // 원래 꼭짓점 누적 거리 → 다듬은 경로
 function updateBranch() {   // 갈림길: at 600px 전부터 홀드 조준 방향과 가까운 갈래로(안 고르면 a), at 60px 전에 확정
   const B = G.stage.branch, R = G.branch; if (!B || R.locked || G.cam.s < G.bAt - 600) return;
   if (G.cam.s >= G.bAt - 60) { R.locked = true; return; }
-  const I = G.input; if (I.state !== 'AIM' || I.ang == null) return;
+  const I = G.input, ia = ONE.on ? (I.state === 'STICK' ? I.dir : null) : (I.state === 'AIM' ? I.ang : null); if (ia == null) return;   // 한 손 조작: 걷는 방향
   let best = R.pick, bd = 9;
-  for (const k of ['a', 'b']) { const d = Math.abs(Math.atan2(Math.sin(branchAng(k) - I.ang), Math.cos(branchAng(k) - I.ang))); if (d < bd) { bd = d; best = k; } }
+  for (const k of ['a', 'b']) { const d = Math.abs(Math.atan2(Math.sin(branchAng(k) - ia), Math.cos(branchAng(k) - ia))); if (d < bd) { bd = d; best = k; } }
   if (best === R.pick) return;
   R.pick = best; MAP = G.paths[best].M; PATH = G.paths[best].P; G.cam.s = projPath(G.cam.x, G.cam.y).s;   // 갈래 앞부분은 같은 길이라 위치 그대로
 }
@@ -1378,12 +1483,23 @@ function moveCam(nx, ny) {
   const lk = MAP.groundLock;   // 적·대기 스폰은 땅에 붙어 있는 비율만큼 카메라 이동을 따라 화면에서 밀린다
   for (const o of G.enemies.concat(G.spawnQ)) { const w = toWorld(o.x, o.y, old), s2 = toScreen(w.x, w.y, C); o.x += (s2.x - o.x) * lk; o.y += (s2.y - o.y) * lk; }
   G.beltScroll = C.s;
-  if (C.s >= PATH.len - mv.arriveTol && app === 'play' && !bossHold()) arrive();
+  if (C.s >= PATH.len - mv.arriveTol && app === 'play' && !bossHold() && !oneGoalShut()) arrive();
 }
 // 이동: 항상 동선(경로 중심선)을 따라 자동 전진. 교전 중 멈춤(다가가지 않음), 캐릭터 화면 좌표는 고정
 function updateMove(dt) {
   updateBranch();
   const A = G.auto, AS = G.stage.auto, C = G.cam;
+  if (ONE.on) {   // 한 손 조작: 방향키로 직접 걸음(캐릭터 화면 좌표 고정, 월드만 이동). AUTO가 켜져 있을 때만 자동 전진, 방향키를 떼고 autoResume초 뒤 다시 자동
+    const I = G.input, O = GD.input.one, P = G.pl;
+    if (I.state === 'STICK') {
+      A.resumeT = O.autoResume;
+      const dx = I.x - I.cx, dy = I.y - I.cy, d = Math.hypot(dx, dy) || 1, mag = Math.pow(clamp((d - O.walkMin) / (O.stickRadius - O.walkMin), 0, 1), GD.move.curve);
+      if (mag > 0 && I.dir != null) { const a = toWorld(P.x, P.y, C), b = toWorld(P.x + Math.cos(I.dir), P.y + Math.sin(I.dir), C), wx = b.x - a.x, wy = b.y - a.y, wl = Math.hypot(wx, wy) || 1, sp = O.speed * mag * dt; moveCam(C.x + wx / wl * sp, C.y + wy / wl * sp); G.runT = (G.runT || 0) + dt * mag; }
+    } else if (A.resumeT > 0) A.resumeT -= dt;
+    if (I.state !== 'STICK' && G.autoSkill && !(A.resumeT > 0)) { ONE.auto = true; ONE.on = false; try { updateMove(dt); } finally { ONE.on = true; ONE.auto = false; } return; }   // AUTO: 기존 자동 전진 그대로(교전 중 멈춤 포함)
+    if (C.s >= PATH.len - GD.move.arriveTol && app === 'play' && !bossHold() && !oneGoalShut()) arrive();   // 끝에 서 있다가 마지막 적을 잡으면 도착
+    return;
+  }
   let spd = AS.speed === 'belt' ? G.belt * MAP.speedMul : AS.speed;
   if (basicTargets().length) { A.engageT += dt; spd *= A.engageT > AS.engageMaxStop ? 0.5 : AS.engageSpeedMul; } else A.engageT = 0;
   const q = projPath(C.x, C.y), s2 = Math.min(PATH.len, q.s + spd * dt), lat = Math.sign(q.lat) * Math.max(0, Math.abs(q.lat) - AS.returnRate * dt), p = pathAt(s2);
@@ -1417,7 +1533,8 @@ function loadSave() {   // v3: 진행(cleared 'map01:n')·재화(cur: 다이아�
   }
   catch (e) { console.warn('save load failed', e.message); return migrate4(def); }
 }
-function migrate4(S) {   // v4 정리: 없는 캐릭터면 첫 캐릭터, 캐릭터 스킨 = 예전 전체 스킨, 사라진 장비 id는 잠금·새 표시에서 뺌
+function migrate4(S) {
+  S.autoSkills = [...new Set((S.autoSkills || []).map(g => g === 'H_LINE' || g === 'DIAG' ? 'LINE' : g))];   // 2026-12-22 슬롯 개편: ㅡ·/ → 직선(둘 다면 하나)   // v4 정리: 없는 캐릭터면 첫 캐릭터, 캐릭터 스킨 = 예전 전체 스킨, 사라진 장비 id는 잠금·새 표시에서 뺌
   const C = GD.ui.characters; if (!C.some(c => c.id === S.char && c.own)) S.char = C[0].id;
   if (!S.charSkin[S.char]) S.charSkin[S.char] = GD.skins[S.skin] ? S.skin : 'default'; S.skin = S.charSkin[S.char];
   S.locked = S.locked.filter(id => S.inv.includes(id)); S.fresh = S.fresh.filter(id => S.inv.includes(id)); if (!GD.ui.gearSorts.some(([k]) => k === S.gearSort)) S.gearSort = 'rarity';
@@ -1434,21 +1551,43 @@ let titleShakeT = 0;
 /* ============================== 한 손가락 입력: 평소 제스처 ↔ 홀드 조준 ============================== */
 // 패드 터치 = 바로 제스처(GESTURE). 거의 안 움직이고 holdTime 누르면 AIM(제스처 버림): 흰 점 → 손가락 방향을 바라보고 기본공격 범위 표시
 // 떼면 IDLE: 제스처는 시전, 조준은 끝나고 자동 조준으로 복귀
+/* 한 손 조작(테스터 옵션 ?ctl=one, 꾹 시간 비교 ?hold=0.2): 밀면 걷고, 떼면 걷던 방향이 lockTime 동안 고정, 꾹 누른 뒤 그으면 고정 방향으로 스킬.
+   긋는 위치·방향은 스킬 모양만 고름. 옵션이 없으면 아래 기존 조작 그대로 */
+const ONE = { on: new URLSearchParams(location.search).get('ctl') === 'one', hold: +new URLSearchParams(location.search).get('hold') || 0 };
+const oneHoldT = () => ONE.hold || GD.input.one.holdTime;
+const oneGoalShut = () => (ONE.on || ONE.auto) && (G.enemies.some(e => !e.dead) || G.spawnQ.length > 0);   // 도착점: 남은 적을 다 잡아야 열림
+const oneArrow = () => { const I = G.input; return I.state === 'STICK' && I.dir != null ? I.dir : (G.lockT > 0 ? G.lockAng : null); };
 function inputDown(x, y, id, t) {
   const I = G.input;
+  if (ONE.on) { Object.assign(I, { state: 'PENDING', id, x0: x, y0: y, x, y, cx: x, cy: y, holdT: 0, moved: false, dir: null, hist: [], lockUse: G.lockT > 0 ? G.lockAng : null }); parryPress(x, y); return; }   // 손 댄 순간 살아 있던 고정은 긋는 도중 끝나도 그대로 씀
   Object.assign(I, { state: 'GESTURE', id, x0: x, y0: y, x, y, holdT: 0, moved: false });
   parryPress(x, y);
   beginStroke(id, { x, y }, t);
 }
 function inputMove(x, y, t) {
   const I = G.input; I.x = x; I.y = y;
+  if (ONE.on && (I.state === 'PENDING' || I.state === 'STICK')) {   // 떨림 허용을 넘으면 방향키(뗄 때까지 방향키, 멈춰 있어도 제스처로 안 바뀜)
+    const O = GD.input.one;
+    if (I.state === 'PENDING' && Math.hypot(x - I.x0, y - I.y0) > O.holdTol) I.state = 'STICK';
+    if (I.state === 'STICK') {
+      const dx = x - I.cx, dy = y - I.cy, d = Math.hypot(dx, dy);
+      if (d > O.stickRadius) { I.cx = x - dx / d * O.stickRadius; I.cy = y - dy / d * O.stickRadius; }   // 받침 원이 손가락을 따라옴
+      if (d >= O.walkMin) { I.dir = Math.atan2(dy, dx); I.hist.push({ t: t / 1000, a: I.dir }); if (I.hist.length > 40) I.hist.shift(); }   // 중심 근처 떨림은 직전 방향 유지
+    }
+    return;
+  }
   if (I.state !== 'GESTURE') return;
-  if (!I.moved && Math.hypot(x - I.x0, y - I.y0) > GD.input.holdTol) I.moved = true;
+  if (!I.moved && Math.hypot(x - (ONE.on ? I.gx : I.x0), y - (ONE.on ? I.gy : I.y0)) > (ONE.on ? GD.input.one.holdTol : GD.input.holdTol)) I.moved = true;
   if (stroke) addSample(x, y, t);
 }
 function inputUp(x, y, t, cancelled) {
   const I = G.input;
   if (cancelled) parryExpire(); else parryRelease(x, y);
+  if (ONE.on && I.state === 'STICK') {   // 떼기: 멈추고, 떼기 releaseBack초 전 방향을 고정(떼면서 밀린 끝은 버림)
+    const O = GD.input.one, tt = t / 1000 - O.releaseBack;
+    if (!cancelled && I.hist.length) { let a = I.hist[0].a; for (const h of I.hist) if (h.t <= tt) a = h.a; G.lockAng = a; G.lockT = O.lockTime; }
+    I.state = 'IDLE'; return;
+  }
   if (I.state === 'GESTURE' && stroke) {
     if (cancelled) stroke = null;
     else {
@@ -1457,7 +1596,7 @@ function inputUp(x, y, t, cancelled) {
       else endStroke(false);
     }
   } else if (I.state === 'AIM' && G.target) G.pl.face = Math.atan2(G.target.y - G.pl.y, G.target.x - G.pl.x);   // 자동 조준 복귀
-  I.state = 'IDLE';
+  I.state = 'IDLE'; I.lockUse = null;
 }
 function aimAngle() {   // 조준 중: 흰 점 → 손가락 방향(데드존 안이면 직전 방향)
   const I = G.input, PC = padCenter(), dx = I.x - PC.x, dy = I.y - PC.y;
@@ -1470,6 +1609,15 @@ function updateInput(dt) {   // 홀드 시간은 게임 루프에서 쌓는다(�
   if (I.ringT > 0) I.ringT -= dt;
   const Q = G.parry; if (Q.lock > 0) Q.lock -= dt;
   if (Q.pending && (G.t - Q.pending.pressT > GD.input.tap.maxMs / 1000 + 1e-9 || (Q.press && Math.hypot(I.x - Q.press.x, I.y - Q.press.y) > GD.input.tap.maxMove) || I.state === 'AIM')) parryExpire();   // 탭이 아님 → 보류 피해 적용
+  if (G.lockT > 0) G.lockT -= dt;   // 게임이 멈춘 동안은 안 줄어듦(이 함수가 안 불림)
+  if (ONE.on) {
+    if (I.state === 'PENDING' && (I.holdT += dt) >= oneHoldT()) {   // 꾹: 제스처 시작(분홍 테두리 + 진동)
+      Object.assign(I, { state: 'GESTURE', moved: false, flashT: 0.12, ringT: 0.3, gx: I.x, gy: I.y }); beginStroke(I.id, { x: I.x, y: I.y }, performance.now());
+      if (typeof navigator.vibrate === 'function') vib(GD.input.haptic.pattern); else SFX.tick();
+    }
+    const a = oneArrow(); if (a != null && G.pl.state !== 'strike') G.pl.face = a;   // 걷는 쪽/고정 방향을 바라봄
+    return;
+  }
   if (I.state === 'GESTURE' && !I.moved && (I.holdT += dt) >= GD.input.holdTime) enterAim();
   if (I.state === 'AIM' && G.pl.state !== 'strike') G.pl.face = aimAngle();
 }
@@ -2045,6 +2193,7 @@ function onDown(e) {
   if (app === 'title') { Object.assign(BTN, TITLE_BTN); if (inButton(p)) { buildIdx = (buildIdx + 1) % GD.builds.length; return; } goScreen('lobby'); return; }   // 빌드 버튼은 디버그용
   if (app !== 'play') { if (app === 'over' || app === 'clear') { if (overT <= 0.4) return; if (!btnAt(p) && inButton(p)) { resultPrimary(); return; } uiDown(p, e); return; } uiDown(p, e); return; }
   if (p.y < L.hudH) { hudTap(p); return; }
+  if (app === 'play' && GP.slots.potionBtn && inRect(p, GP.slots.potionBtn)) { itemTap(GP.slots.potionBtn.id); return; }   // 회복약 작은 버튼
   const si = slotAt(p); if (si >= 0) { slotTap(si); return; }   // 슬롯은 제스처·조준을 시작하지 않음
   const I = G.input;
   if (I.state !== 'IDLE' || !inPad(p)) return;   // 첫 손가락만, 패드에서 시작한 터치만 유효
@@ -2094,7 +2243,7 @@ function update(dt) {
   G.spawnQ = G.spawnQ.filter(q => !q.done);
   if (G.autoSkill && !stroke) autoCast();
   for (const e of G.enemies) if (e.kind === 'boss' && !e.dead && !e.phase2 && e.hp <= e.maxHp * GP.boss.phase2At) bossPhase2(e);
-  updatePlayer(dt);
+  updatePlayer(dt); updateThrust(dt);
   updateBasic(dt);
   updateProj(dt);
   for (const e of G.enemies) {
@@ -2410,6 +2559,15 @@ function drawPad() {   // 트랙패드 배경·테두리·격자 없음: 손가�
 }
 
 const inRect = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+function drawOneArrow() {   // 한 손 조작: 나갈 방향 = 캐릭터 옆 노란 화살표(걷는 중 옅게, 고정되면 굵게) + 남은 고정 시간 고리. 빨강은 적 공격 예고라 노랑만
+  const a = ONE.on && app === 'play' ? oneArrow() : null; if (a == null) return;
+  const P = G.pl, lk = G.input.state !== 'STICK', O = GD.input.one, r0 = 120, r1 = 230, c = Math.cos(a), s = Math.sin(a);
+  ctx.save(); ctx.globalAlpha = lk ? 0.95 : 0.45; ctx.strokeStyle = ctx.fillStyle = '#ffd24a'; ctx.shadowColor = '#ffd24a'; ctx.shadowBlur = lk ? 14 : 0; ctx.lineCap = 'round';
+  ctx.lineWidth = lk ? 14 : 8; ctx.beginPath(); ctx.moveTo(P.x + c * r0, P.y + s * r0); ctx.lineTo(P.x + c * (r1 - 20), P.y + s * (r1 - 20)); ctx.stroke();
+  const w = lk ? 30 : 22; ctx.beginPath(); ctx.moveTo(P.x + c * (r1 + 14), P.y + s * (r1 + 14)); ctx.lineTo(P.x + c * (r1 - 26) - s * w, P.y + s * (r1 - 26) + c * w); ctx.lineTo(P.x + c * (r1 - 26) + s * w, P.y + s * (r1 - 26) - c * w); ctx.closePath(); ctx.fill();
+  if (lk && G.lockT > 0) { ctx.lineWidth = 6; ctx.globalAlpha = 0.8; ctx.beginPath(); ctx.arc(P.x, P.y, 96, a - Math.PI * (G.lockT / O.lockTime), a + Math.PI * (G.lockT / O.lockTime)); ctx.stroke(); }   // 줄어드는 고리
+  ctx.restore();
+}
 function drawInputUI() {   // 제스처(분홍) / 조준(노랑) 테두리 + 홀드 진행 호 + 조준선 — 두 모드가 한눈에 구분되게
   if (app !== 'play') return;
   const I = G.input, N = GD.input, R = L.padRect;
@@ -2418,7 +2576,16 @@ function drawInputUI() {   // 제스처(분홍) / 조준(노랑) 테두리 + 홀
     ctx.save(); ctx.strokeStyle = I.flashT > 0 ? '#ffffff' : col; ctx.shadowColor = col || '#ffffff'; ctx.shadowBlur = I.state === 'AIM' ? 28 : 12;
     ctx.lineWidth = I.flashT > 0 ? 9 : (I.state === 'AIM' ? 6 : 4); roundRect(R.x0, R.y0 + 10, R.x1 - R.x0, R.y1 - R.y0 - 10, 28); ctx.stroke(); ctx.restore();
   }
-  if (I.state === 'GESTURE' && !I.moved && I.holdT >= N.holdArcDelay) {   // 홀드 진행 호(꾹 누르면 조준)
+  if (ONE.on && I.state === 'STICK') {   // 방향키 받침 원 + 손잡이
+    const O = N.one; ctx.save(); ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(I.cx, I.cy, O.stickRadius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,210,74,0.55)'; ctx.beginPath(); ctx.arc(I.x, I.y, 46, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  }
+  if (ONE.on && I.state === 'PENDING' && I.holdT >= N.holdArcDelay) {   // 꾹 진행 고리(분홍): 다 차면 제스처
+    ctx.save(); ctx.strokeStyle = '#ff3cf0'; ctx.lineWidth = 8; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(I.x0, I.y0, 70, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(I.holdT / oneHoldT(), 0, 1)); ctx.stroke(); ctx.restore();
+  }
+  if (!ONE.on && I.state === 'GESTURE' && !I.moved && I.holdT >= N.holdArcDelay) {   // 홀드 진행 호(꾹 누르면 조준)
     ctx.save(); ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 8; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.arc(I.x0, I.y0, 70, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(I.holdT / N.holdTime, 0, 1)); ctx.stroke(); ctx.restore();
   }
@@ -2438,10 +2605,6 @@ function drawInputUI() {   // 제스처(분홍) / 조준(노랑) 테두리 + 홀
     ctx.globalAlpha = I.state !== 'IDLE' || warn ? 1 : GP.slots.dotIdleAlpha;
     ctx.fillStyle = lk ? '#6a7080' : '#ffffff'; ctx.shadowColor = lk ? '#6a7080' : '#ffffff'; ctx.shadowBlur = 10; ctx.beginPath(); ctx.arc(PC.x, PC.y, 8, 0, Math.PI * 2); ctx.fill();
     ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(PC.x, PC.y, 22, 0, Math.PI * 2); ctx.stroke();
-    if (I.state === 'GESTURE' && stroke && stroke.padPts.length > 1) {   // 그리는 중: 흰 점 → 제스처 중심 방향 표시
-      const a = padAim(stroke.padPts);
-      if (a) { ctx.strokeStyle = 'rgba(255,60,240,0.6)'; ctx.setLineDash([10, 8]); ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(PC.x, PC.y); ctx.lineTo(PC.x + a.ox, PC.y + a.oy); ctx.stroke(); }
-    }
     ctx.restore(); }
   { const aim = I.state === 'AIM'; ctx.font = 'bold 34px ' + FONT; ctx.textAlign = 'right'; ctx.fillStyle = aim ? '#ffd24a' : 'rgba(127,216,255,0.55)'; ctx.fillText(aim ? GD.input.aimText : GD.input.gestureText, R.x1 - 28, R.y0 + 64); }   // 현재 모드(패드 오른쪽 위, 터치 통과)
   drawSlots();
@@ -3554,7 +3717,7 @@ function drawCharDetail(c) {   // 상세: 미리보기 + 모션 칩, 정보·스
     [['H_LINE', 'ㅡ'], ['DIAG', '/'], ['CIRCLE', 'o']].forEach(([g, sym], i) => { const sid = GD.weapons[wid].gestureMap[g];
       uiBtn('chip:' + g, 40 + i * 340, 1660, 320, 90, sym + ' ' + (sid ? GD.skills[sid].name : '—'), UI.preview === g ? 'cy' : 'sub', () => { UI.preview = UI.preview === g ? null : g; }); });
     uiText('AUTO ' + GP.auto.maxSkills + '칸', 40, 1830, 34, '#a8a2b2', 'left', true);
-    [['H_LINE', 'ㅡ'], ['DIAG', '/'], ['CIRCLE', 'o']].forEach(([g, sym], i) => { const A = SAVE.autoSkills, on = A.includes(g);
+    [['LINE', '/'], ['CIRCLE', 'o']].forEach(([g, sym], i) => { const A = SAVE.autoSkills, on = A.includes(g);   // 스킬이 있는 슬롯만(꺾임·지그재그는 스킬이 정해지면 추가)
       uiBtn('autoSk:' + g, 260 + i * 260, 1780, 240, 90, (on ? '✓ ' : '') + sym, on ? 'on' : 'sub', () => { if (on) A.splice(A.indexOf(g), 1); else if (A.length >= GP.auto.maxSkills) return toast('자동 시전은 ' + GP.auto.maxSkills + '칸까지예요'); else A.push(g); writeSave(); }); });
     backBtn();
   }
@@ -3719,7 +3882,7 @@ function render() {
   if (G.shakeT > 0) { const a = G.shakeAmp * (G.shakeT / CONFIG.shake.decay); sx = rand(-a, a); sy = rand(-a, a); }
   BASE_T = ctx.getTransform();
   ctx.save(); kickXform(sx, sy);
-  drawBattle(); drawPlayer(); drawSlashes();
+  drawBattle(); drawPlayer(); drawOneArrow(); drawSlashes();
   ctx.restore();
   drawPad(); drawInputUI();
   drawHUD();

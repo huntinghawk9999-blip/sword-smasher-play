@@ -15,13 +15,18 @@ window.GAME_DATA = {
       minDiam: 90, maxDiam: 900
     },
     line: {
+      anyAngle: true,          // 2026-12-22: 가로·세로·사선 모두 같은 직선(방향은 시작점→끝점)
       minStraightness: 0.82,   // 순변위 / 경로 길이 이상이면 직선
       minNet: 160              // 순변위 최소
     },
     horizontal: { maxAngle: 27 },              // |수평 대비 각| ≤ 27° → H_LINE  (밸런스 2026-12-19: 22→27, 거친 ㅡ(±20°+끝갈고리) 정답률 92→95%+)
     diag: { minAngle: 28, maxAngle: 68, allowBackslash: true },  // '\'도 DIAG로 받을지 (밸런스 2026-12-19: minAngle 25→28, ㅡ 상한과 사각지대 없이 맞물리게)
     onFail: 'feedback',        // 'feedback' = 패드에 실패 표시 / 'ignore' = 조용히 무시
+    shapes: true,              // 직선·원이 아닌 획은 꺾임(V)·지그재그(ZIG) 인식기로 다시 봄(2026-12-22)
     labels: {                  // 화면 표시용
+      LINE:   { icon: '/',  color: '#ffd24a' },
+      V:      { icon: 'V',  color: '#9be37a' },
+      ZIG:    { icon: 'Z',  color: '#b48cff' },
       H_LINE: { icon: 'ㅡ', color: '#7fd8ff' },
       DIAG:   { icon: '/',  color: '#ffd24a' },
       CIRCLE: { icon: 'o',  color: '#ff7ae0' },
@@ -53,6 +58,7 @@ window.GAME_DATA = {
     // 위력·쿨타임·넉백·히트스톱·방패 파훼. 판정 영역(모양·크기)은 무기의 hitbox가 정한다. launch: 띄우기 세기
     sword_sweep: { name: '가로베기', mul: 1.0, cooldown: 0.1,  knock: 110, hitstop: 45, breaks: ['h'] },
     sword_slash: { name: '참격',     mul: 1.3, cooldown: 0.1,  knock: 130, hitstop: 50, breaks: ['d'] },
+    sword_thrust: { name: '발도 후 찌르기', mul: 1.6, cooldown: 0.16, knock: 60, hitstop: 50, breaks: ['h', 'd'], thrust: true },   // 방패: 가로베기(h)·참격(d)이 슬롯에서 빠져 찌르기가 둘 다 깸   // 가안(위력·쿨타임·넉백은 창 찌르기 값). 판정·전진은 GD.thrust
     sword_upper: { name: '올려베기', mul: 1.5, cooldown: 0.25, knock: 60,  hitstop: 60, breaks: ['v'], launch: 950 },
     spear_sweep: { name: '휩쓸기',   mul: 0.9, cooldown: 0.14, knock: 90,  hitstop: 40, breaks: ['h'] },
     spear_thrust:{ name: '찌르기',   mul: 1.6, cooldown: 0.16, knock: 170, hitstop: 50, breaks: ['d'] },
@@ -156,6 +162,12 @@ window.GAME_DATA = {
     hits: [{ pull: -12, push: [30, 46], zoom: [1.02, 1.04], ret: [0.20, 0.28] }, { pull: 0, push: [16, 16], zoom: [1, 1], ret: [0.16, 0.20] }, { pull: 0, push: [0, 0], zoom: [0.97, 0.97], ret: [0.20, 0.24] }] },
 
   // ---------- 이동 (방향키 = 카메라/월드 이동, 캐릭터 화면 좌표는 고정) ----------
+  // 발도 후 찌르기(가안). range: 칼끝 판정 [시작, 끝](px, 캐릭터 기준) · width: 판정 폭 · hits: 적마다 맞는 횟수(관통)
+  //   dash: 찌를 때 전진 거리(화면 px, 배경이 움직이는 양. 적 기준으로는 × groundLock 0.4라 판정 끝은 600+120=720) · dashTime: 전진에 걸리는 시간(초) · tail: 전진 뒤 판정 유지(초) · drawTime: 발도 시간(초, 이미 뽑았으면 0)
+  //   draw: 발도 판정 — mul 찌르기 위력 대비 데미지(0이면 맞았는지만 기록, 숫자 하나로 켜짐) · from 발도 진행도 이 값부터 판정 · knock 넉백 · hitstop · breaks 방패 파훼
+  //   발도 범위는 기본공격 1타(발도 우로베기) 호를 그대로 씀
+  thrust: { range: [60, 600], width: 70, hits: 1, dash: 300, dashTime: 0.12, tail: 0.06, drawTime: 0.12,
+            draw: { mul: 0, from: 0, knock: 0, hitstop: 20, breaks: [] } },
   move: {
     speed: 300,        // 방향키 최대 이동 속도(월드 px/s)
     curve: 1.5,        // 크기 곡선: 출력 = 크기^curve (살짝 밀면 천천히)
@@ -172,6 +184,12 @@ window.GAME_DATA = {
     //   mode: 'pad-relative' | 'face'(예전 방식: 조준 방향) / deadzone: 이 비율(중심~패드 짧은 반폭) 안에서 그리면 예전 방식
     //   reachMul: 선 제스처 최대 시전 거리 = 무기 hitbox.offset × 이 값 / circleMaxOffset: 원 제스처 최대 중심 이동(px)
     cast: { mode: 'pad-relative', deadzone: 0.15, reachMul: 1.25, circleMaxOffset: 170 },
+    // 한 손 조작(테스터 옵션 ?ctl=one): holdTime 꾹 누르면 제스처(주소 ?hold=0.2 로 덮어씀), holdTol 이 안이면 꾹·넘으면 방향키(px), lockTime 떼고 방향 고정(초),
+    //   releaseBack 떼기 직전 버리는 시간(초), stickRadius 방향키 크기(넘으면 중심이 따라옴), walkMin 이 거리부터 걷고 방향이 바뀜, speed 최대 걷는 속도(월드 px/초), autoResume AUTO일 때 떼고 다시 자동 전진까지(초)
+    one: { holdTime: 0.25, holdTol: 24, lockTime: 1.0, releaseBack: 0.06, stickRadius: 120, walkMin: 36, speed: 220, autoResume: 1.5 },
+    // 제스처 모양 → 스킬(2026-12-22, 모양 4개). 빈칸('')이면 인식만 되고 아무 스킬도 안 나감, 슬롯도 기호만 흐리게. 없는 키(CIRCLE)는 무기의 gestureMap을 씀
+    //   LINE 직선(가로·세로·사선 무관, 선이 끝나는 쪽) · V 꺾임(뾰족한 끝 쪽) · ZIG 지그재그(마지막 획 쪽). 가로베기 'sword_sweep'·참격 'sword_slash'도 넣을 수 있음
+    shapeSkills: { LINE: 'sword_thrust', V: '', ZIG: '' },
     holdTime: 0.30,      // 이 시간 동안 거의 안 움직이고 누르고 있으면 조준 모드(제스처 취소)
     holdTol: 18,         // 홀드 판정 허용 이동(패드 px). 넘게 움직이면 그 터치는 끝까지 제스처
     holdArcDelay: 0.08,  // 홀드 진행 호 표시 시작

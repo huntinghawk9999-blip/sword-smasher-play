@@ -40,13 +40,14 @@ window.GAME_PROG = {
   },
   // 인게임 최하단 4슬롯. type: skill(id=제스처) | item(id=items 키) | empty. 순서·종류를 여기서만 바꾸면 된다
   slots: {
-    layout: [ { type: 'skill', id: 'H_LINE' }, { type: 'skill', id: 'DIAG' }, { type: 'skill', id: 'CIRCLE' }, { type: 'item', id: 'potion' } ],
+    layout: [ { type: 'skill', id: 'LINE' }, { type: 'skill', id: 'CIRCLE' }, { type: 'skill', id: 'V' }, { type: 'skill', id: 'ZIG' } ],   // 2026-12-22: 직선·원·꺾임·지그재그. 예전 ㅡ(가로베기)·/(참격)는 스킬만 보관
+    potionBtn: { id: 'potion', x: 40, y: 1440, w: 110, h: 110 },   // 회복약: 긋는 영역(y 1560~) 밖 왼쪽 작은 버튼
     tapGrade: 'C',            // 슬롯을 눌러 시전하면 C 등급(손으로 그리면 속도에 따라 D~S)
     bar: { y: 2120, h: 150, gap: 20, side: 40, space: 28 },   // 논리 px(1080×2340). 홈 인디케이터 위 70px 여백
     dotIdleAlpha: 0.25,       // 기준점(흰 점): 손을 떼고 공격 예고도 없을 때 투명도
     items: { potion: { name: '회복약', sym: '+', heal: 0.3, cooldown: 8, perRun: 2 } }   // 출격마다 perRun개
   },
-  auto: { maxSkills: 2, grade: 'C', defaultSkills: ['H_LINE', 'DIAG'], interval: 0.8, nextDelay: 1.5 },   // interval: 자동 시전 사이 최소 초(스킬 쿨타임이 0.1초라 연타 방지) / 자동: 캐릭터 창에서 고른 제스처 2칸만, 등급 C. 패링은 수동
+  auto: { maxSkills: 2, grade: 'C', defaultSkills: ['LINE', 'CIRCLE'], interval: 0.8, nextDelay: 1.5 },   // interval: 자동 시전 사이 최소 초(스킬 쿨타임이 0.1초라 연타 방지) / 자동: 캐릭터 창에서 고른 제스처 2칸만, 등급 C. 패링은 수동
   atkBase: 10,  // 장비 공격력 합 ÷ 10 = 플레이어 위력 배율(시작 장비 = ×1)
   upgrade: {    // 장비 강화: 골드(주 소모처). +5·+10에서 다음 단계로 갈 때 강철 조각 돌파(× 등급). 단계마다 공격력·HP +10%
     max: 15, statPer: 0.1, goldBase: 60, goldRate: 1.22, breaks: { 5: 10, 10: 30 },
