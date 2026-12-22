@@ -971,14 +971,15 @@ function drawSlots() {
     if (pk) {   // 그림 칸: 쓸 수 있으면 밝은 칸, 대기·불가·0개면 어두운 칸 + 아이콘 흐리게. 긋는 모양은 작은 기호로 함께
       if (s.type === 'empty') { ctx.save(); ctx.globalAlpha = 0.7; smooth(PT.img.slot_dashed); ctx.drawImage(PT.img.slot_dashed, R.x, R.y, R.w, R.h); ctx.restore(); }
       else { withPaint(() => nine(off ? 'skill_slot' : 'skill_slot_on', R.x, R.y, R.w, R.h)); ctx.save(); ctx.globalAlpha = off ? 0.38 : 1; maPic(gim, R.x + R.w / 2, R.y + 22, 70); ctx.restore();
-        uiText(T.sym(s), R.x + 34, R.y + 92, 30, off ? '#77727f' : '#9fe4ff', 'center', true); }
+        uiTextO(T.sym(s), R.x + 40, R.y + 98, 44, off ? '#9a97a6' : '#ffffff', 'center', 7, '#0b1220'); }   // 긋는 모양(조작 안내): 굵게·밝게
       if (f) { ctx.save(); ctx.fillStyle = f.ok ? 'rgba(127,216,255,0.3)' : 'rgba(224,65,58,0.3)'; roundRect(R.x + 8, R.y + 8, R.w - 16, R.h - 16, 18); ctx.fill(); ctx.restore(); } }
     else uiBox(R.x, R.y, R.w, R.h, f ? (f.ok ? 'rgba(127,216,255,0.45)' : 'rgba(224,65,58,0.35)') : 'rgba(12,14,22,0.62)', off ? 'rgba(120,120,140,0.5)' : 'rgba(127,216,255,0.85)', 26, s.type === 'empty');
     if (cd > 0) { const k = clamp(cd / max, 0, 1); ctx.save(); roundRect(R.x, R.y, R.w, R.h, 26); ctx.clip(); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(R.x, R.y + R.h * (1 - k), R.w, R.h * k); ctx.restore(); uiText(cd.toFixed(1), R.x + R.w / 2, R.y + R.h - 18, 26, '#fff', 'center', true); }
     if (!pk) uiText(T.sym(s), R.x + R.w / 2, R.y + 70, 56, off ? '#77727f' : '#7fd8ff', 'center', true);
     if (cd <= 0) uiText(T.name(s), R.x + R.w / 2, R.y + R.h - 20, 24, off ? '#77727f' : '#d8e6f2', 'center', false, R.w - 16);
-    if (cnt != null) uiText('×' + cnt, R.x + R.w - 14, R.y + 34, 26, cnt ? '#ffd24a' : '#77727f', 'right', true);
-    if (T.auto && T.auto(s)) { const on = !!G.autoSkill; uiText('AUTO', R.x + 14, R.y + 32, 22, on ? '#8ff0a6' : '#77727f', 'left', true); }
+    if (cnt != null) { if (pk) uiTextO('×' + cnt, R.x + R.w - 34, R.y + 50, 26, cnt ? '#ffd24a' : '#9a97a6', 'right', 6, '#0b1220'); else uiText('×' + cnt, R.x + R.w - 14, R.y + 34, 26, cnt ? '#ffd24a' : '#77727f', 'right', true); }
+    if (T.auto && T.auto(s) && pk) { const on = !!G.autoSkill; uiTextO('AUTO', R.x + 34, R.y + 50, 22, on ? '#8ff0a6' : '#a8a5b4', 'left', 6, '#0b1220'); }   // 그림 칸: 금테 안쪽
+    else if (T.auto && T.auto(s)) { const on = !!G.autoSkill; uiText('AUTO', R.x + 14, R.y + 32, 22, on ? '#8ff0a6' : '#77727f', 'left', true); }
   });
 }
 function autoCast() {   // 자동 모드: 캐릭터 창에서 고른 제스처 2칸만, 쿨타임마다 조준 타깃에 C 등급(패링·나머지 스킬은 손으로)
@@ -2632,16 +2633,24 @@ const mitem = id => (UI.paint && PT.item[id]) || MA.item[id];   // 장비 아이
 const mimg = name => (UI.paint && PT.img[name]) || MA.img[name];   // 지금 화면이 그림 UI면 그림 부품, 아니면(또는 없으면) 도트 부품
 function withPaint(fn) { const o = UI.paint; UI.paint = true; try { fn(); } finally { UI.paint = o; } }
 function smooth(im) { ctx.imageSmoothingEnabled = PT.set.has(im); if (ctx.imageSmoothingEnabled) ctx.imageSmoothingQuality = 'high'; }   // 그림 = 부드럽게, 도트 = 최근접
+const NC = new Map();   // 그림 9분할 캐시
 function nine(name, x, y, w, h, s, b) {   // s: 원본 모서리 px, b: 그릴 모서리 px. 배열이면 [위아래, 좌우] 또는 [위, 오른쪽, 아래, 왼쪽]. 그림 부품이면 README 값으로 바꿔 씀
+  const im = mimg(name); if (!im) return;
+  if (PT.set.has(im)) { const W = Math.round(w), H = Math.round(h), key = name + '|' + W + '|' + H + '|' + s + '|' + b; let c = NC.get(key);   // 그림 부품: 이름·크기별로 한 번만 축소해 두고 그대로 찍음(큰 원본을 매 프레임 고품질 축소하지 않게)
+    if (!c) { if (NC.size > 160) NC.clear(); c = document.createElement('canvas'); c.width = Math.max(1, W); c.height = Math.max(1, H); nineTo(c.getContext('2d'), name, 0, 0, W, H, s, b); NC.set(key, c); }
+    ctx.drawImage(c, Math.round(x), Math.round(y)); return; }
+  nineTo(ctx, name, x, y, w, h, s, b);
+}
+function nineTo(g, name, x, y, w, h, s, b) {   // s: 원본 모서리 px, b: 그릴 모서리 px. 배열이면 [위아래, 좌우] 또는 [위, 오른쪽, 아래, 왼쪽]. 그림 부품이면 README 값으로 바꿔 씀
   const im = mimg(name); if (!im) return; const pc = PT.set.has(im) && PT.cfg[name];
-  if (pc === 'whole') { ctx.save(); smooth(im); ctx.drawImage(im, Math.round(x), Math.round(y), Math.round(w), Math.round(h)); ctx.restore(); return; }
+  if (pc === 'whole') { g.save(); g.imageSmoothingEnabled = PT.set.has(im), g.imageSmoothingQuality = 'high'; g.drawImage(im, Math.round(x), Math.round(y), Math.round(w), Math.round(h)); g.restore(); return; }
   if (pc) [s, b] = pc;
   const q = v => !Array.isArray(v) ? [v, v, v, v] : v.length === 4 ? v : [v[0], v[1], v[0], v[1]], [st, sr, sb, sl] = q(s), [bt, br, bb, bl] = q(b), iw = im.naturalWidth, ih = im.naturalHeight;   // 배열 4개 = [위, 오른쪽, 아래, 왼쪽]
   x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
   const SX = [0, sl, iw - sr, iw], SY = [0, st, ih - sb, ih], DX = [x, x + bl, x + w - br, x + w], DY = [y, y + bt, y + h - bb, y + h];
-  ctx.save(); smooth(im);
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (DX[i + 1] > DX[i] && DY[j + 1] > DY[j]) ctx.drawImage(im, SX[i], SY[j], SX[i + 1] - SX[i], SY[j + 1] - SY[j], DX[i], DY[j], DX[i + 1] - DX[i], DY[j + 1] - DY[j]);
-  ctx.restore();
+  g.save(); g.imageSmoothingEnabled = PT.set.has(im), g.imageSmoothingQuality = 'high';
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (DX[i + 1] > DX[i] && DY[j + 1] > DY[j]) g.drawImage(im, SX[i], SY[j], SX[i + 1] - SX[i], SY[j + 1] - SY[j], DX[i], DY[j], DX[i + 1] - DX[i], DY[j + 1] - DY[j]);
+  g.restore();
 }
 function maPic(im, cx, top, h, maxW) {   // 비율 유지, 정수 좌표, 보간 끔. 못 그리면 false
   if (!im) return false; let dh = h, dw = im.naturalWidth * h / im.naturalHeight; if (maxW && dw > maxW) { dh *= maxW / dw; dw = maxW; }
@@ -2923,9 +2932,10 @@ function drawGacha() {
       if (it.rarity >= 2) { ctx.save(); const gl = ctx.createRadialGradient(x + w / 2, cy + cs / 2, cs * 0.2, x + w / 2, cy + cs / 2, cs * 0.75); gl.addColorStop(0, rarCol(it)); gl.addColorStop(1, 'rgba(0,0,0,0)'); ctx.globalAlpha = 0.25 + 0.1 * it.rarity; ctx.fillStyle = gl; ctx.fillRect(x + 4, cy - cs * 0.2, w - 8, cs * 1.4); ctx.restore(); }
       nine(maCell(it), cx, cy, cs, cs); maPic(mitem(d.id), x + w / 2, cy + cs * 0.1, cs * 0.8, cs * 0.8);
       uiText((GD.rarity[it.rarity] || {}).name, x + w / 2, y + 60, one ? 40 : 30, rarCol(it), 'center', true); uiText({ weapon: '무기', armor: '방어구', accessory: '장신구' }[it.slot], x + w / 2, y + 105, 24, '#a8a2b2');
-      uiText(it.name, x + w / 2, cy + cs + 50, one ? 36 : 28, '#efedf2', 'center', true, w - 16);
-      if (d.dup) uiText('중복 · 강철 +' + d.steel, x + w / 2, y + h - 28, 24, '#a8a2b2', 'center', true, w - 16);
-      else { ctx.save(); ctx.fillStyle = '#2f9e4a'; roundRect(x + w / 2 - 56, y + h - 62, 112, 44, 22); ctx.fill(); ctx.restore(); uiText('NEW', x + w / 2, y + h - 30, 28, '#fff', 'center', true); }
+      uiText(it.name, x + w / 2, cy + cs + (one ? 56 : 42), one ? 36 : 28, '#efedf2', 'center', true, w - 16);
+      if (d.dup) uiText('중복 · 강철 +' + d.steel, x + w / 2, y + h - 18, 22, '#a8a2b2', 'center', true, w - 16);
+      else { const bw = one ? 120 : 84, bh = one ? 48 : 36; ctx.save(); ctx.fillStyle = '#2f9e4a'; ctx.strokeStyle = '#0c2a14'; ctx.lineWidth = 3; roundRect(cx + cs - bw + 6, cy - 10, bw, bh, bh / 2); ctx.fill(); ctx.stroke(); ctx.restore();   // NEW: 장비 그림 칸 오른쪽 위 모서리
+        uiText('NEW', cx + cs - bw / 2 + 6, cy - 10 + bh * 0.72, one ? 30 : 23, '#fff', 'center', true); }
       return; }
     uiText((GD.rarity[it.rarity] || {}).name, x + w / 2, y + 70, 32, rarCol(it), 'center', true); uiText({ weapon: '무기', armor: '방어구', accessory: '장신구' }[it.slot], x + w / 2, y + 125, 26, '#a8a2b2');
     uiText(it.name, x + w / 2, y + h / 2 + 20, 30, '#efedf2', 'center', true, w - 16);
@@ -3444,7 +3454,9 @@ function drawHUD2() {
   else { uiBox(B.x, B.y, B.w, B.h, '#2f2b3a', '#6a6478', 20); ctx.fillStyle = '#efedf2'; ctx.fillRect(B.x + 45, B.y + 32, 12, 46); ctx.fillRect(B.x + 73, B.y + 32, 12, 46); }
   const hpk = clamp(G.hp / (G.maxHp || CONFIG.player.maxHp), 0, 1);
   if (PI.hud_hp_frame && PI.hud_hp_fill) {   // 그림 HP: 채움은 늘 최대 폭으로 그리고 잘라서 줄임(끝 모양이 찌그러지지 않게)
-    withPaint(() => { nine('hud_hp_frame', 160, 18, 350, 58); if (hpk > 0) { ctx.save(); ctx.beginPath(); ctx.rect(174, 29, 322 * hpk, 36); ctx.clip(); nine('hud_hp_fill', 174, 29, 322, 36); ctx.restore(); } }); }
+    withPaint(() => { nine('hud_hp_frame', 160, 18, 350, 58); if (hpk > 0) { ctx.save(); ctx.beginPath(); ctx.rect(174, 29, 322 * hpk, 36); ctx.clip(); nine('hud_hp_fill', 174, 29, 322, 36);
+      if (hpk <= 0.5) { const fast = hpk <= 0.25; ctx.globalAlpha = (fast ? 0.55 : 0.28) * (0.5 + 0.5 * Math.sin(UI.t * (fast ? 12 : 6))); ctx.fillStyle = '#fff4c0'; roundRect(176, 31, 318, 32, 14); ctx.fill(); }   // 위험: 50% 이하 천천히, 25% 이하 빠르게 밝아짐
+      ctx.restore(); } }); }
   else { ctx.fillStyle = '#300'; roundRect(170, 25, 330, 44, 12); ctx.fill();
   ctx.fillStyle = hpk > 0.5 ? '#4ee06a' : (hpk > 0.25 ? '#ffc23a' : '#ff4a4a'); roundRect(170, 25, Math.max(24, 330 * hpk), 44, 12); ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 3; roundRect(170, 25, 330, 44, 12); ctx.stroke(); }
