@@ -2650,8 +2650,8 @@ const PT = { img: {}, set: new WeakSet(), cfg: {
   'panel_popup', 'stagecell_normal', 'stagecell_fork', 'stagecell_mid', 'stagecell_boss', 'stagecell_locked', 'stagecell_cursor', 'btn_arrow_left', 'icon_gear', 'lobby_dais',
   'title_clear', 'title_fail', 'result_row', 'hud_hp_frame', 'hud_hp_fill', 'hud_track', 'hud_btn_pause', 'skill_slot', 'skill_slot_on', 'glyph_heal', 'toast_pill', 'badge_up', 'badge_new_dot', 'icon_check', 'card_owned', 'slot_dashed']) {
   const im = new Image(); im.onload = () => { PT.img[p] = im; PT.set.add(im); }; im.onerror = () => console.warn('그림 부품 없음 → 도트 부품', p); im.src = 'assets/ui/menu_paint/' + p + '.png'; }
-  for (const id of Object.keys(GD.items || {}).filter(id => !GD.items[id].portrait)) { const im = new Image(); im.onload = () => { PT.item[id] = im; PT.set.add(im); }; im.src = 'assets/ui/menu_paint/item_' + id + '.png'; } })();   // 장비 아이콘(그림)
-const mitem = id => (UI.paint && PT.item[id]) || MA.item[id] || (GD.items[id] && GD.items[id].portrait ? wpIcon(id) : null);   // 장비 아이콘: 그림 UI 화면이면 그림(부드럽게), 아니면 도트
+  for (const id of Object.keys(GD.items || {})) { const im = new Image(); im.onload = () => { PT.item[id] = im; PT.set.add(im); }; im.src = 'assets/ui/menu_paint/item_' + id + '.png'; } })();   // 장비 아이콘(그림)
+const mitem = id => (UI.paint && PT.item[id]) || MA.item[id] || (GD.items[id] && GD.items[id].portrait ? PT.item[id] || wpIcon(id) : null);   // 장비 아이콘: 그림 UI 화면이면 그림(부드럽게), 아니면 도트
 const mimg = name => (UI.paint && PT.img[name]) || MA.img[name];   // 지금 화면이 그림 UI면 그림 부품, 아니면(또는 없으면) 도트 부품
 function withPaint(fn) { const o = UI.paint; UI.paint = true; try { fn(); } finally { UI.paint = o; } }
 function smooth(im) { ctx.imageSmoothingEnabled = PT.set.has(im); if (ctx.imageSmoothingEnabled) ctx.imageSmoothingQuality = 'high'; }   // 그림 = 부드럽게, 도트 = 최근접
@@ -3181,7 +3181,7 @@ const WPA = {}, WPN = ['sword', 'scab', 'pet1', 'pet2', 'pet3', 'stage', 'stage_
 const wcl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), wseg = (t, a, b) => wcl((t - a) / (b - a)), wout = u => 1 - Math.pow(1 - u, 3);
 function wpArt(it) {   // 전용 무기 그림 묶음: 다 읽으면 객체, 읽는 중·실패면 null(실패 = 아이콘으로)
   const P = it && it.portrait; if (!P) return null; let A = WPA[P.dir];
-  if (!A) { A = WPA[P.dir] = { im: {}, n: 0, bad: false }; for (const n of WPN) { const im = new Image(); im.onload = () => { A.im[n] = im; A.n++; }; im.onerror = () => { A.bad = true; }; im.src = P.dir + n + '.webp'; } }
+  if (!A) { A = WPA[P.dir] = { im: {}, n: 0, bad: false }; for (const n of WPN) { const im = new Image(); im.onload = () => { A.im[n] = im; A.n++; }; im.onerror = () => { A.bad = true; }; im.src = /^stage/.test(n) || !P.parts ? P.dir + n + '.webp' : P.parts + n + '.png'; } }
   return !A.bad && A.n === WPN.length ? A : null;
 }
 function wpIcon(id) {   // 전용 무기 장비 칸 아이콘: 칼 그림을 대각선으로 줄여 만든 그림(아이콘 파일이 따로 생기면 그걸 씀)
@@ -3217,7 +3217,7 @@ function drawWpStage(id, it, W) {   // 시트 위 빈자리(y 140~890) 초상 �
     ctx.drawImage(A.im.stage, 0, 0, L.W, L.H);
     const a = wout(wseg(t, 0.22, 0.52)), gl = wseg(t, 0.5, 0.9), s = 1000 / SW, sc = A.im.scab;
     ctx.save(); ctx.beginPath(); ctx.rect(56, 176, 968, 568); ctx.clip(); ctx.globalAlpha *= wseg(t, 0.2, 0.36);
-    ctx.save(); ctx.translate(92, 690); ctx.rotate(-0.471); ctx.save(); ctx.translate((1 - a) * 110, 0); ctx.drawImage(sc, 781 * s - 62, 62, sc.naturalWidth * s, sc.naturalHeight * s); ctx.restore();
+    ctx.save(); ctx.translate(92, 690); ctx.rotate(-0.471); ctx.save(); ctx.translate((1 - a) * 110, 0); ctx.drawImage(sc, (A.P.scabX || 781) * s - 62, 62, sc.naturalWidth * s, sc.naturalHeight * s); ctx.restore();
     ctx.translate(-(1 - a) * 160, 0); wpBlade(ctx, A, s, gl); ctx.restore();
     wpPetals(ctx, A, W.sway, wseg(t, 0.6, 1), 620, 260, 0.75); ctx.restore();
     const p = wout(wseg(t, 0.5, 0.72)); if (p > 0) { const m = wseg(t, 0.72, 1.4), e = m * m * (3 - 2 * m); ctx.globalAlpha *= p; wpLens(ctx, A, 238, 400, 118 * (0.7 + 0.3 * p), 2300 / 2504 * SW + (GX - 2300 / 2504 * SW) * e); }
@@ -3234,7 +3234,7 @@ function wpHits(id, it, W) {   // 무대 위: 좌우·아래로 쓸기는 그대
   const ft = UI.t - WPS.full.t0, f = wout(wseg(ft, 0, 0.22)), s = 1800 / A.im.sword.naturalWidth, sc = A.im.scab; ctx.save(); ctx.globalAlpha = f; ctx.imageSmoothingEnabled = true;
   ctx.fillStyle = 'rgba(6,8,16,0.8)'; ctx.fillRect(0, 0, L.W, L.H); ctx.drawImage(A.im.stage_full, 0, 0, L.W, L.H);
   ctx.save(); ctx.translate(430, 2010 + (1 - f) * 120); ctx.rotate(-Math.PI / 2); wpBlade(ctx, A, s, wseg(ft, 0.25, 0.75)); ctx.restore();
-  ctx.save(); ctx.translate(600, 2010 - 781 * s - (1 - f) * 120); ctx.rotate(-Math.PI / 2); ctx.drawImage(sc, 0, 0, sc.naturalWidth * s, sc.naturalHeight * s); ctx.restore();
+  ctx.save(); ctx.translate(600, 2010 - (A.P.scabX || 781) * s - (1 - f) * 120); ctx.rotate(-Math.PI / 2); ctx.drawImage(sc, 0, 0, sc.naturalWidth * s, sc.naturalHeight * s); ctx.restore();
   wpPetals(ctx, A, UI.t, 1, 700, 330, 1.1); ctx.restore();
   UI.swipe = UI.swipeDown = null; hit('wpFull', 0, 0, L.W, L.H, () => { WPS.full = null; }); btnFlag('lazy');
 }

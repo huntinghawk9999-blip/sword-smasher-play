@@ -251,8 +251,8 @@ window.GAME_DATA = {
   items: {
     odachi_basic: { slot: 'weapon',    weapon: 'sword', name: '수련용 대태도', rarity: 1, atk: 10 },
     // 전용 무기(임시): 등급·수치·얻는 방법·전용 옵션 미정. 뽑기·보상 풀에 없음, 주소 ?kokuren 으로만 장비 목록에 나타남(저장하지 않음)
-    // portrait.dir 폴더의 sword·scab·pet1~3·stage·stage_full 그림을 바꾸면 초상이 바뀜. guard = 칼 그림에서 코등이 자리(px)
-    odachi_kokuren: { slot: 'weapon', weapon: 'sword', name: '흑도 : 코쿠렌', rarity: 4, atk: 40, tester: 'kokuren', portrait: { dir: 'assets/ui/weapon/kokuren/', guard: [766, 65] } },
+    // 초상 그림: parts+sword·scab·pet1~3.png(v5 부위 그림), dir+stage·stage_full.webp(무대). guard = 칼 그림에서 코등이 중심(px), scabX = 합본에서 칼 왼쪽 → 칼집 왼쪽 거리(px)
+    odachi_kokuren: { slot: 'weapon', weapon: 'sword', name: '흑도 : 코쿠렌', rarity: 4, atk: 40, tester: 'kokuren', portrait: { dir: 'assets/ui/weapon/kokuren/', parts: 'assets/ui/menu_paint/detail_odachi_kokuren_', guard: [764, 67], scabX: 781 } },
     spear_basic:  { slot: 'weapon',    weapon: 'spear', name: '수련용 창',     rarity: 1, atk: 10 },
     cloth_armor:  { slot: 'armor',     name: '남색 전투복', rarity: 1, hp: 20 },
     fire_charm:   { slot: 'accessory', name: '화염 부적',   rarity: 2, equip: 'fire_charm' },    // equipment 효과 훅 그대로
