@@ -263,7 +263,7 @@ window.GAME_DATA = {
     //   bust: 가슴 영역 rect [x, y, w, h](192px 프레임 원본 픽셀)만 위아래로 amp px(원본 픽셀) 오르내림. 가운데가 최대, 테두리는 0이라 틈·줄 없음
     //   period: 'loop' = 대기 한 바퀴(8프레임 ÷ 8fps = 1초)에 한 번, 숫자면 초. lag = 몸보다 늦게 따라가는 정도(한 주기 비율)
     //   sheet: lobby_idle_v2.json 값을 옮겨 둠(file:// 로 열어도 fetch 없이 읽게). 시트를 바꾸면 이 값만 맞추면 됨
-    lobbyIdle: { sheet: { file: 'assets/sprites/pixellab_hero/lobby_idle/lobby_idle.png', frameWidth: 192, frameHeight: 192, anchor: { x: 96, y: 188 }, frames: 9, fps: 8 }, figTop: 12, dropLast: false, pingpong: true,   // 1판 확정(2026-12-22): 마지막 프레임이 첫 자세로 안 돌아와 왕복(1→9→1)
+    lobbyIdle: { sheet: { file: 'assets/sprites/pixellab_hero/lobby_idle/v2/lobby_idle_v2.png', frameWidth: 192, frameHeight: 192, anchor: { x: 96, y: 188 }, frames: 9, fps: 8 }, figTop: 12, dropLast: true, pingpong: false,   // 2판(2026-12-22 사용자 교체): 마지막 프레임 = 첫 자세라 빼고 순방향 반복. 1판은 lobby_idle.png + pingpong: true
                  // stage: 무대별 [발 y, 키 px, 무대 안쪽 아래 y]. A안 시안 비율(캐릭터 키 = 무대 안쪽 높이의 장비 76%·캐릭터 모음 64%, 발 = 90%대). floor: 바닥 쪽 따뜻한 그늘(on = 쓰는 무대, 시안은 장비 화면만. 색, 높이 px), 바닥 타일 부품이 오면 교체
                  stage: { gear: [706, 420, 735], roster: [844, 440, 875], floor: { on: ['gear'], color: '150,110,60', h: 250, alpha: 0.38 } },
                  bust: { on: false,   /* 1판 확정으로 끔(코드는 남김) */ amp: 1.5, period: 'loop', lag: 0.15, rect: [82, 80, 36, 20] } },
