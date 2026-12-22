@@ -1,7 +1,7 @@
-// 맵 1 산길: 25칸마다 구역(대숲→논→벼랑→언덕) · 구역별 동선 조각 · 묶음별 웨이브 표 비중 · 중간보스 순환 · 보스
+// 맵 2 산길(101~200칸): 25칸마다 구역(대숲→논→벼랑→언덕) · 구역별 동선 조각 · 묶음별 웨이브 표 비중 · 중간보스 순환 · 보스
 // 칸 하나만 손으로 바꾸고 싶으면 overrides에 그 칸만 적는다(buildStage 결과에 덮어씀)
 (window.GAME_MAPS = window.GAME_MAPS || {}).map01 = {
-  id: 'map01', no: 1, name: '산길',
+  id: 'map01', no: 2, name: '산길',
   zones: [[1, 25, 'bamboo'], [26, 50, 'paddy'], [51, 75, 'cliff'], [76, 100, 'hill']],
   zoneInfo: {   // pieces: data/segments.js 조각 id / bridge: 일반 칸에 한 번 끼우는 다리 조각
     bamboo: { name: '대숲',   width: 640, endProp: 'torii',   pieces: ['u_long', 'u_mid', 'ne_turn', 'nw_turn', 'u_ne', 'u_nw'] },
@@ -20,5 +20,5 @@
   ],
   escort: 4, escortAdd: 3,
   boss: { type: 'grunt', name: '망루의 무장', escort: 6 },   // 외형·전용 패턴은 아트 방향 확정 뒤
-  overrides: { 1: { tutorial: true } }
+  overrides: {}
 };

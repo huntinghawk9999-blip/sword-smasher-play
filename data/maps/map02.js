@@ -1,7 +1,7 @@
-// 맵 2 성하 마을: 25칸마다 구역(기와 상점가 해질녘→수로 초저녁→유곽 대문 거리 밤→기와지붕길 밤). 배경 기획: 기와 거리·유곽 배경 기획안 · 구역별 동선 조각 · 묶음별 웨이브 표 비중 · 중간보스 순환 · 보스
+// 맵 1 성하 마을(1~100칸): 25칸마다 구역(기와 상점가 해질녘→수로 초저녁→유곽 대문 거리 밤→기와지붕길 밤). 배경 기획: 기와 거리·유곽 배경 기획안 · 구역별 동선 조각 · 묶음별 웨이브 표 비중 · 중간보스 순환 · 보스
 // 칸 하나만 손으로 바꾸고 싶으면 overrides에 그 칸만 적는다(buildStage 결과에 덮어씀)
 (window.GAME_MAPS = window.GAME_MAPS || {}).map02 = {
-  id: 'map02', no: 2, name: '성하 마을',
+  id: 'map02', no: 1, name: '성하 마을',
   zones: [[1, 25, 'machi'], [26, 50, 'canal'], [51, 75, 'yukaku'], [76, 100, 'roof']],
   zoneInfo: {   // pieces: data/segments.js 조각 id / bridge: 일반 칸에 한 번 끼우는 다리 조각
     machi:  { name: '기와 상점가',   width: 560, endProp: 'gate',             pieces: ['u_long', 'u_mid', 'ne_turn', 'nw_turn', 'u_ne', 'u_nw'] },
@@ -20,5 +20,5 @@
   ],
   escort: 4, escortAdd: 3,
   boss: { type: 'grunt', name: '성하의 무장', escort: 6 },   // 외형·전용 패턴은 아트 방향 확정 뒤
-  overrides: {}
+  overrides: { 1: { tutorial: true } }
 };

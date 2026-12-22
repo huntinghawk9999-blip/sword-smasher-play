@@ -324,6 +324,8 @@ window.GAME_DATA = {
                     illust: 'assets/concepts/main_character/odachi_female_final_i2i_s55_107212499.png' },
                   { id: 'hero_m', name: '남자 주인공', from: '준비 중' } ],
     hiddenSkins: ['crimson'],   // 목록에서 숨길 스킨(GD.skins 키). 비우면([]) 다시 보임. 착용 중이던 저장값은 지우지 않고 기본으로만 보임
+    // 메뉴 배경(대기실·장비·캐릭터·뽑기·출격창): 구역 → 그림. 없는 구역은 단색. dim: 음영(전체 all, 구역별 예외) / crop: 출격창 풍경 창에서 보여 줄 세로 가운데(비율)
+    menuBg: { dir: 'assets/bg/menu/', zones: { machi: 'machi.webp', canal: 'canal.webp', yukaku: 'yukaku.webp', roof: 'roof.webp' }, dim: { all: 0.68, machi: 0.75 }, crop: { machi: 0.56, canal: 0.53, yukaku: 0.68, roof: 0.4 } },
     rosterSlots: 6,
     gearSorts: [['rarity', '등급순'], ['lv', '강화순'], ['new', '최근 획득순']],
     bulkGrades: [1, 2],   // 일괄 분해 등급 체크(일반·희귀)
