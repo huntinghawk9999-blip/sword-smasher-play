@@ -3289,7 +3289,7 @@ function portraitOf(id) {
   E = PORT[id] = { D, im: {}, lv: 0, t: 0, last: -1, acc: 0, cost: [], P: null, seed: 7 };
   const parts = (PQ.get('pmode') || D.mode) === 'parts' && D.parts, keys = parts ? ['bg', 'petals'].concat(D.parts.order) : ['hero', 'bg', 'petals', 'mw', 'ms']; let left = keys.length;
   for (const k of keys) { if (parts && D.parts.box[k]) { const im = new Image(); im.onload = () => { E.im[k] = im; if (--left === 0) rigInit(E); };
-      im.onerror = () => { E.fail = true; console.warn('원화 부위 그림 없음 → 정지 원화', k); }; im.src = D.dir + 'parts/' + k + '.webp'; continue; }
+      im.onerror = () => { E.fail = true; console.warn('원화 부위 그림 없음 → 정지 원화', k); }; im.src = D.dir + 'parts/' + k + '.webp' + (D.parts.ver ? '?v=' + D.parts.ver : ''); continue; }   // ver: 그림을 바꾸면 올려서 캐시된 예전 그림을 안 씀
     if (parts) { const im = new Image(); im.onload = () => { E.im[k] = im; if (--left === 0) rigInit(E); }; im.onerror = () => { E.fail = true; }; im.src = D.dir + k + '.webp'; continue; } const im = new Image(); im.onload = () => { E.im[k] = im; if (--left === 0) portInit(E); };
     im.onerror = () => { E.fail = true; console.warn('원화 움직임 그림 없음 → 정지 원화', k); }; im.src = D.dir + k + (k === 'mw' || k === 'ms' ? '.png' : '.webp'); }
   return E;
