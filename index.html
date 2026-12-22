@@ -34,7 +34,7 @@ const CONFIG = {
     battleBottom: 1440, railTop: 1440, railBottom: 1480, padTop: 1480,
     padRect:  { x0: 40, x1: 1040, y0: 1480, y1: 2260 },   // 하단 80px 홈 인디케이터 회피 (L108)
     projRect: { x0: 40, x1: 1040, y0: 140,  y1: 1340 },   // 참격 투영면 (L105-106)
-    player: { x: 540, y: 1113 },  // 전투 화면(y140~1600) 아래쪽 3분의 1 지점에 고정(앞쪽 시야 확보, 사용자 결정 2026-12-21. 예전 880)                          // A안 앵커 (L109)
+    player: { x: 540, y: 1560 },  // 캐릭터 발 위치(화면 고정). 전체 화면 아래쪽 1/3 선(2340×2/3), 쿼터뷰 그대로 위치만(사용자 결정 2026-12-22, 예전 1113·880). 이 값 하나로 옮김
     breachY: 1360, spawnY: -80, laneMin: 80, laneMax: 1000 // SPEC §6 (L402-404)
   },
   sim: { step: 1 / 60, dprMax: 2, maxFrameDt: 0.1, maxAccum: 0.25 },  // L740
@@ -1003,6 +1003,7 @@ function castThrust(g, m, sid, ang) {
   P.face = ang; Object.assign(P, { state: 'strike', t: 0, sk, skillId: sid, g, m });
   const cast = { skillId: sid, gesture: 'LINE', thrust: true, face: ang, drew: needDraw, drawHitIds: [], hits: 0, hitIds: [], power: 0, whiff: true, struck: true, at: { x: P.x, y: P.y }, dash: 0 };
   G.thrust = { sid, sk, g, m, ang, t: 0, draw: needDraw ? T.drawTime : 0, trav: 0, H: null, log: {}, cast };
+  kickThrust(ang, needDraw ? T.drawTime : 0);   // 카메라 연출(그리기만, 판정·거리 그대로)
   if (needDraw) { const h = comboHit(0); G.basicFx.push({ arc: h.arc, fx: h.fx, face: ang, p: 1, t: 0, life: Math.max(h.fx.life, T.drawTime), hit: false }); emit('skill:drawStart', ang); }   // 임시 표현: 기본공격 발도 칼날 섬광
   else thrustGo(G.thrust);
   G.lastCast = cast; return cast;
@@ -1022,6 +1023,7 @@ function thrustPts(th) {   // 출발점(적이 밀린 만큼 같이 밀린 화�
 }
 function updateThrust(dt) {
   const th = G.thrust; if (!th) return;
+  if (th.cast.hits > 0) kickThrustHit();
   const T = GD.thrust, P = G.pl, C = G.cam; th.t += dt; P.state = 'strike'; P.t = 0; P.face = th.ang;
   if (!th.go) {   // 발도: 각자 판정. 데미지 0이면 숫자·콤보·방패·패링 그대로(맞은 적만 기록)
     const h = comboHit(0), p = clamp(th.t / th.draw, 0, 1), gA = arcGeom(h.arc, th.ang, 0, p), D = T.draw, res = [];
@@ -3847,17 +3849,24 @@ onHook('basic:windupStart', (n, face) => {
   const CK = GD.camKick, lv = SAVE.camFx ?? 1; if (!CK || !(lv > 0)) { KICK.ph = ''; KICK.off = 0; KICK.z = 1; return; }
   const i = Math.min(n, CK.hits.length) - 1, H = CK.hits[i];
   KICK.k = lv * (G.autoSkill ? CK.autoMul : 1) * (UI.t - (KICK.last[i] ?? -9) < CK.repeatWin ? CK.repeatMul : 1); KICK.last[i] = UI.t;   // 같은 타를 0.8초 안에 다시 쓰면 절반, 자동 진행 60%
-  Object.assign(KICK, { dir: face, i, hit: false }); kickSet('pull', Math.max(0, comboHit().timing.windup - CK.lead), H.pull * KICK.k, KICK.z);   // 판정 0.04초 전에 밀기 시작
+  Object.assign(KICK, { dir: face, i, H, hit: false }); kickSet('pull', Math.max(0, comboHit().timing.windup - CK.lead), H.pull * KICK.k, KICK.z);   // 판정 0.04초 전에 밀기 시작
 });
 onHook('basic:hit', (e, n) => {   // 적중이면 더 깊게: 밀기 중이든 복귀 중이든 적중 목표로 다시 밀었다 적중 복귀 시간으로 돌아옴
   if (n !== KICK.i + 1 || !KICK.ph || KICK.hit) return; KICK.hit = true; if (KICK.ph === 'pull') return;
-  const H = GD.camKick.hits[KICK.i]; kickSet('push', GD.camKick.pushTime, H.push[1] * KICK.k, 1 + (H.zoom[1] - 1) * KICK.k); });
+  kickDeep(); });
+function kickDeep() { const H = KICK.H; kickSet('push', GD.camKick.pushTime, H.push[1] * KICK.k, 1 + (H.zoom[1] - 1) * KICK.k); }
+function kickThrust(face, pullTime) {   // 발도 후 찌르기: 발도 동안 당겼다(판정 0.04초 전부터) 찌르기에 밀기, 적중이면 더 깊게
+  const CK = GD.camKick, lv = SAVE.camFx ?? 1, H = CK && CK.thrust; if (!H || !(lv > 0)) return;
+  KICK.k = lv * (G.autoSkill ? CK.autoMul : 1) * (UI.t - (KICK.last.thrust ?? -9) < CK.repeatWin ? CK.repeatMul : 1); KICK.last.thrust = UI.t;
+  Object.assign(KICK, { dir: face, i: -1, H, hit: false }); kickSet('pull', Math.max(0, pullTime - CK.lead), H.pull * KICK.k, KICK.z);
+}
+function kickThrustHit() { if (KICK.H !== GD.camKick.thrust || !KICK.ph || KICK.hit) return; KICK.hit = true; if (KICK.ph !== 'pull') kickDeep(); }
 function kickTick(dt) {
   if (!KICK.ph) return; KICK.t += dt;
   const u = Math.min(1, KICK.t / KICK.dur), e = KICK.ph === 'ret' ? 1 - (1 - u) ** 3 : 1 - (1 - u) ** 2;
   KICK.off = KICK.a + (KICK.b - KICK.a) * e; KICK.z = KICK.za + (KICK.zb - KICK.za) * e;
   if (u < 1) return;
-  const CK = GD.camKick, H = CK.hits[KICK.i], j = KICK.hit ? 1 : 0;
+  const CK = GD.camKick, H = KICK.H, j = KICK.hit ? 1 : 0;
   if (KICK.ph === 'pull') kickSet('push', CK.pushTime, H.push[j] * KICK.k, 1 + (H.zoom[j] - 1) * KICK.k);
   else if (KICK.ph === 'push') kickSet('ret', H.ret[j], 0, 1);
   else KICK.ph = '';
