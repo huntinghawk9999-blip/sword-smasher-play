@@ -259,6 +259,12 @@ window.GAME_DATA = {
     startInv: ['odachi_basic', 'spear_basic', 'cloth_armor', 'fire_charm', 'hunter_ring'],
     startEquip: { weapon: 'odachi_basic', armor: 'cloth_armor', acc1: 'fire_charm', acc2: 'hunter_ring' },
     lobbyHeroSize: 900,
+    // 무대 패널(도트 UI 장비·캐릭터 모음) 대기 애니: PixelLab 2판 9프레임(마지막 = 첫 자세라 dropLast로 빼고 반복). figTop = 프레임 안 머리 위 줄(실측), 발 = JSON anchor.y
+    //   bust: 가슴 영역 rect [x, y, w, h](192px 프레임 원본 픽셀)만 위아래로 amp px(원본 픽셀) 오르내림. 가운데가 최대, 테두리는 0이라 틈·줄 없음
+    //   period: 'loop' = 대기 한 바퀴(8프레임 ÷ 8fps = 1초)에 한 번, 숫자면 초. lag = 몸보다 늦게 따라가는 정도(한 주기 비율)
+    //   sheet: lobby_idle_v2.json 값을 옮겨 둠(file:// 로 열어도 fetch 없이 읽게). 시트를 바꾸면 이 값만 맞추면 됨
+    lobbyIdle: { sheet: { file: 'assets/sprites/pixellab_hero/lobby_idle/v2/lobby_idle_v2.png', frameWidth: 192, frameHeight: 192, anchor: { x: 96, y: 188 }, frames: 9, fps: 8 }, figTop: 12, dropLast: true,
+                 bust: { on: true, amp: 1.5, period: 'loop', lag: 0.15, rect: [82, 80, 36, 20] } },
     bagFilters: [['all', '전체'], ['weapon', '무기'], ['armor', '방어구'], ['accessory', '장신구'], ['material', '재료']],
     tabs: [['char', '캐릭터'], ['bag', '장비'], ['lobby', '출격'], ['gacha', '뽑기'], ['quest', '도전']],
     // 캐릭터 모음: own 없는 칸은 실루엣 + 획득처. 장비는 계정 공용 4칸. skins는 GD.skins 키
