@@ -250,6 +250,9 @@ window.GAME_DATA = {
   // 이번 단계는 화면과 장착까지. 전투력·보상·강화·분해·드롭·자동 시전은 자리만(다음 단계에서 밸런스와 함께)
   items: {
     odachi_basic: { slot: 'weapon',    weapon: 'sword', name: '수련용 대태도', rarity: 1, atk: 10 },
+    // 전용 무기(임시): 등급·수치·얻는 방법·전용 옵션 미정. 뽑기·보상 풀에 없음, 주소 ?kokuren 으로만 장비 목록에 나타남(저장하지 않음)
+    // portrait.dir 폴더의 sword·scab·pet1~3·stage·stage_full 그림을 바꾸면 초상이 바뀜. guard = 칼 그림에서 코등이 자리(px)
+    odachi_kokuren: { slot: 'weapon', weapon: 'sword', name: '흑도 : 코쿠렌', rarity: 4, atk: 40, tester: 'kokuren', portrait: { dir: 'assets/ui/weapon/kokuren/', guard: [766, 65] } },
     spear_basic:  { slot: 'weapon',    weapon: 'spear', name: '수련용 창',     rarity: 1, atk: 10 },
     cloth_armor:  { slot: 'armor',     name: '남색 전투복', rarity: 1, hp: 20 },
     fire_charm:   { slot: 'accessory', name: '화염 부적',   rarity: 2, equip: 'fire_charm' },    // equipment 효과 훅 그대로

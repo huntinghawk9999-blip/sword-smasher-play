@@ -1419,8 +1419,11 @@ function migrate4(S) {   // v4 정리: 없는 캐릭터면 첫 캐릭터, 캐릭
   S.locked = S.locked.filter(id => S.inv.includes(id)); S.fresh = S.fresh.filter(id => S.inv.includes(id)); if (!GD.ui.gearSorts.some(([k]) => k === S.gearSort)) S.gearSort = 'rarity';
   return S;
 }
-function writeSave() { try { localStorage.setItem(GD.save.key, JSON.stringify(SAVE)); } catch (e) { console.warn('save write failed', e.message); } }
+function writeSave() { try { localStorage.setItem(GD.save.key, JSON.stringify(SAVE, (k, v) => !TESTER_ITEMS.length ? v : Array.isArray(v) && /^(inv|fresh|locked)$/.test(k) ? v.filter(x => !TESTER_ITEMS.includes(x)) : (k === 'weapon' && TESTER_ITEMS.includes(v) ? TESTER_PREV : (k === 'lv' && v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([x]) => !TESTER_ITEMS.includes(x))) : v)))); } catch (e) { console.warn('save write failed', e.message); } }
 let SAVE = loadSave();
+const TESTER_ITEMS = Object.keys(GD.items).filter(id => GD.items[id].tester && new URLSearchParams(location.search).has(GD.items[id].tester));   // 테스터 옵션으로만 보이는 장비
+TESTER_ITEMS.forEach(id => { if (!SAVE.inv.includes(id)) SAVE.inv.push(id); });
+const TESTER_PREV = SAVE.equip && SAVE.equip.weapon;
 const isCleared = () => !!SAVE.cleared[GD.stages[0].id];
 let titleShakeT = 0;
 
@@ -2625,7 +2628,7 @@ const MA = { ok: false, img: {}, item: {} }, INK = '#1e2440', INK2 = '#5a5f78';
     'panel_inset', 'panel_sheet', 'panel_stage', 'stage_floor', 'knot_tl', 'knot_tr', 'knot_bl', 'sheet_handle', 'silhouette_locked', 'slot_equipped', 'tabcell_normal', 'tabcell_selected', 'tab_character', 'tab_gear', 'tab_sortie', 'tab_gacha', 'tab_challenge'];
   let left = parts.length, bad = false;
   for (const p of parts) { const im = new Image(); im.onload = () => { MA.img[p] = im; if (--left === 0 && !bad) MA.ok = true; }; im.onerror = () => { bad = true; MA.ok = false; console.warn('메뉴 부품 로드 실패 → 기본 화면', p); }; im.src = dir + p + '.png'; }
-  for (const id of Object.keys(GD.items || {})) { const im = new Image(); im.onload = () => { MA.item[id] = im; }; im.src = dir + 'item_' + id + '.png'; }   // 장비 아이콘은 없으면 글자로
+  for (const id of Object.keys(GD.items || {}).filter(id => !GD.items[id].portrait)) { const im = new Image(); im.onload = () => { MA.item[id] = im; }; im.src = dir + 'item_' + id + '.png'; }   // 장비 아이콘은 없으면 글자로
   // 캐릭터 창·아이템 창 부품(2026-12-22 추가): 하나씩 따로 읽고, 없으면 그 자리만 지금 대체 표시로
   for (const p of ['filter_all', 'filter_weapon', 'filter_armor', 'filter_accessory', 'hex_frame', 'glyph_weapon', 'glyph_slash_h', 'glyph_slash_d', 'glyph_circle', 'illust_frame_wide', 'illust_frame_party', 'equip_strip_frame', 'band_equipped', 'cattab_selected', 'cattab_normal']) {
     const im = new Image(); im.onload = () => { MA.img[p] = im; }; im.onerror = () => console.warn('창 부품 없음 → 대체 표시', p); im.src = dir + p + '.png'; }
@@ -2647,8 +2650,8 @@ const PT = { img: {}, set: new WeakSet(), cfg: {
   'panel_popup', 'stagecell_normal', 'stagecell_fork', 'stagecell_mid', 'stagecell_boss', 'stagecell_locked', 'stagecell_cursor', 'btn_arrow_left', 'icon_gear', 'lobby_dais',
   'title_clear', 'title_fail', 'result_row', 'hud_hp_frame', 'hud_hp_fill', 'hud_track', 'hud_btn_pause', 'skill_slot', 'skill_slot_on', 'glyph_heal', 'toast_pill', 'badge_up', 'badge_new_dot', 'icon_check', 'card_owned', 'slot_dashed']) {
   const im = new Image(); im.onload = () => { PT.img[p] = im; PT.set.add(im); }; im.onerror = () => console.warn('그림 부품 없음 → 도트 부품', p); im.src = 'assets/ui/menu_paint/' + p + '.png'; }
-  for (const id of Object.keys(GD.items || {})) { const im = new Image(); im.onload = () => { PT.item[id] = im; PT.set.add(im); }; im.src = 'assets/ui/menu_paint/item_' + id + '.png'; } })();   // 장비 아이콘(그림)
-const mitem = id => (UI.paint && PT.item[id]) || MA.item[id];   // 장비 아이콘: 그림 UI 화면이면 그림(부드럽게), 아니면 도트
+  for (const id of Object.keys(GD.items || {}).filter(id => !GD.items[id].portrait)) { const im = new Image(); im.onload = () => { PT.item[id] = im; PT.set.add(im); }; im.src = 'assets/ui/menu_paint/item_' + id + '.png'; } })();   // 장비 아이콘(그림)
+const mitem = id => (UI.paint && PT.item[id]) || MA.item[id] || (GD.items[id] && GD.items[id].portrait ? wpIcon(id) : null);   // 장비 아이콘: 그림 UI 화면이면 그림(부드럽게), 아니면 도트
 const mimg = name => (UI.paint && PT.img[name]) || MA.img[name];   // 지금 화면이 그림 UI면 그림 부품, 아니면(또는 없으면) 도트 부품
 function withPaint(fn) { const o = UI.paint; UI.paint = true; try { fn(); } finally { UI.paint = o; } }
 function smooth(im) { ctx.imageSmoothingEnabled = PT.set.has(im); if (ctx.imageSmoothingEnabled) ctx.imageSmoothingQuality = 'high'; }   // 그림 = 부드럽게, 도트 = 최근접
@@ -3043,9 +3046,10 @@ function equipItem(id, slotKey) {   // 장신구는 같은 걸 두 칸에 못 �
   if (it.slot === 'accessory') { const other = slotKey === 'acc1' ? 'acc2' : 'acc1'; if (E[other] === id) E[other] = E[slotKey]; }
   E[slotKey] = id; writeSave();
 }
-function drawSheetBase(y0, close) {   // 아래에서 올라오는 시트: 바깥을 누르거나 아래로 쓸면 닫힘
+function drawSheetBase(y0, close, o) {   // 아래에서 올라오는 시트: 바깥을 누르거나 아래로 쓸면 닫힘. o: { dim 0~1, mid() 시트 아래 그림, off 시트 내림 px } — off를 주면 호출한 쪽이 save/restore
   UI.btns.length = 0; hit('sheetClose', 0, 0, L.W, L.H, close); UI.swipeDown = close;
-  ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, L.W, L.H);
+  ctx.fillStyle = 'rgba(0,0,0,' + (0.55 * (o ? o.dim : 1)) + ')'; ctx.fillRect(0, 0, L.W, L.H);
+  if (o) { o.mid && o.mid(); if (o.off) ctx.translate(0, o.off); }
   if (UI.skin) { const ix = UI.paint && PT.img.panel_sheet ? 8 : 0; if (ix) { ctx.fillStyle = '#141a2b'; ctx.fillRect(0, y0 + 140, ix, L.H); ctx.fillRect(L.W - ix, y0 + 140, ix, L.H); }   // 들여 그린 양옆 틈(매듭 아래)만 가림
     nine('panel_sheet', ix, y0, L.W - ix * 2, L.H - y0 + 40, 60, 30); maPic(mimg('sheet_handle'), 540, y0 + 8, 40, 180); }
   else { uiBox(0, y0, L.W, L.H - y0 + 40, '#25222e', '#6a6478', 40); ctx.fillStyle = '#e0413a'; roundRect(440, y0 + 20, 200, 12, 6); ctx.fill(); }
@@ -3170,12 +3174,76 @@ function upHold(id) {   // 강화 버튼: 누를 때 1번, 길게 누르면 골�
   return () => { const c = upCost(id); if (n++ > 0) { if (c.max) return false; if (c.steel) { toast('돌파 단계 · 강철 ' + c.steel + '개 · 한 번 더 눌러요'); return false; } if (SAVE.cur.gold < c.gold) return false; }
     const lv0 = SAVE.lv[id] || 0; upgradeItem(id); return (SAVE.lv[id] || 0) > lv0; };
 }
+/* ---------- 장비 초상(가안 대각선 + 돋보기) ----------
+   전용 무기(portrait): 칼·칼집 대각선, 빛 한 번, 돋보기가 칼끝→코등이를 훑음, 꽃잎 3장 흔들림. 무대를 누르면 크게 보기(칼을 세워 전체 화면), 아무 곳이나 누르면 닫힘
+   그 밖의 장비: 같은 자리에 아이콘 크게 + 등급 빛. 처음 열 때만 연출, 좌우 쓸기로 바꿀 땐 0.12초 겹쳐 바뀜. 그림을 못 읽으면 아이콘 */
+const WPA = {}, WPN = ['sword', 'scab', 'pet1', 'pet2', 'pet3', 'stage', 'stage_full'], WPS = { id: null, seen: -1, t0: 0, swap: false, full: null };
+const wcl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), wseg = (t, a, b) => wcl((t - a) / (b - a)), wout = u => 1 - Math.pow(1 - u, 3);
+function wpArt(it) {   // 전용 무기 그림 묶음: 다 읽으면 객체, 읽는 중·실패면 null(실패 = 아이콘으로)
+  const P = it && it.portrait; if (!P) return null; let A = WPA[P.dir];
+  if (!A) { A = WPA[P.dir] = { im: {}, n: 0, bad: false }; for (const n of WPN) { const im = new Image(); im.onload = () => { A.im[n] = im; A.n++; }; im.onerror = () => { A.bad = true; }; im.src = P.dir + n + '.webp'; } }
+  return !A.bad && A.n === WPN.length ? A : null;
+}
+function wpIcon(id) {   // 전용 무기 장비 칸 아이콘: 칼 그림을 대각선으로 줄여 만든 그림(아이콘 파일이 따로 생기면 그걸 씀)
+  const it = GD.items[id], A = wpArt(it); if (!A) return null; if (A.icon) return A.icon;
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), sw = A.im.sword, k = 330 / sw.naturalWidth;
+  g.imageSmoothingQuality = 'high'; g.translate(128, 128); g.rotate(-Math.PI / 4); g.drawImage(sw, -165, -sw.naturalHeight * k / 2, 330, sw.naturalHeight * k);
+  c.naturalWidth = c.naturalHeight = 256; PT.set.add(c); PT.item[id] = A.icon = c; return c;
+}
+Object.keys(GD.items).forEach(id => { if (GD.items[id].portrait) wpArt(GD.items[id]); });
+function wpOpen(id) {   // 열린 뒤 시간: 시트가 처음 열리면 0부터, 좌우로 바꾸면 겹쳐 바뀜
+  if (UI.t - WPS.seen > 0.15) { WPS.id = null; WPS.full = null; }
+  if (WPS.id !== id) { WPS.swap = WPS.id != null; WPS.id = id; WPS.t0 = UI.t; }
+  WPS.seen = UI.t; const t = UI.t - WPS.t0, still = matchMedia('(prefers-reduced-motion: reduce)').matches || WPS.swap;
+  return { t: still ? 9 : t, sway: UI.t, fade: WPS.swap ? wseg(t, 0, 0.12) : 1, dim: still ? 1 : wseg(t, 0, 0.18), off: still ? 0 : (1 - wout(wseg(t, 0, 0.2))) * 1450 };
+}
+function wpBlade(g, A, sc, gl) {   // 칼 한 자루: 원점 = 칼 그림 왼쪽, 코등이 높이. gl = 빛이 지나가는 자리 0~1
+  const im = A.im.sword, SW = im.naturalWidth, SH = im.naturalHeight, GY = A.P.guard[1], w = Math.ceil(SW * sc), h = Math.ceil(SH * sc);
+  g.drawImage(im, 0, -GY * sc, SW * sc, SH * sc);
+  if (gl > 0 && gl < 1) { const c = wpBlade.c || (wpBlade.c = document.createElement('canvas')); c.width = w; c.height = h; const q = c.getContext('2d'); q.drawImage(im, 0, 0, w, h); q.globalCompositeOperation = 'source-in';
+    const x = (0.33 + gl * 0.7) * w, gr = q.createLinearGradient(x - 70, 0, x + 70, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); q.fillStyle = gr; q.fillRect(0, 0, w, h); g.drawImage(c, 0, -GY * sc); }
+}
+function wpPetals(g, A, t, a, x0, y0, k) {
+  [['pet1', 0, 0], ['pet2', 120, -46], ['pet3', 74, 64]].forEach(([n, x, y], i) => { const u = t * 0.7 + i * 2.1, m = A.im[n]; g.save(); g.globalAlpha *= a; g.translate(x0 + x + Math.sin(u) * 14, y0 + y + Math.cos(u * 0.8) * 10); g.rotate(Math.sin(u * 0.6) * 0.35);
+    g.drawImage(m, -m.naturalWidth * k / 2, -m.naturalHeight * k / 2, m.naturalWidth * k, m.naturalHeight * k); g.restore(); });
+}
+function wpLens(g, A, x, y, r, sx) {   // 돋보기: 같은 칼 그림을 1.62배로, sx = 원 가운데에 올 칼 그림 x
+  const z = 1.62; g.save(); g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = '#fbf3df'; g.fill(); g.save(); g.clip(); g.translate(x, y); g.rotate(-0.471); g.translate(-sx * z, 0); wpBlade(g, A, z, 0); g.restore();
+  g.lineWidth = 12; g.strokeStyle = '#1d2944'; g.stroke(); const q = g.createLinearGradient(x - r, y - r, x + r, y + r); q.addColorStop(0, '#f3cf86'); q.addColorStop(0.5, '#b98236'); q.addColorStop(1, '#e9bd6c'); g.lineWidth = 6; g.strokeStyle = q; g.stroke(); g.restore();
+}
+function drawWpStage(id, it, W) {   // 시트 위 빈자리(y 140~890) 초상 칸
+  const A = wpArt(it), t = W.t, st = wout(wseg(t, 0.08, 0.3)); ctx.save(); ctx.globalAlpha = st * W.fade; ctx.translate(0, (1 - st) * 40); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  if (A) { A.P = it.portrait; const SW = A.im.sword.naturalWidth, GX = A.P.guard[0];
+    ctx.drawImage(A.im.stage, 0, 0, L.W, L.H);
+    const a = wout(wseg(t, 0.22, 0.52)), gl = wseg(t, 0.5, 0.9), s = 1000 / SW, sc = A.im.scab;
+    ctx.save(); ctx.beginPath(); ctx.rect(56, 176, 968, 568); ctx.clip(); ctx.globalAlpha *= wseg(t, 0.2, 0.36);
+    ctx.save(); ctx.translate(92, 690); ctx.rotate(-0.471); ctx.save(); ctx.translate((1 - a) * 110, 0); ctx.drawImage(sc, 781 * s - 62, 62, sc.naturalWidth * s, sc.naturalHeight * s); ctx.restore();
+    ctx.translate(-(1 - a) * 160, 0); wpBlade(ctx, A, s, gl); ctx.restore();
+    wpPetals(ctx, A, W.sway, wseg(t, 0.6, 1), 620, 260, 0.75); ctx.restore();
+    const p = wout(wseg(t, 0.5, 0.72)); if (p > 0) { const m = wseg(t, 0.72, 1.4), e = m * m * (3 - 2 * m); ctx.globalAlpha *= p; wpLens(ctx, A, 238, 400, 118 * (0.7 + 0.3 * p), 2300 / 2504 * SW + (GX - 2300 / 2504 * SW) * e); }
+  } else {   // 아이콘 크게 + 등급 빛
+    UI.paint && PT.img.panel_inset ? withPaint(() => nine('panel_inset', 40, 140, 1000, 750, 40, 22)) : uiBox(40, 140, 1000, 750, '#1d1b24', '#4a4555', 24);
+    const col = rarCol(it), q = ctx.createRadialGradient(540, 500, 20, 540, 500, 360); q.addColorStop(0, col + '66'); q.addColorStop(1, col + '00'); ctx.fillStyle = q; ctx.fillRect(60, 160, 960, 710);
+    const k = 0.9 + 0.1 * wout(wseg(t, 0.2, 0.4)), h = (it.slot === 'accessory' ? 350 : 520) * k, im = PT.item[id] || mitem(id);
+    if (!maPic(im, 540, 500 - h / 2, h, 900)) uiText({ weapon: '무기', armor: '방어구', accessory: '장신구' }[it.slot], 540, 530, 90, col, 'center', true); }
+  ctx.restore();
+}
+function wpHits(id, it, W) {   // 무대 위: 좌우·아래로 쓸기는 그대로, 전용 무기는 눌러서 크게 보기(그 밖은 눌러서 닫기). 크게 보기 중엔 아무 곳이나 누르면 닫힘
+  hit('wpStage', 40, 140, 1000, 750, wpArt(it) ? () => { WPS.full = { t0: UI.t }; } : () => { UI.sel = null; }); btnFlag('lazy');   // 초상 없는 장비: 누르면 지금처럼 닫힘(쓸기는 그대로)
+  if (!WPS.full) return; const A = wpArt(it); if (!A) { WPS.full = null; return; }
+  const ft = UI.t - WPS.full.t0, f = wout(wseg(ft, 0, 0.22)), s = 1800 / A.im.sword.naturalWidth, sc = A.im.scab; ctx.save(); ctx.globalAlpha = f; ctx.imageSmoothingEnabled = true;
+  ctx.fillStyle = 'rgba(6,8,16,0.8)'; ctx.fillRect(0, 0, L.W, L.H); ctx.drawImage(A.im.stage_full, 0, 0, L.W, L.H);
+  ctx.save(); ctx.translate(430, 2010 + (1 - f) * 120); ctx.rotate(-Math.PI / 2); wpBlade(ctx, A, s, wseg(ft, 0.25, 0.75)); ctx.restore();
+  ctx.save(); ctx.translate(600, 2010 - 781 * s - (1 - f) * 120); ctx.rotate(-Math.PI / 2); ctx.drawImage(sc, 0, 0, sc.naturalWidth * s, sc.naturalHeight * s); ctx.restore();
+  wpPetals(ctx, A, UI.t, 1, 700, 330, 1.1); ctx.restore();
+  UI.swipe = UI.swipeDown = null; hit('wpFull', 0, 0, L.W, L.H, () => { WPS.full = null; }); btnFlag('lazy');
+}
 function drawGearSheet(id) {   // 장비 상세 시트: 수치·궤적 비교, 강화(길게 = 연속)·승급, 분해·장착/해제, 좌우 쓸기 = 이전·다음
   const it = itemOf(id); if (!it) { UI.sel = null; return; }
   const E = SAVE.equip, eqK = equippedIn(id), curId = it.slot === 'accessory' ? (eqK ? id : E[/^acc/.test(UI.gearSlot || '') ? UI.gearSlot : 'acc1']) : E[it.slot], cur = itemOf(curId), y0 = 900, lock = SAVE.locked.includes(id);
   if (SAVE.fresh.includes(id)) { SAVE.fresh = SAVE.fresh.filter(x => x !== id); writeSave(); }
   const list = gearList(), li = list.indexOf(id);
-  drawSheetBase(y0, () => { UI.sel = null; });
+  const WP = wpOpen(id); ctx.save(); drawSheetBase(y0, () => { UI.sel = null; }, { dim: WP.dim, off: WP.off, mid: () => drawWpStage(id, it, WP) });
   UI.swipe = dir => { if (li < 0) return; const nx = list[li + dir]; if (nx) UI.sel = nx; else toast(dir > 0 ? '마지막 장비예요' : '첫 장비예요'); };
   if (UI.skin) { nine(maCell(it), 40, 960, 200, 200, 60, 26); if (!maPic(mitem(id), 140, 990, 140, 150)) uiText({ weapon: '무기', armor: '방어구', accessory: '장신구' }[it.slot], 140, 1075, 40, INK2, 'center', true); }
   else { uiBox(40, 960, 200, 200, '#1d1b24', rarCol(it)); uiText({ weapon: '무기', armor: '방어구', accessory: '장신구' }[it.slot], 140, 1075, 40, rarCol(it), 'center', true); }
@@ -3207,6 +3275,7 @@ function drawGearSheet(id) {   // 장비 상세 시트: 수치·궤적 비교, �
   else uiBtn('equip', 360, 1850, 680, 170, '장착', 'main', () => { equipItem(id); toast(it.name + ' 장착'); });
   uiText(li >= 0 ? '◀ 좌우로 쓸면 이전·다음 장비 (' + (li + 1) + ' / ' + list.length + ') ▶' : '', 540, 2110, 30, '#77727f');
   uiText('아래로 쓸면 닫혀요', 540, 2180, 28, '#77727f');
+  ctx.restore(); wpHits(id, it, WP);
 }
 
 /* ---------- 캐릭터 모음 · 캐릭터 상세 ---------- */
