@@ -3523,10 +3523,11 @@ function drawResult() {   // 출격 결과(현판 A안)
   if (!rows.length) uiText(fail ? '깬 스테이지가 없어 보상이 없어요' : '이번 출격에서 깬 스테이지가 없어요', 540, LY + 120, 32, '#8a8696', 'center', true, 860);
   ctx.save(); ctx.beginPath(); ctx.rect(60, LY - 4, 960, LH + 8); ctx.clip();
   rows.forEach((w, i) => { const y = LY + i * P - UI.gridScroll; if (y + P < LY || y > LY + LH) return;
+    const ex = [w.seal && '인장 +' + w.seal, w.dia && '다이아 +' + w.dia, w.ticket && '뽑기권 +' + w.ticket].filter(Boolean).join(' · '), ty = y + (ex ? 60 : 76);   // 글자를 칸 세로 가운데로(둘째 줄이 있으면 두 줄 묶음 가운데)
     if (PI.result_row) withPaint(() => nine('result_row', 80, y, 920, 128)); else uiBox(80, y, 920, 128, '#1d1b24', '#4a4555', 14);
-    uiText(w.code + ' ' + w.name + (w.n > 1 ? '  ×' + w.n : ''), 112, y + 58, 32, '#efedf2', 'left', true, 400);
-    uiText('골드 ' + w.gold.toLocaleString(), 640, y + 58, 28, '#ffd24a', 'right', false, 200); uiText('강철 ' + w.steel, 800, y + 58, 28, '#b8c6e0', 'right', false, 150); uiText('장비 ' + w.gear, 960, y + 58, 28, '#c9a0ff', 'right', false, 140);
-    const ex = [w.seal && '인장 +' + w.seal, w.dia && '다이아 +' + w.dia, w.ticket && '뽑기권 +' + w.ticket].filter(Boolean).join(' · '); if (ex) uiText(ex, 112, y + 100, 24, '#a8a2b2', 'left', false, 840); });
+    uiText(w.code + ' ' + w.name + (w.n > 1 ? '  ×' + w.n : ''), 112, ty, 32, '#efedf2', 'left', true, 400);
+    uiText('골드 ' + w.gold.toLocaleString(), 640, ty, 28, '#ffd24a', 'right', false, 200); uiText('강철 ' + w.steel, 800, ty, 28, '#b8c6e0', 'right', false, 150); uiText('장비 ' + w.gear, 960, ty, 28, '#c9a0ff', 'right', false, 140);
+    if (ex) uiText(ex, 112, y + 100, 24, '#a8a2b2', 'left', false, 840); });
   ctx.restore();
   if (UI.scrollMax > 0) { const k = LH / (LH + UI.scrollMax), th = LH * k, ty = LY + (LH - th) * (UI.gridScroll / UI.scrollMax); ctx.fillStyle = 'rgba(232,199,122,0.7)'; roundRect(1004, ty, 8, th, 4); ctx.fill(); }   // 스크롤 막대
   ctx.globalAlpha = on ? 1 : 0.5; Object.assign(BTN, RESULT_BTN);
