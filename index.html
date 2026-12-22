@@ -434,12 +434,26 @@ function equipBuild() {   // 장착 4칸 → 인게임 빌드(weapon · equipmen
   const I = GD.items, E = SAVE.equip, w = I[E.weapon];
   return { weapon: w && w.weapon || 'sword', equipment: [E.acc1, E.acc2].map(id => I[id] && I[id].equip).filter(Boolean), skin: SAVE.skin || 'default' };
 }
-function sortie(id) { startGame(id); uiRun = true; G.build = equipBuild(); G.autoSkill = !!SAVE.autoOn && !!SAVE.cleared[G.stage.id]; applyGear(); SAVE.last = G.stage.id; writeSave(); }
+/* 출격 기록(RUN): 스테이지 선택·다시 출격에서 새로 시작, 이어가기(다음 스테이지·AUTO 반복·재시작)는 이어서 쌓음 */
+const RUN = { rows: [], tot: {}, kills: 0, maxCombo: 0, t: 0, parry: 0, end: null };
+function runReset() { RUN.rows = []; RUN.tot = { gold: 0, steel: 0, seal: 0, dia: 0, ticket: 0, gear: 0 }; RUN.kills = RUN.maxCombo = RUN.t = RUN.parry = 0; RUN.end = null; }
+runReset();
+function runAdd(rw) {   // 한 판이 끝날 때(도착·쓰러짐·나가기) 전투 기록을 더하고, 보상이 있으면 스테이지 줄에 합침(같은 스테이지는 한 줄 + 횟수)
+  RUN.kills += G.kills || 0; RUN.maxCombo = Math.max(RUN.maxCombo, G.maxCombo || 0); RUN.t += G.t || 0; RUN.parry += (G.parry && G.parry.ok) || 0;
+  if (!rw) return; const st = G.stage, T = RUN.tot; let row = RUN.rows.find(x => x.id === st.id);
+  if (!row) RUN.rows.push(row = { id: st.id, code: st.code, name: st.name, n: 0, gold: 0, steel: 0, seal: 0, dia: 0, ticket: 0, gear: 0 });
+  const ds = rw.gear.reduce((t, d) => t + (d.dup ? d.steel || 0 : 0), 0), ng = rw.gear.filter(d => !d.dup).length;   // 중복 장비는 강철로 바뀌어 들어온 만큼 강철에, 장비 수는 새 장비만
+  row.n++; for (const k of ['gold', 'steel', 'seal', 'dia', 'ticket']) { row[k] += rw[k] || 0; T[k] += rw[k] || 0; } row.steel += ds; T.steel += ds; row.gear += ng; T.gear += ng;
+}
+function runPend() { const P = RUN.pend; if (!P) return; RUN.pend = null; sortie.cont = true; sortie(P.id); toast(P.msg); }   // 이어가기는 다음 프레임 처음에(판 진행 중에 G를 바꾸지 않게)
+function runEnd(kind) { RUN.end = kind; UI.gridScroll = 0; UI.pd = null; UI.toast = null; }   // kind: end(이어갈 스테이지 없음) · fail(쓰러짐) · quit(나가기)
+function sortie(id) { if (!sortie.cont) runReset(); sortie.cont = false; startGame(id); uiRun = true; G.build = equipBuild(); G.autoSkill = !!SAVE.autoOn && !!SAVE.cleared[G.stage.id]; applyGear(); SAVE.last = G.stage.id; writeSave(); }
 function applyGear() {   // 장착 장비 → 위력 배율(공격력 합 ÷ atkBase, 시작 장비 ×1) · 최대 HP(기본 + 장비 HP 합)
   let atk = 0, hp = 0; for (const k of ['weapon', 'armor', 'acc1', 'acc2']) { const it = itemOf(SAVE.equip[k]); if (it) { atk += it.atk || 0; hp += it.hp || 0; } }
   G.atkMul = Math.max(1, atk / GP.atkBase); G.maxHp = G.hp = CONFIG.player.maxHp + hp;
 }
-function restart() { if (uiRun) sortie(G.stage.id); else startGame(G.stage.id); }
+function restart() { if (uiRun) { sortie.cont = true; sortie(G.stage.id); } else startGame(G.stage.id); }   // 일시정지 재시작: 출격 기록은 이어서
+function runRetry() { sortie(G.stage.id); }   // 결과창 다시 출격: 마지막 스테이지에서 새 출격
 
 /* ============================== 웨이브 ============================== */
 function startWave(idx) {
@@ -1381,6 +1395,10 @@ function arrive() {   // 끝점 도달: 클리어 기록 저장 + 클리어 화�
   G.reward = grantReward(G.stage, !prev);
   writeSave();
   SFX.wave(); vib(CONFIG.vibrate.clear);
+  if (!uiRun) return; runAdd(G.reward);
+  const nx = G.autoSkill ? autoNextId(true) : nextStageId(), code = G.stage.code, rl = G.reward ? rewardLine(G.reward) : '', auto = G.firstClear;
+  if (nx) { RUN.pend = { id: nx, msg: code + ' 도착' + (rl ? ' · ' + rl : '') + (auto ? ' · AUTO 해금' : '') }; }   // 결과창 없이 다음 스테이지로(얻은 것은 알림)
+  else runEnd('end');
 }
 
 /* ============================== 저장 (localStorage) ============================== */
@@ -2018,7 +2036,7 @@ function onDown(e) {
   e.preventDefault(); ensureAudio();
   const p = toLogical(e.clientX, e.clientY);
   if (app === 'title') { Object.assign(BTN, TITLE_BTN); if (inButton(p)) { buildIdx = (buildIdx + 1) % GD.builds.length; return; } goScreen('lobby'); return; }   // 빌드 버튼은 디버그용
-  if (app !== 'play') { if (app === 'over' || app === 'clear') { if (overT <= 0.4) return; if (inButton(p)) { resultPrimary(); return; } uiTap(p); return; } uiDown(p, e); return; }
+  if (app !== 'play') { if (app === 'over' || app === 'clear') { if (overT <= 0.4) return; if (!btnAt(p) && inButton(p)) { resultPrimary(); return; } uiDown(p, e); return; } uiDown(p, e); return; }
   if (p.y < L.hudH) { hudTap(p); return; }
   const si = slotAt(p); if (si >= 0) { slotTap(si); return; }   // 슬롯은 제스처·조준을 시작하지 않음
   const I = G.input;
@@ -2051,7 +2069,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyD') debug = !debug;
   if (e.code === 'KeyH') showHitbox = !showHitbox;
   if (e.code === 'KeyB' && app === 'title') buildIdx = (buildIdx + 1) % GD.builds.length;
-  if (e.code === 'Space') { e.preventDefault(); ensureAudio(); if (app === 'title') startGame(); else if ((app === 'over' || app === 'clear') && overT > 0.2) restart(); }
+  if (e.code === 'Space') { e.preventDefault(); ensureAudio(); if (app === 'title') startGame(); else if ((app === 'over' || app === 'clear') && overT > 0.2) resultPrimary(); }
   if (e.code === 'Escape') { if (app === 'play') pauseGame(); else if (app === 'pause') app = 'play'; }
 });
 
@@ -2109,7 +2127,8 @@ function hurt(dmg) {
   addHitstop(CONFIG.hitstop.hurt); addShake(CONFIG.shake.hurt);
   SFX.hurt(); vib(CONFIG.vibrate.hurt);
   addText('-' + dmg, G.pl.x, G.pl.y - 220, '#ff5050', 64);
-  if (G.hp <= 0) { G.hp = 0; app = 'over'; overT = 0; stroke = null; Object.assign(BTN, RESULT_BTN); }
+  if (G.hp <= 0) { G.hp = 0; app = 'over'; overT = 0; stroke = null; Object.assign(BTN, RESULT_BTN);
+    if (uiRun) { runAdd(null); if (G.autoSkill) { const id = autoNextId(false); RUN.pend = { id, msg: 'AUTO · 쓰러져서 ' + stageInfo(id).code + '를 반복해요' }; } else runEnd('fail'); } }
 }
 function updateFx(dt) {
   if (!G) return;
@@ -2536,7 +2555,7 @@ function drawTexts() {
   }
 }
 const BTN = { x: 290, y: 1480, w: 500, h: 150 };   // 타이틀 빌드 버튼(디버그) · 결과 화면에선 주 버튼 자리로 옮김(drawResult)
-const RESULT_BTN = { x: 60, y: 1700, w: 960, h: 200 }, TITLE_BTN = Object.assign({}, BTN);   // 결과 화면 주 버튼(다음 스테이지/재도전)
+const RESULT_BTN = { x: 60, y: 1720, w: 460, h: 170 }, TITLE_BTN = Object.assign({}, BTN);   // 결과 화면 주 버튼(다음 스테이지/재도전)
 function inButton(p) { return p.x >= BTN.x && p.x <= BTN.x + BTN.w && p.y >= BTN.y && p.y <= BTN.y + BTN.h; }
 function drawOverlay() {
   ctx.textAlign = 'center';
@@ -2619,14 +2638,14 @@ const PT = { img: {}, set: new WeakSet(), cfg: {
   currency_pill: [[74, 110, 74, 110], [37, 55, 37, 55]], tabcell_normal: 'whole', tabcell_selected: 'whole', hex_frame: 'whole',
   cell_r1_gray: [80, 40], cell_r2_blue: [60, 30], cell_r3_purple: [60, 30], cell_r4_orange: [60, 30], slot_equipped: [84, 34], equip_strip_frame: [60, 30], band_equipped: [20, 7],
   cattab_selected: [56, 20], cattab_normal: [56, 20], btn_teal: [[50, 60, 50, 60], [30, 36, 30, 36]], btn_disabled: [[50, 60, 50, 60], [30, 36, 30, 36]], panel_popup: [70, 32], hud_hp_frame: [[60, 110, 60, 110], [14, 26, 14, 26]], hud_hp_fill: [[20, 46, 20, 46], [8, 18, 8, 18]], hud_track: [[20, 40, 20, 40], [5, 10, 5, 10]],
-  skill_slot: [[60, 70, 60, 70], [30, 35, 30, 35]], skill_slot_on: [[60, 70, 60, 70], [30, 35, 30, 35]], toast_pill: [[80, 92, 80, 92], [43, 50, 43, 50]], card_owned: [60, 26], slot_dashed: 'whole', panel_sheet: [[140, 130, 20, 130], [70, 65, 10, 65]] }, item: {} };
+  skill_slot: [[60, 70, 60, 70], [30, 35, 30, 35]], skill_slot_on: [[60, 70, 60, 70], [30, 35, 30, 35]], toast_pill: [[80, 92, 80, 92], [43, 50, 43, 50]], result_row: [40, 14], card_owned: [60, 26], slot_dashed: 'whole', panel_sheet: [[140, 130, 20, 130], [70, 65, 10, 65]] }, item: {} };
 (function loadPaint() { for (const p of ['btn_cream', 'btn_primary_red', 'btn_small_navy', 'card_locked', 'card_selected', 'chip_normal', 'chip_selected', 'currency_pill', 'cur_diamond', 'cur_gold', 'cur_seal', 'cur_steel',
   'glyph_circle', 'glyph_slash_d', 'glyph_slash_h', 'glyph_weapon', 'hex_frame', 'icon_star', 'illust_frame_party', 'illust_frame_wide', 'panel_inset', 'panel_stage', 'silhouette_female', 'silhouette_locked', 'silhouette_male',
   'tabcell_normal', 'tabcell_selected', 'tab_challenge', 'tab_character', 'tab_gacha', 'tab_gear', 'tab_sortie',
   'band_equipped', 'btn_disabled', 'btn_teal', 'cattab_normal', 'cattab_selected', 'cell_r1_gray', 'cell_r2_blue', 'cell_r3_purple', 'cell_r4_orange', 'equip_strip_frame',
   'filter_accessory', 'filter_armor', 'filter_weapon', 'icon_lock', 'panel_sheet', 'sheet_handle', 'slot_equipped',
   'panel_popup', 'stagecell_normal', 'stagecell_fork', 'stagecell_mid', 'stagecell_boss', 'stagecell_locked', 'stagecell_cursor', 'btn_arrow_left', 'icon_gear', 'lobby_dais',
-  'hud_hp_frame', 'hud_hp_fill', 'hud_track', 'hud_btn_pause', 'skill_slot', 'skill_slot_on', 'glyph_heal', 'toast_pill', 'badge_up', 'badge_new_dot', 'icon_check', 'card_owned', 'slot_dashed']) {
+  'title_clear', 'title_fail', 'result_row', 'hud_hp_frame', 'hud_hp_fill', 'hud_track', 'hud_btn_pause', 'skill_slot', 'skill_slot_on', 'glyph_heal', 'toast_pill', 'badge_up', 'badge_new_dot', 'icon_check', 'card_owned', 'slot_dashed']) {
   const im = new Image(); im.onload = () => { PT.img[p] = im; PT.set.add(im); }; im.onerror = () => console.warn('그림 부품 없음 → 도트 부품', p); im.src = 'assets/ui/menu_paint/' + p + '.png'; }
   for (const id of Object.keys(GD.items || {})) { const im = new Image(); im.onload = () => { PT.item[id] = im; PT.set.add(im); }; im.src = 'assets/ui/menu_paint/item_' + id + '.png'; } })();   // 장비 아이콘(그림)
 const mitem = id => (UI.paint && PT.item[id]) || MA.item[id];   // 장비 아이콘: 그림 UI 화면이면 그림(부드럽게), 아니면 도트
@@ -3118,7 +3137,7 @@ function drawGear() {   // 아이템 창(세로 목업 item.jpg): 장착 띠 →
   if (B) return drawBulkSheet(B);
   // 행동 줄: 일괄 분해 · 추천 장착(결과 화면에서 오면 재도전) · 보유 수 · 정렬
   uiBtn('bulk', 40, 1990, 290, 145, '일괄 분해', cat === 'gear' ? 'sub' : 'off', () => { if (cat !== 'gear') return toast('장비 탭에서 쓸 수 있어요'); UI.bulk = { pick: [], ask: false }; UI.sel = null; });
-  if (UI.from === 'result') uiBtn('retry', 350, 1990, 290, 145, '이 장비로 재도전', 'main', () => restart());
+  if (UI.from === 'result') uiBtn('retry', 350, 1990, 290, 145, '이 장비로 다시 출격', 'main', () => runRetry());
   else uiBtn('recommend', 350, 1990, 290, 145, '추천 장착', 'sub', recommendEquip, '무기 제외');
   uiText('보유 ' + SAVE.inv.filter(id => GD.items[id]).length, 1040, 2035, 34, '#c9c2d6', 'right', true);
   const SO = GD.ui.gearSorts, si = Math.max(0, SO.findIndex(([k]) => k === SAVE.gearSort));
@@ -3392,6 +3411,7 @@ function drawCharDetail(c) {   // 상세: 미리보기 + 모션 칩, 정보·스
   }
 }
 /* ---------- 결과 ---------- */
+function autoNextId(cleared) { const st = G.stage; if (cleared) { const nx = nextStageId(); return nx && SAVE.cleared[nx] ? nx : st.id; } return st.n > 1 ? st.mapId + ':' + (st.n - 1) : st.id; }   // 깼으면 다음 칸을 이미 깼을 때만 넘어가고 아니면 반복, 쓰러지면 한 칸 앞
 function autoNext() {   // 자동 연속: 다음 칸을 이미 깼으면 넘어가고 아니면 지금 칸 반복(방치 사냥터). 쓰러지면 한 칸 앞으로
   G.autoNext = true; const st = G.stage; if (!st.n) return; let id = st.id, msg = '';
   if (app === 'clear') { const nx = nextStageId(); if (nx && SAVE.cleared[nx]) id = nx; }
@@ -3413,29 +3433,37 @@ function grantReward(st, first) {   // 결과 보상: progression.rewards 표 ×
   C.gold += o.gold; C.steel += o.steel; C.seal += o.seal; C.diaFree += o.dia; SAVE.gacha.tickets += o.ticket;
   o.gear = o.gear.map(addItem); return o;
 }
-function resultPrimary() { const nx = app === 'clear' && nextStageId(); if (nx) sortie(nx); else restart(); }
+function resultPrimary() { if (uiRun) runRetry(); else restart(); }
 function nextStageId() { const st = G.stage; if (!st || !st.n) return null; if (st.n < GP.block.mapSize) return st.mapId + ':' + (st.n + 1); const nm = GAME_MAP_ORDER[GAME_MAP_ORDER.indexOf(st.mapId) + 1]; return nm && stageInfo(nm + ':1') ? nm + ':1' : null; }
-function drawResult() {
-  const cl = app === 'clear', on = overT > 0.4;
-  ctx.fillStyle = cl ? 'rgba(0,14,8,0.82)' : 'rgba(14,0,0,0.82)'; ctx.fillRect(0, 0, L.W, L.H);
-  uiBox(0, 180, 1080, 240, cl ? 'rgba(31,58,44,0.9)' : 'rgba(58,20,20,0.9)', cl ? '#4ee06a' : '#ff5a5a', 0);
-  uiText(cl ? GD.map.endLabel : '쓰러짐', 540, 345, 130, cl ? '#8ff0a6' : '#ff8a8a', 'center', true);
-  uiBox(90, 470, 900, 420, '#1d1b24', '#4a4555');
-  [['처치', G.kills], ['최고 콤보', G.maxCombo], ['시간', fmtTime(G.t)], ['패링', G.parry.ok]].forEach(([k, v], i) => {
-    const x = 140 + (i % 2) * 440, y = 590 + Math.floor(i / 2) * 170; uiText(k, x, y, 34, '#a8a2b2', 'left'); uiText(String(v), x, y + 80, 64, '#efedf2', 'left', true);
-  });
-  const RW = G.reward; uiBox(90, 930, 900, 130, '#1d1b24', RW && RW.key === 'branchRich' ? '#ffd24a' : '#4a4555'); uiText(RW ? rewardLine(RW) : (cl ? '보상 없음' : '쓰러지면 보상이 없어요'), 540, 1010, 34, '#ffd24a', 'center', true, 860);
-  for (let i = 0; i < 3; i++) { const d = RW && RW.gear[i], it = d && itemOf(d.id), x = 90 + i * 310; uiBox(x, 1080, 280, 280, '#1d1b24', it ? rarCol(it) : '#4a4555', 18, !it);
-    if (!it) { uiText('드롭', x + 140, 1235, 34, '#5e5866'); continue; }
-    uiText((GD.rarity[it.rarity] || {}).name, x + 140, 1160, 30, rarCol(it), 'center', true); uiText(it.name, x + 140, 1235, 34, '#efedf2', 'center', true, 260);
-    uiText(d.dup ? '중복 · 강철 +' + d.steel : (RW.chest && i === RW.gear.length - 1 ? '보물 상자' : '새 장비'), x + 140, 1310, 26, d.dup ? '#a8a2b2' : '#4ee06a', 'center', true, 260); }
-  if (cl && G.firstClear) { uiBox(90, 1400, 900, 150, '#1d2a36', '#7fd8ff'); uiText('이 스테이지에서 AUTO를 쓸 수 있어요', 540, 1490, 40, '#7fd8ff', 'center', true, 860); }
-  const nx = cl && nextStageId(); ctx.globalAlpha = on ? 1 : 0.5;
-  Object.assign(BTN, RESULT_BTN);
-  uiBtn('primary', 60, 1700, 960, 200, nx ? '다음 스테이지' : '재도전', 'main', resultPrimary);
-  if (nx) uiBtn('retry', 60, 1930, 300, 150, '재도전', 'sub', () => restart());
-  uiBtn('gear', nx ? 390 : 60, 1930, nx ? 300 : 460, 150, '장비 바꾸기', 'sub', () => goScreen('bag', 'result'));
-  uiBtn('lobby', nx ? 720 : 560, 1930, nx ? 300 : 460, 150, '로비', 'sub', () => goScreen('lobby'));
+function drawResult() {   // 출격 결과(현판 A안)
+  if (RUN.pend) return;   // 이어가기 직전 한 프레임: 제목 현판 → 모은 재화 합계 → 전투 기록 → 스테이지별 획득(끌어서 스크롤) → 다시 출격 · 대기실로 · 장비 바꾸기
+  UI.paint = true; UI.pbtn = pbOk(); const fail = RUN.end === 'fail' || (!RUN.end && app === 'over'), on = overT > 0.4, PI = PT.img;
+  ctx.fillStyle = fail ? 'rgba(14,4,6,0.86)' : 'rgba(4,8,16,0.86)'; ctx.fillRect(0, 0, L.W, L.H);
+  ppBox(40, 150, 1000, 2000) || uiBox(40, 150, 1000, 2000, '#1d1b24', '#4a4555');
+  const title = fail ? '쓰러짐' : RUN.end === 'quit' ? '출격 종료' : GD.map.endLabel, tim = PI[fail ? 'title_fail' : 'title_clear'];
+  if (tim) { const w = 860, h = w * tim.naturalHeight / tim.naturalWidth, bot = 600; ctx.save(); smooth(tim); ctx.drawImage(tim, 110, bot - h, w, h); ctx.restore();   // 아래쪽을 맞춰 두 현판의 글자 칸을 같게
+    uiText(title, 540, bot - 173 * w / tim.naturalWidth + 36, 104, fail ? '#d9d3d6' : '#ffe9a8', 'center', true, 700); }
+  else { uiBox(40, 200, 1000, 300, fail ? 'rgba(58,20,20,0.9)' : 'rgba(31,58,44,0.9)', fail ? '#ff5a5a' : '#4ee06a', 0); uiText(title, 540, 395, 120, fail ? '#ff8a8a' : '#8ff0a6', 'center', true); }
+  uiText('이번 출격에서 모은 재화', 540, 680, 32, '#e8c77a', 'center', true);
+  const T = RUN.tot, cells = [['골드', T.gold, '#ffd24a'], ['강철', T.steel, '#b8c6e0'], ['인장', T.seal, '#ff9a7a'], ['다이아', T.dia, '#7fe0ff'], ['뽑기권', T.ticket, '#efedf2'], ['장비', T.gear, '#c9a0ff']].filter(([k, v]) => v || k === '골드' || k === '장비');
+  cells.forEach(([k, v, c], i) => uiText(k + ' ' + v.toLocaleString(), 540 + (i - (cells.length - 1) / 2) * (900 / cells.length), 755, cells.length > 4 ? 36 : 44, c, 'center', true, 900 / cells.length - 10));
+  uiText('처치 ' + RUN.kills + '   ·   최고 콤보 ' + RUN.maxCombo + '   ·   시간 ' + fmtTime(RUN.t) + '   ·   패링 ' + RUN.parry, 540, 820, 28, '#a8a2b2', 'center', true, 900);
+  ctx.fillStyle = 'rgba(232,199,122,0.35)'; ctx.fillRect(90, 850, 900, 2);
+  // 스테이지별 획득(깬 스테이지만, 같은 스테이지는 한 줄 + 횟수)
+  const LY = 875, LH = 800, P = 144, rows = RUN.rows; UI.scrollRect = { y: LY, h: LH }; UI.scrollMax = Math.max(0, rows.length * P - 16 - LH); UI.gridScroll = clamp(UI.gridScroll || 0, 0, UI.scrollMax);
+  if (!rows.length) uiText(fail ? '깬 스테이지가 없어 보상이 없어요' : '이번 출격에서 깬 스테이지가 없어요', 540, LY + 120, 32, '#8a8696', 'center', true, 860);
+  ctx.save(); ctx.beginPath(); ctx.rect(60, LY - 4, 960, LH + 8); ctx.clip();
+  rows.forEach((w, i) => { const y = LY + i * P - UI.gridScroll; if (y + P < LY || y > LY + LH) return;
+    if (PI.result_row) withPaint(() => nine('result_row', 80, y, 920, 128)); else uiBox(80, y, 920, 128, '#1d1b24', '#4a4555', 14);
+    uiText(w.code + ' ' + w.name + (w.n > 1 ? '  ×' + w.n : ''), 112, y + 58, 32, '#efedf2', 'left', true, 400);
+    uiText('골드 ' + w.gold.toLocaleString(), 640, y + 58, 28, '#ffd24a', 'right', false, 200); uiText('강철 ' + w.steel, 800, y + 58, 28, '#b8c6e0', 'right', false, 150); uiText('장비 ' + w.gear, 960, y + 58, 28, '#c9a0ff', 'right', false, 140);
+    const ex = [w.seal && '인장 +' + w.seal, w.dia && '다이아 +' + w.dia, w.ticket && '뽑기권 +' + w.ticket].filter(Boolean).join(' · '); if (ex) uiText(ex, 112, y + 100, 24, '#a8a2b2', 'left', false, 840); });
+  ctx.restore();
+  if (UI.scrollMax > 0) { const k = LH / (LH + UI.scrollMax), th = LH * k, ty = LY + (LH - th) * (UI.gridScroll / UI.scrollMax); ctx.fillStyle = 'rgba(232,199,122,0.7)'; roundRect(1004, ty, 8, th, 4); ctx.fill(); }   // 스크롤 막대
+  ctx.globalAlpha = on ? 1 : 0.5; Object.assign(BTN, RESULT_BTN);
+  uiBtn('primary', RESULT_BTN.x, RESULT_BTN.y, RESULT_BTN.w, RESULT_BTN.h, '다시 출격', 'cy', resultPrimary);
+  uiBtn('lobby', 560, 1720, 460, 170, '대기실로', 'cy', () => goScreen('lobby'));
+  uiBtn('gear', 60, 1920, 960, 120, '장비 바꾸기', 'sub', () => goScreen('bag', 'result'));
   ctx.globalAlpha = 1;
 }
 /* ---------- 인게임 HUD · 일시정지 ---------- */
@@ -3480,7 +3508,7 @@ function drawPause() {
     uiBtn('camFx', 60, 1530, 960, 140, '타격 카메라 연출  ' + nm(cur), 'sub', () => { SAVE.camFx = LV[(LV.indexOf(cur) + 1) % LV.length]; writeSave(); kickReset(); }); }
   uiBtn('resume', 60, 1700, 960, 200, '계속', 'main', () => { app = 'play'; });
   uiBtn('restart', 60, 1930, 460, 150, '재시작', 'sub', () => restart());
-  uiBtn('quit', 560, 1930, 460, 150, UI.confirm === 'quit' ? '한 번 더 = 포기' : '포기하고 로비', UI.confirm === 'quit' ? 'main' : 'sub', () => { if (UI.confirm === 'quit') goScreen('lobby'); else UI.confirm = 'quit'; });
+  uiBtn('quit', 560, 1930, 460, 150, UI.confirm === 'quit' ? '한 번 더 = 포기' : '포기하고 로비', UI.confirm === 'quit' ? 'main' : 'sub', () => { if (UI.confirm !== 'quit') { UI.confirm = 'quit'; return; } if (!uiRun) return goScreen('lobby'); runAdd(null); app = 'clear'; overT = 0; G.reward = null; runEnd('quit'); });
 }
 function drawDebug() {
   const lines = ['fps ' + fps.toFixed(0) + '  적 ' + G.enemies.length + '  파티클 ' + G.parts.length + '  벨트 ' + G.belt.toFixed(0) + 'px/s',
@@ -3563,6 +3591,7 @@ function render() {
 /* ============================== 루프 ============================== */
 let lastT = performance.now(), acc = 0;
 function frame(now) {
+  if (RUN.pend) runPend();
   const rdt = Math.min(CONFIG.sim.maxFrameDt, Math.max(0, (now - lastT) / 1000)); lastT = now;
   fpsAcc += rdt; fpsN++; if (fpsAcc >= 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
   if (app === 'play') {
@@ -3580,7 +3609,7 @@ function frame(now) {
         update(st * ts);
       }
     }
-  } else if (app === 'over' || app === 'clear') { overT += rdt; if (G.autoSkill && uiRun && !G.autoNext && overT > GP.auto.nextDelay) autoNext(); }
+  } else if (app === 'over' || app === 'clear') { overT += rdt; }   // AUTO 이어가기는 도착·쓰러짐 순간에 처리(결과창은 출격 끝에만)
   if (UI.hold && UI.t >= UI.hold.next) { UI.hold.next = UI.t + GD.ui.holdRepeat.every; if (UI.hold.fn() === false) UI.hold = null; }
   UI.t += rdt; if (UI.toast) { UI.toast.t -= rdt; if (UI.toast.t <= 0) UI.toast = null; } if (UI.shakeT > 0) UI.shakeT -= rdt;
   if (titleShakeT > 0) titleShakeT -= rdt;
