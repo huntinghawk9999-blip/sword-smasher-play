@@ -261,7 +261,7 @@ window.GAME_DATA = {
   ui: {
     startInv: ['odachi_basic', 'spear_basic', 'cloth_armor', 'fire_charm', 'hunter_ring'],
     startEquip: { weapon: 'odachi_basic', armor: 'cloth_armor', acc1: 'fire_charm', acc2: 'hunter_ring' },
-    lobbyHeroSize: 900,
+    lobbyHeroSize: 900, lobbyDaisTop: 1200,   // 그림 단상 위쪽 y(폭 1040, 캐릭터 발이 윗면 안에 오게)
     // 무대 패널(도트 UI 장비·캐릭터 모음) 대기 애니: PixelLab 2판 9프레임(마지막 = 첫 자세라 dropLast로 빼고 반복). figTop = 프레임 안 머리 위 줄(실측), 발 = JSON anchor.y
     //   bust: 가슴 영역 rect [x, y, w, h](192px 프레임 원본 픽셀)만 위아래로 amp px(원본 픽셀) 오르내림. 가운데가 최대, 테두리는 0이라 틈·줄 없음
     //   period: 'loop' = 대기 한 바퀴(8프레임 ÷ 8fps = 1초)에 한 번, 숫자면 초. lag = 몸보다 늦게 따라가는 정도(한 주기 비율)

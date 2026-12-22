@@ -2611,12 +2611,13 @@ const PT = { img: {}, set: new WeakSet(), cfg: {
   chip_selected: [[55, 60, 55, 60], [36, 40, 36, 40]], chip_normal: [[55, 60, 55, 60], [36, 40, 36, 40]], card_selected: [[71, 69, 71, 69], 30], card_locked: [48, 22],
   currency_pill: [[74, 110, 74, 110], [37, 55, 37, 55]], tabcell_normal: 'whole', tabcell_selected: 'whole', hex_frame: 'whole',
   cell_r1_gray: [80, 40], cell_r2_blue: [60, 30], cell_r3_purple: [60, 30], cell_r4_orange: [60, 30], slot_equipped: [84, 34], equip_strip_frame: [60, 30], band_equipped: [20, 7],
-  cattab_selected: [56, 20], cattab_normal: [56, 20], btn_teal: [[50, 60, 50, 60], [30, 36, 30, 36]], btn_disabled: [[50, 60, 50, 60], [30, 36, 30, 36]], panel_sheet: [[140, 130, 20, 130], [70, 65, 10, 65]] }, item: {} };
+  cattab_selected: [56, 20], cattab_normal: [56, 20], btn_teal: [[50, 60, 50, 60], [30, 36, 30, 36]], btn_disabled: [[50, 60, 50, 60], [30, 36, 30, 36]], panel_popup: [70, 32], panel_sheet: [[140, 130, 20, 130], [70, 65, 10, 65]] }, item: {} };
 (function loadPaint() { for (const p of ['btn_cream', 'btn_primary_red', 'btn_small_navy', 'card_locked', 'card_selected', 'chip_normal', 'chip_selected', 'currency_pill', 'cur_diamond', 'cur_gold', 'cur_seal', 'cur_steel',
   'glyph_circle', 'glyph_slash_d', 'glyph_slash_h', 'glyph_weapon', 'hex_frame', 'icon_star', 'illust_frame_party', 'illust_frame_wide', 'panel_inset', 'panel_stage', 'silhouette_female', 'silhouette_locked', 'silhouette_male',
   'tabcell_normal', 'tabcell_selected', 'tab_challenge', 'tab_character', 'tab_gacha', 'tab_gear', 'tab_sortie',
   'band_equipped', 'btn_disabled', 'btn_teal', 'cattab_normal', 'cattab_selected', 'cell_r1_gray', 'cell_r2_blue', 'cell_r3_purple', 'cell_r4_orange', 'equip_strip_frame',
-  'filter_accessory', 'filter_armor', 'filter_weapon', 'icon_lock', 'panel_sheet', 'sheet_handle', 'slot_equipped']) {
+  'filter_accessory', 'filter_armor', 'filter_weapon', 'icon_lock', 'panel_sheet', 'sheet_handle', 'slot_equipped',
+  'panel_popup', 'stagecell_normal', 'stagecell_fork', 'stagecell_mid', 'stagecell_boss', 'stagecell_locked', 'stagecell_cursor', 'btn_arrow_left', 'icon_gear', 'lobby_dais']) {
   const im = new Image(); im.onload = () => { PT.img[p] = im; PT.set.add(im); }; im.onerror = () => console.warn('그림 부품 없음 → 도트 부품', p); im.src = 'assets/ui/menu_paint/' + p + '.png'; }
   for (const id of Object.keys(GD.items || {})) { const im = new Image(); im.onload = () => { PT.item[id] = im; PT.set.add(im); }; im.src = 'assets/ui/menu_paint/item_' + id + '.png'; } })();   // 장비 아이콘(그림)
 const mitem = id => (UI.paint && PT.item[id]) || MA.item[id];   // 장비 아이콘: 그림 UI 화면이면 그림(부드럽게), 아니면 도트
@@ -2648,7 +2649,19 @@ function maBtn(id, x, y, w, h, label, kind, fn, sub) {   // 낮은 버튼(≤100
   if (sub) uiText(sub, x + w / 2, y + h / 2 + fs * 0.35 + 28, 24, col, 'center', true, w - 50);
   hit(id, x, y, w, h, fn);
 }
+const PB_PARTS = ['btn_primary_red', 'btn_small_navy', 'btn_teal', 'btn_disabled'];
+const pbOk = () => PB_PARTS.every(p => PT.img[p]);   // 하나라도 없으면 그 화면은 지금(도트 없는 기본) 버튼
+function ptBtn(id, x, y, w, h, label, kind, fn, sub) {
+  const k = kind || 'sub', im = { main: 'btn_primary_red', sub: 'btn_small_navy', on: 'btn_teal', off: 'btn_disabled', cy: 'btn_teal' }[k];
+  nine(im, x, y, w, h); const col = k === 'off' ? '#c3c8d6' : '#fff', fs = Math.min(k === 'main' ? 64 : 40, h * (k === 'main' ? 0.36 : 0.34));
+  let lx = x + w / 2; if (/^🔒 /.test(label) && PT.img.icon_lock) { label = label.slice(3); const tw = (ctx.font = 'bold ' + fs + 'px sans-serif', ctx.measureText(label).width); maPic(PT.img.icon_lock, lx - tw / 2 - 6, y + h / 2 - fs * 0.62 - (sub ? fs * 0.35 : 0), fs * 1.05); lx += fs * 0.5; }
+  uiText(label, lx, y + h / 2 + fs * 0.35 - (sub ? fs * 0.4 : 0), fs, col, 'center', true, w - 50);
+  if (sub) uiText(sub, x + w / 2, y + h / 2 + fs * 0.35 + Math.min(28, h * 0.2), 24, col, 'center', true, w - 50);
+  hit(id, x, y, w, h, fn);
+}
+const ppBox = (x, y, w, h) => PT.img.panel_popup ? (nine('panel_popup', x, y, w, h), true) : false;   // 그림 팝업 틀
 function uiBtn(id, x, y, w, h, label, kind, fn, sub) {
+  if (UI.pbtn) return ptBtn(id, x, y, w, h, label, kind, fn, sub);
   if (UI.skin) return maBtn(id, x, y, w, h, label, kind, fn, sub);   // kind: main(빨강 주 버튼) sub(보조) on(켜짐) off(잠김·준비 중) cy(선택)
   const st = { main: ['#e0413a', '#e0413a', '#fff'], sub: ['#2f2b3a', '#6a6478', '#efedf2'], on: ['#1f3a2c', '#4ee06a', '#8ff0a6'], off: ['#1d1b24', '#4a4555', '#77727f'], cy: ['#1d2a36', '#7fd8ff', '#7fd8ff'] }[kind || 'sub'];
   uiBox(x, y, w, h, st[0], st[1], kind === 'main' ? 30 : 20, kind === 'off');
@@ -2792,21 +2805,26 @@ function drawTabBar0(active) {
 }
 /* ---------- 로비 ---------- */
 function drawLobby() {
-  uiBg(null);
+  UI.paint = true; UI.pbtn = pbOk(); uiBg(null);
   const fire = (x, y) => { for (let i = 0; i < 6; i++) { const a = UI.t * 3 + i * 1.7, r = 14 + 6 * Math.sin(a * 1.3); ctx.globalAlpha = 0.35 + 0.25 * Math.sin(a); ctx.fillStyle = i % 2 ? '#ff8a2a' : '#ffd24a'; ctx.beginPath(); ctx.arc(x + Math.sin(a) * 10, y - i * 14 - (UI.t * 60 + i * 20) % 40, r * (1 - i / 7), 0, Math.PI * 2); ctx.fill(); } ctx.globalAlpha = 1; };
   const g = ctx.createRadialGradient(540, 1180, 60, 540, 1180, 640); g.addColorStop(0, 'rgba(255,138,42,0.22)'); g.addColorStop(1, 'rgba(255,138,42,0)'); ctx.fillStyle = g; ctx.fillRect(0, 500, L.W, 1100);
-  ctx.fillStyle = '#1d1b24'; ctx.beginPath(); ctx.ellipse(540, 1230, 520, 110, 0, 0, Math.PI * 2); ctx.fill();
+  const dais = PT.img.lobby_dais; if (dais) { const dh = 1040 * dais.naturalHeight / dais.naturalWidth; ctx.save(); smooth(dais); ctx.drawImage(dais, 20, GD.ui.lobbyDaisTop, 1040, dh); ctx.restore(); }   // 단상: 윗면 가운데(그림 높이 39%)에 캐릭터 발
+  else { ctx.fillStyle = '#1d1b24'; ctx.beginPath(); ctx.ellipse(540, 1230, 520, 110, 0, 0, Math.PI * 2); ctx.fill(); }
   fire(830, 1210);
   // 상단 정보(읽기 전용)
   uiText('전투력', 40, 62, 28, '#a8a2b2', 'left'); uiText(powerOf().toLocaleString(), 40, 116, 48, '#efedf2', 'left', true);
-  uiBox(350, 45, 250, 90, '#1d1b24', '#4a4555'); uiText('골드 ' + SAVE.cur.gold.toLocaleString(), 475, 104, 34, '#ffd24a', 'center', true, 230);
-  uiBox(615, 45, 250, 90, '#1d1b24', '#4a4555'); uiText('다이아 ' + diaTotal().toLocaleString(), 740, 104, 34, '#7fe0ff', 'center', true, 230);
-  uiBtn('settings', 900, 30, 150, 120, '설정', 'off', () => toast('설정(사운드·진동·패드 높이)은 다음 업데이트에 열려요'));
+  const setFn = () => toast('설정(사운드·진동·패드 높이)은 다음 업데이트에 열려요');
+  if (PT.img.currency_pill && PT.img.cur_gold && PT.img.cur_diamond) [['cur_gold', SAVE.cur.gold, 350], ['cur_diamond', diaTotal(), 615]].forEach(([p, v, x]) => {   // 재화 칸: 그림 알약 + 아이콘(칸 자리 그대로)
+      nine('currency_pill', x, 48, 250, 84); maPic(PT.img[p], x + 38, 40, 100, 100); uiText(v.toLocaleString(), x + 228, 104, 34, '#ffe9a8', 'right', true, 150); });
+  else { uiBox(350, 45, 250, 90, '#1d1b24', '#4a4555'); uiText('골드 ' + SAVE.cur.gold.toLocaleString(), 475, 104, 34, '#ffd24a', 'center', true, 230);
+    uiBox(615, 45, 250, 90, '#1d1b24', '#4a4555'); uiText('다이아 ' + diaTotal().toLocaleString(), 740, 104, 34, '#7fe0ff', 'center', true, 230); }
+  if (UI.pbtn && PT.img.icon_gear) { nine('btn_small_navy', 900, 30, 150, 120); maPic(PT.img.icon_gear, 975, 56, 68); hit('settings', 900, 30, 150, 120, setFn); }
+  else uiBtn('settings', 900, 30, 150, 120, '설정', 'off', setFn);
   // 중앙 캐릭터
   drawHeroAt(540, 1290 - GD.ui.lobbyHeroSize, GD.ui.lobbyHeroSize);
   hit('hero', 300, 380, 480, 860, () => toast('발도 모션은 다음 업데이트에 붙어요'));
   // 장착 요약 띠: 캐릭터 발·받침 그림자(1340까지) 아래로(2026-12-22, 발과 겹침 수정)
-  uiBox(240, 1400, 600, 90, 'rgba(0,0,0,0.5)', '#4a4555', 45); uiText(equipName('weapon') + ' · ' + [equipName('acc1'), equipName('acc2')].filter(n => n !== '비어 있음').join(' · '), 540, 1457, 32, '#efedf2', 'center', true, 570);
+  if (UI.pbtn) nine('btn_small_navy', 240, 1400, 600, 90); else uiBox(240, 1400, 600, 90, 'rgba(0,0,0,0.5)', '#4a4555', 45); uiText(equipName('weapon') + ' · ' + [equipName('acc1'), equipName('acc2')].filter(n => n !== '비어 있음').join(' · '), 540, 1457, 32, '#efedf2', 'center', true, 570);
   // 하단 조작
   const st = (stageInfo(SAVE.last) || {}).n ? stageInfo(SAVE.last) : stageInfo('map01:1'), cl = !!SAVE.cleared[st.id];
   uiBtn('stageStrip', 60, 1580, 960, 150, st.code + ' ' + st.name + (cl ? '  ·  클리어 ✓  ·  AUTO 가능' : '  ·  도전 가능'), 'cy', () => goScreen('stage'));
@@ -2815,22 +2833,31 @@ function drawLobby() {
 }
 /* ---------- 스테이지 선택 ---------- */
 function drawStageSel() {   // 맵(◀▶) → 10칸 묶음 줄(한 줄 = 묶음) → 칸 하나. 회색 일반 · 청록 갈림길 · 주홍 중간보스 · 금색 보스
-  uiBg('');
+  UI.paint = true; UI.pbtn = pbOk(); uiBg('');
+  const SC = { normal: 'stagecell_normal', branch: 'stagecell_fork', midboss: 'stagecell_mid', boss: 'stagecell_boss' }, scOk = ['stagecell_normal', 'stagecell_fork', 'stagecell_mid', 'stagecell_boss', 'stagecell_cursor'].every(p => PT.img[p]);
+  const pic = (p, x, y, w, h) => { const im = PT.img[p]; ctx.save(); smooth(im); ctx.drawImage(im, x, y, w, h); ctx.restore(); };
   const ord = GAME_MAP_ORDER, mi = Math.max(0, ord.indexOf(UI.mapSel)), mid = ord[mi], M = GAME_MAPS[mid], B = GP.block;
   uiText('맵 ' + M.no + ' · ' + M.name, 540, 92, 48, '#efedf2', 'center', true);
-  uiBtn('chPrev', 160, 25, 110, 90, '◀', mi > 0 ? 'sub' : 'off', () => mi > 0 ? (UI.stageSel = (UI.mapSel = ord[mi - 1]) + ':1') : toast('첫 맵이에요'));
-  uiBtn('chNext', 810, 25, 110, 90, '▶', mi < ord.length - 1 ? 'sub' : 'off', () => mi < ord.length - 1 ? (UI.stageSel = (UI.mapSel = ord[mi + 1]) + ':1') : toast('다음 맵은 아직 없어요'));
+  const prevFn = () => mi > 0 ? (UI.stageSel = (UI.mapSel = ord[mi - 1]) + ':1') : toast('첫 맵이에요'), nextFn = () => mi < ord.length - 1 ? (UI.stageSel = (UI.mapSel = ord[mi + 1]) + ':1') : toast('다음 맵은 아직 없어요');
+  if (PT.img.btn_arrow_left) { for (const [x, on, flip] of [[160, mi > 0, false], [810, mi < ord.length - 1, true]]) {   // 화살표 그림 90×90(오른쪽은 뒤집음), 넘길 맵이 없으면 흐리게
+      ctx.save(); ctx.globalAlpha = on ? 1 : 0.4; ctx.translate(x + 55, 70); if (flip) ctx.scale(-1, 1); smooth(PT.img.btn_arrow_left); ctx.drawImage(PT.img.btn_arrow_left, -45, -45, 90, 90); ctx.restore(); }
+    hit('chPrev', 160, 25, 110, 90, prevFn); hit('chNext', 810, 25, 110, 90, nextFn); }
+  else { uiBtn('chPrev', 160, 25, 110, 90, '◀', mi > 0 ? 'sub' : 'off', prevFn); uiBtn('chNext', 810, 25, 110, 90, '▶', mi < ord.length - 1 ? 'sub' : 'off', nextFn); }
   const RC = { normal: '#34313c', branch: '#1f5a50', midboss: '#7a2a22', boss: '#8a6418' };
   for (let n = 1; n <= B.mapSize; n++) {
     const id = mid + ':' + n, x = 40 + ((n - 1) % B.size) * 100, y = 150 + Math.floor((n - 1) / B.size) * 104, open = stageOpen(id), cl = !!SAVE.cleared[id], sel = UI.stageSel === id;
-    ctx.globalAlpha = open ? 1 : 0.35; uiBox(x, y, 92, 94, RC[stageRole(n)], cl ? '#4ee06a' : '#4a4555', 12); uiText(String(n), x + 46, y + 60, 34, '#efedf2', 'center', true); ctx.globalAlpha = 1;
-    if (sel) { ctx.save(); ctx.strokeStyle = '#e0413a'; ctx.lineWidth = 8; roundRect(x - 3, y - 3, 98, 100, 14); ctx.stroke(); ctx.restore(); }
+    if (scOk) {   // 잠긴 칸 = 같은 색 칸을 어둡게(갈림길·중간보스·보스 색은 남김), 깬 칸 = 초록 테두리
+      pic(SC[stageRole(n)], x, y, 92, 94); if (!open) { ctx.fillStyle = 'rgba(8,9,14,0.7)'; roundRect(x + 4, y + 4, 84, 86, 10); ctx.fill(); }
+      if (cl) { ctx.save(); ctx.strokeStyle = '#4ee06a'; ctx.lineWidth = 3; roundRect(x + 5, y + 5, 82, 84, 9); ctx.stroke(); ctx.restore(); }
+      uiText(String(n), x + 46, y + 60, 34, open ? '#efedf2' : '#6d6a78', 'center', true); if (sel) pic('stagecell_cursor', x - 8, y - 8, 108, 110); }
+    else { ctx.globalAlpha = open ? 1 : 0.35; uiBox(x, y, 92, 94, RC[stageRole(n)], cl ? '#4ee06a' : '#4a4555', 12); uiText(String(n), x + 46, y + 60, 34, '#efedf2', 'center', true); ctx.globalAlpha = 1;
+      if (sel) { ctx.save(); ctx.strokeStyle = '#e0413a'; ctx.lineWidth = 8; roundRect(x - 3, y - 3, 98, 100, 14); ctx.stroke(); ctx.restore(); } }
     hit('stage:' + id, x, y, 92, 94, () => open ? (UI.stageSel = id) : toast('앞 칸을 먼저 깨야 해요'));
   }
-  [['일반', RC.normal], ['갈림길 3·7', RC.branch], ['중간보스 10', RC.midboss], ['보스 100', RC.boss]].forEach(([t, c], i) => { uiBox(60 + i * 250, 1200, 34, 34, c, '#4a4555', 6); uiText(t, 104 + i * 250, 1229, 28, '#a8a2b2', 'left', false, 200); });
+  [['일반', RC.normal], ['갈림길 3·7', RC.branch], ['중간보스 10', RC.midboss], ['보스 100', RC.boss]].forEach(([t, c], i) => { if (scOk) pic(SC[['normal', 'branch', 'midboss', 'boss'][i]], 58 + i * 250, 1198, 38, 38); else uiBox(60 + i * 250, 1200, 34, 34, c, '#4a4555', 6); uiText(t, 104 + i * 250, 1229, 28, '#a8a2b2', 'left', false, 200); });
   // 선택한 칸 정보
   const st = stageInfo(UI.stageSel) || stageInfo(mid + ':1'), cl = !!SAVE.cleared[st.id], RN = { normal: '일반', branch: '갈림길', midboss: '중간보스', boss: '보스' };
-  uiBox(40, 1260, 1000, 470, '#1d1b24', '#4a4555');
+  ppBox(40, 1260, 1000, 470) || uiBox(40, 1260, 1000, 470, '#1d1b24', '#4a4555');
   uiText(st.code + '  ' + st.name, 80, 1325, 44, '#efedf2', 'left', true, 700); uiText(RN[st.role] + (cl ? ' · 클리어 ✓' : ''), 1000, 1325, 32, cl ? '#8ff0a6' : '#7fd8ff', 'right', true);
   st.enemies.forEach((t, i) => {
     const x = 130 + i * 200, img = sprImg(t); ctx.imageSmoothingEnabled = false; ctx.drawImage(img, x - 45, 1350, 90, 90);
@@ -2873,13 +2900,13 @@ function gachaPull(n, ticket) {   // n회: 천장(pity회째 전설, 전설이 �
   UI.gachaRes = rs.map(r => addItem(rollItem(r))); writeSave(); SFX.wave();
 }
 function drawGacha() {
-  uiBg('장비 뽑기');
+  UI.paint = true; UI.pbtn = pbOk(); uiBg('장비 뽑기');
   const C = SAVE.cur, g = SAVE.gacha, res = UI.gachaRes || [];
-  uiBox(40, 160, 1000, 200, '#1d1b24', '#4a4555');
+  ppBox(40, 160, 1000, 200) || uiBox(40, 160, 1000, 200, '#1d1b24', '#4a4555');
   uiText('다이아 ' + diaTotal().toLocaleString(), 80, 240, 46, '#7fe0ff', 'left', true, 560);
   uiText('무상 ' + C.diaFree.toLocaleString() + ' · 유상 ' + C.diaPaid.toLocaleString() + '  (무상부터 써요)', 80, 310, 28, '#a8a2b2', 'left', false, 600);
   uiText('뽑기권 ' + g.tickets, 1000, 240, 36, '#efedf2', 'right', true); uiText('전설 천장 ' + g.pity + ' / ' + GACHA.pity, 1000, 310, 30, '#ffb43a', 'right', true);
-  uiBox(40, 390, 1000, 900, '#14121a', '#4a4555');
+  ppBox(40, 390, 1000, 900) || uiBox(40, 390, 1000, 900, '#14121a', '#4a4555');
   if (!res.length) uiText('무기 · 방어구 · 장신구가 나와요', 540, 850, 38, '#77727f');
   res.forEach((d, i) => {
     const it = itemOf(d.id), one = res.length === 1, w = one ? 420 : 180, h = one ? 560 : 400, x = one ? 330 : 60 + (i % 5) * 196, y = one ? 560 : 425 + Math.floor(i / 5) * 430;
@@ -3475,7 +3502,7 @@ function render() {
   ctx.setTransform(k, 0, 0, k, view.ox * view.dpr, view.oy * view.dpr);
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, L.W, L.H); ctx.clip();
   ctx.imageSmoothingEnabled = false;
-  UI.btns = []; UI.swipe = UI.swipeDown = UI.scrollRect = null; UI.skin = false; UI.paint = false;
+  UI.btns = []; UI.swipe = UI.swipeDown = UI.scrollRect = null; UI.skin = false; UI.paint = false; UI.pbtn = false;
   if (SCREENS[app]) { SCREENS[app](); drawToast(); if (debug) drawDebug(); ctx.restore(); return; }
   let sx = 0, sy = 0;
   if (G.shakeT > 0) { const a = G.shakeAmp * (G.shakeT / CONFIG.shake.decay); sx = rand(-a, a); sy = rand(-a, a); }
