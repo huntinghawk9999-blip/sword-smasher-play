@@ -15,8 +15,8 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<script src="data/asset-ver.js?v=ce1dcef9"></script>
-<script src="data/gameplay.js?v=4e63fc27"></script>
+<script src="data/asset-ver.js?v=374e3bd5"></script>
+<script src="data/gameplay.js?v=9a605c0f"></script>
 <script src="data/progression.js?v=27356c34"></script>
 <script src="data/segments.js?v=78255d99"></script>
 <script src="data/maps/index.js?v=d7645d22"></script>
@@ -489,6 +489,32 @@ function restart() { if (uiRun) { sortie.cont = true; sortie(G.stage.id); } else
 function runRetry() { sortie(G.stage.id); }   // 결과창 다시 출격: 마지막 스테이지에서 새 출격
 
 /* ============================== 웨이브 ============================== */
+/* 떼(핵앤슬래시 1단계, GD.horde): 켜진 칸에서만. 꺼지면 아래 규칙은 하나도 쓰지 않는다 */
+const HORDE_OFF = new URLSearchParams(location.search).get('horde') === '0';
+const hordeOn = () => { const H = GD.horde; return !!(H && H.on && !HORDE_OFF && G && G.stage && H.stages.includes(G.stage.id)); };
+const packType = s => GD.horde.types.includes(s.type) && !s.kind;
+function waveS(w) {   // 웨이브가 시작하는 진행도. 떼는 lead만큼 일찍, 갈림길 웨이브는 갈림길부터
+  if (!hordeOn()) return MAP.sOf(w.at);
+  const H = GD.horde, B = G.stage.branch; return MAP.sOf(Math.max(H.firstAt, w.branch && B ? B.at : 0, w.at - H.lead));
+}
+function packPlan(w) {   // 묶음을 떼로 나눠 번갈아 놓고, 떼마다 길 위의 자리(진행도 S)를 정한다
+  const H = GD.horde, SW = G.stage.waves, L0 = w.spawns.filter(s => s.pack).map(s => ({ s, left: s.count })), q = [];
+  for (;;) { const o = L0.filter(o => o.left > 0).sort((a, b) => b.left / b.s.count - a.left / a.s.count)[0]; if (!o) break; const n = o.left < H.packSize * 1.5 ? o.left : H.packSize; q.push({ s: o.s, n, S: 0 }); o.left -= n; }
+  const nx = SW.slice(w.idx + 1).find(x => !x.branch || (G.branch && x.branch === G.branch.pick)), lo = waveS(SW[w.idx]) + H.lead, end = PATH.len - H.tail, hi = Math.min(end, nx ? waveS(nx) + H.lead : Infinity), gap = Math.max(0, (hi - lo) / Math.max(1, hi === end ? q.length - 1 : q.length));
+  q.forEach((p, i) => p.S = lo + gap * i); return q;
+}
+function packTick(w) {   // 맨 앞의 떼 하나만 본다. 주인공보다 front 이상 앞에서만 나오고, 한 화면 maxOnScreen까지
+  const H = GD.horde, p = w.plan[0], S = G.cam.s; if (!p) return;
+  const at = Math.max(p.S, S + H.front);   // 밀린 자리는 저장하지 않는다: 저장하면 주인공이 조금만 물러나도 보이는 거리를 벗어나 안 나온다
+  if (at > PATH.len - H.endDrop) { w.plan.shift(); p.s.count -= p.n; return; }   // 길 끝에 너무 가까우면 버림
+  if (at > S + Math.max(H.front, Math.min(H.see, aheadVis() - 60)) || G.enemies.filter(e => !e.dead).length + G.spawnQ.length + p.n > H.maxOnScreen) return;
+  const c = pathAt(at), b = toScreen(c.x, c.y, G.cam), cx = clamp(b.x, 240, 840), top = b.y - (Math.ceil(p.n / H.perRow) - 1) * H.rowGap;
+  if (H.packGap && G.enemies.concat(G.spawnQ).some(e => !e.dead && e.y > top - 56 && e.y < b.y + 56)) return;
+  for (let k = 0; k < p.n; k++) { const row = Math.floor(k / H.perRow), col = k % H.perRow - (H.perRow - 1) / 2 + (row % 2) * 0.5;
+    G.spawnQ.push({ type: p.s.type, dir: null, loop: 0, wave: w.idx, d: H.stagger * k, x: clamp(cx + col * H.colGap + rand(-H.jitter[0], H.jitter[0]), 60, 1020), y: b.y - row * H.rowGap + rand(-H.jitter[1], H.jitter[1]) }); }
+  p.s.n += p.n; w.plan.shift();
+}
+const meleeFull = e => hordeOn() && !e.kind && G.enemies.filter(o => !o.dead && (o.atk.st === 'windup' || o.atk.st === 'active') && enemyAtk(o).kind !== 'projectile').length >= GD.horde.meleeTokens;   // 정예·대장은 막지 않지만 수에는 넣는다
 function startWave(idx) {
   const SW = G.stage.waves, W = CONFIG.waves, sc = SW ? SW[Math.min(idx, SW.length - 1)] : W.script[idx % W.script.length], loop = SW ? 0 : Math.floor(idx / W.script.length);
   G.waveIdx = idx; G.waveNo++;   // waveNo: 화면에 보이는 장 번호(실제로 만난 순서. 갈림길에서 안 고른 쪽은 세지 않음)
@@ -501,16 +527,17 @@ function startWave(idx) {
       n: 0, timer: sp.delay || 0
     }))
   };
+  if (hordeOn()) { for (const sp of G.wave.spawns) if (packType(sp)) { sp.pack = true; sp.count = Math.round(sp.count * GD.horde.countMul); } else sp.from = 'ahead'; G.wave.plan = packPlan(G.wave); }
   if (SW) G.waveList.push(G.wave);
   G.belt = Math.min(CONFIG.belt.max, CONFIG.belt.base * Math.pow(1 + CONFIG.belt.growth, idx));
   showBanner(G.waveNo + '장', loop > 0 ? 'LOOP ' + loop + '  HP x' + Math.pow(W.loopHpMul, loop).toFixed(2) : '', '#ffffff');
   if (idx > 0) SFX.wave();
 }
 function updateWave(dt) {
-  const SW = G.stage.waves;
+  const SW = G.stage.waves; if (hordeOn()) G.breakT = 0;   // 떼가 이어지므로 쉬는 시간 없음
   if (G.breakT > 0) { G.breakT -= dt; if (G.breakT <= 0 && !SW) startWave(G.waveIdx + 1); return; }
   if (SW) {   // 동선 거리 트리거: 다음 웨이브(고른 갈림길 것만) 지점에 닿으면 시작
-    for (let i = G.waveIdx + 1; i < SW.length; i++) { if (SW[i].branch && (!G.branch || SW[i].branch !== G.branch.pick)) continue; if (G.cam.s >= MAP.sOf(SW[i].at)) startWave(i); break; }
+    for (let i = G.waveIdx + 1; i < SW.length; i++) { if (SW[i].branch && (!G.branch || SW[i].branch !== G.branch.pick)) continue; if (G.cam.s >= waveS(SW[i])) startWave(i); break; }
     G.waveList = G.waveList.filter(w => !tickWave(w, dt));
     return;
   }
@@ -518,8 +545,9 @@ function updateWave(dt) {
 }
 function tickWave(w, dt) {   // 스폰 진행. 다 나오고 다 쓰러지면(또는 dur) 클리어 연출 후 true
   w.t += dt;
-  let done = true;
+  let done = true; if (w.plan) { packTick(w); done = !w.plan.length; }
   for (const sp of w.spawns) {
+    if (sp.pack) continue;
     sp.timer -= dt;
     while (sp.n < sp.count && sp.timer <= 0) {
       const S = GD.spawn, n = Math.min(sp.count - sp.n, randi(S.clusterMin, S.clusterMax)), bp = sp.from ? spawnPoint(sp.from) : spawnPoint();   // 사방 무리 스폰
@@ -546,12 +574,13 @@ function spawnEnemy(type, lane, dir, loop, wave, pos) {
   const c = CONFIG.enemies[type];
   const p = pos || { x: clamp(lane + rand(-CONFIG.spawn.laneJitter, CONFIG.spawn.laneJitter), L.laneMin, L.laneMax), y: L.spawnY }, x = p.x;
   const K = pos && pos.kind ? GP.kindMul[pos.kind] : null, SM = G.stage.mul || { hp: 1, dmg: 1 };   // 정예·대장 배율 × 칸 성장 곡선
-  const hp = c.hp * Math.pow(CONFIG.waves.loopHpMul, loop) * SM.hp * (K ? K.hp : 1);
+  const hp = c.hp * Math.pow(CONFIG.waves.loopHpMul, loop) * SM.hp * (K ? K.hp : 1) * (hordeOn() && packType({ type, kind: K && pos.kind }) ? GD.horde.hpMul : 1);
   G.enemies.push({
     id: ++G.nextId, type, wave, x, baseX: x, y: p.y, spMul: 1 + rand(-GD.spawn.speedVar, GD.spawn.speedVar), r: c.r * (K ? K.size : 1), size: c.size * (K ? K.size : 1), hp, maxHp: hp, kind: K ? pos.kind : null, name: pos && pos.name, tier: K ? (pos.kind === 'boss' ? 'boss' : 'elite') : null, dmgMul: SM.dmg * (K ? K.dmg : 1), kbMul: K ? K.knock : 1, speed: c.speed,
     shieldOn: type === 'shield', shieldDir: dir, stun: 0, kb: 0, flash: 0, iconFlash: 0, atk: { st: 'idle', t: 0, cd: 0 },
     age: rand(0, 10), phase: rand(0, Math.PI * 2), dead: false, counterT: 0, counterMul: 1
   });
+  if (hordeOn()) G.enemies[G.enemies.length - 1].born = G.t;
   if (K && pos.kind !== 'elite') G.bossSeen = true;
   if (K && pos.kind === 'boss') bossNext(G.enemies[G.enemies.length - 1]);
   const EA = GD.enemyAttack[type]; if (EA && EA.holdRange) G.enemies[G.enemies.length - 1].hold = Math.min(rand(EA.holdRange[0], EA.holdRange[1]), G.pl.y - L.hudH - 60);   // 상단 HUD에 가려지지 않게 화면 안에서 멈춤
@@ -1209,7 +1238,7 @@ function updateEnemyAtk(e, EA, d, reach, dt) {   // idle → windup(예고) → 
   const busy = e.stun > 0 || (e.kb > 1 && e.kind !== 'boss') || e.z > 0;   // 보스는 밀려도 예고가 안 끊김(넉백 저항)
   if (EA.kind === 'projectile') { updateArcher(e, EA, k, d, reach, busy); return; }
   if (EA.kind === 'slam') { updateSlam(e, EA, k, d, reach); return; }
-  if (k.st === 'idle') { if (!busy && k.cd <= 0 && d <= reach) { k.st = 'windup'; k.t = 0; k.ang = Math.atan2(G.pl.y - e.y, G.pl.x - e.x); SFX.telegraph(); } }
+  if (k.st === 'idle') { if (!busy && k.cd <= 0 && d <= reach) { if (meleeFull(e)) { k.cd = GD.horde.retry; return; } k.st = 'windup'; k.t = 0; k.ang = Math.atan2(G.pl.y - e.y, G.pl.x - e.x); SFX.telegraph(); } }
   else if (k.st === 'windup') { if (busy) { k.st = 'idle'; k.cd = 0.2; } else if (k.t >= EA.windup) { k.st = 'active'; k.t = 0; k.hit = false; } }   // 넉백·경직이면 예고 취소
   else if (k.st === 'active') {
     if (!k.hit && k.t >= EA.active - 1e-9 && d <= reach + EA.hitTol && G.invuln <= 0) {   // 피해는 판정 구간 끝에 확정(그 전까지 패링 가능)
@@ -1366,13 +1395,16 @@ function attackColor(e) {   // 예고 색: 마지막 telegraphFlash초는 흰색
   if (k.st === 'active') return '#ff463c';
   return k.st === 'windup' && EA.windup - k.t <= GD.projectiles.telegraphFlash ? '#ffffff' : '#ff463c';
 }
+function drawSlamFloor(e) {   // 내려찍기 바닥 타원: 발밑 표시라 주인공 아래에 그린다
+  const k = e.atk, EA = enemyAtk(e); if (EA.kind !== 'slam' || k.st !== 'windup') return; const P = G.pl, p = clamp(k.t / EA.windup, 0, 1);
+  ctx.save(); ctx.fillStyle = 'rgba(255,40,40,' + (0.12 + 0.2 * p) + ')'; ctx.beginPath(); ctx.ellipse(P.x, P.y, EA.radius * p, EA.radius * p * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#ff3a3a'; ctx.lineWidth = 6; ctx.setLineDash([20, 12]); ctx.beginPath(); ctx.ellipse(P.x, P.y, EA.radius, EA.radius * 0.55, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
+}
 function drawEnemyAtk(e) {   // 예고: 붉은 호가 차오름 / 판정: 붉은 베기선
   const k = e.atk; if (!k || k.st === 'idle' || k.st === 'recover') return;
   const EA = enemyAtk(e), r = e.r + GD.combat.playerRadius + EA.range, col = attackColor(e);
   if (EA.kind === 'slam') {   // 보스 내려찍기 예고: 캐릭터 자리 붉은 원이 안쪽부터 차오름(패링 불가 표시)
-    if (k.st !== 'windup') return; const P = G.pl, p = clamp(k.t / EA.windup, 0, 1);
-    ctx.save(); ctx.fillStyle = 'rgba(255,40,40,' + (0.12 + 0.2 * p) + ')'; ctx.beginPath(); ctx.ellipse(P.x, P.y, EA.radius * p, EA.radius * p * 0.55, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#ff3a3a'; ctx.lineWidth = 6; ctx.setLineDash([20, 12]); ctx.beginPath(); ctx.ellipse(P.x, P.y, EA.radius, EA.radius * 0.55, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    if (k.st !== 'windup') return; const P = G.pl; ctx.save();   // 바닥 타원은 drawSlamFloor가 주인공 아래에
     uiText('패링 불가 · 스킬로 끊기', P.x, P.y - EA.radius * 0.55 - 30, 40, '#ff6a5a', 'center', true); uiText('!!', e.x, e.y - e.size * 0.6, 56, '#ff3a3a', 'center', true); ctx.restore(); return;
   }
   if (EA.kind === 'projectile') {   // 궁수 조준선
@@ -2469,13 +2501,11 @@ function drawBattle() {
   // 적
   const list = G.enemies.slice().sort((a, b) => a.y - b.y);
   const ft = streetOn() ? 0.42 : 0, objs = list.map(e => ({ y: e.y + ft * e.size, e })).concat(G.props.map(o => ({ y: o.y, o }))).sort((a, b) => a.y - b.y);   // 적과 길가 소품을 뒤→앞 순서로
-  for (const it of objs) if (it.e) drawEnemy(it.e); else drawProp(it.o, propAlpha(it.o, list));
+  for (const it of objs) if (!it.e) drawProp(it.o, propAlpha(it.o, list)); else if (it.e.born != null && G.t - it.e.born < GD.horde.fadeIn) { ctx.save(); ctx.globalAlpha = Math.max(0, (G.t - it.e.born) / GD.horde.fadeIn); drawEnemy(it.e); ctx.restore(); } else drawEnemy(it.e);
   drawFG();
-  ctx.save(); if (BASE_T) ctx.setTransform(BASE_T);   // 구역 이름과 남은 거리는 HUD: 카메라를 따라가지 않음. 건물에 안 가리게 건물·전경 다음, 공격 예고와 화면 밖 화살촉(drawOffArchers)보다는 먼저 그린다
+  ctx.save(); if (BASE_T) ctx.setTransform(BASE_T);   // 구역 이름과 남은 거리는 HUD: 카메라를 따라가지 않음. 건물에 안 가리게 건물·전경 다음, 공격 예고와 화면 밖 화살촉(drawWarn)보다는 먼저 그린다
   hudPlace(MAP.name, Math.ceil((PATH.len - G.cam.s) / 60)); ctx.restore();
-  for (const e of list) drawEnemyAtk(e);
-  drawProj();
-  drawOffArchers();
+  for (const e of list) drawSlamFloor(e);
   // 두 동강
   for (const h of G.halves) {
     const a = 1 - h.t / h.life, S = h.size;
@@ -2496,6 +2526,13 @@ function drawBattle() {
   }
   for (const p of G.parts) { ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.color; ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size); }
   ctx.globalAlpha = 1;
+  ctx.restore();
+}
+function drawWarn() {   // 주인공과 베기 빛 위에: 피해 숫자 → 공격 예고 → 화살 → 화면 밖 궁수
+  ctx.save(); { const T0 = ctx.getTransform(); if (BASE_T) ctx.setTransform(BASE_T); ctx.beginPath(); ctx.rect(0, 0, L.W, L.battleBottom); ctx.clip(); ctx.setTransform(T0); }
+  ctx.save(); drawTextList(G.texts.filter(t => t.num)); ctx.restore();
+  for (const e of G.enemies.slice().sort((a, b) => a.y - b.y)) drawEnemyAtk(e);
+  drawProj(); drawOffArchers();
   ctx.restore();
 }
 function drawEnemy(e) {
@@ -2833,14 +2870,18 @@ function drawHUD_old() {
   } else { ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.font = 'bold 40px ' + FONT; ctx.fillText('0 COMBO', 1050, 80); }
   { const W = GD.weapons[G.build.weapon]; ctx.font = '26px ' + FONT; ctx.fillStyle = W.color; ctx.fillText(W.name + (G.build.equipment.length ? ' · ' + G.build.equipment.map(id => GD.equipment[id].name).join(' · ') : ''), 1050, 134, 420); }
 }
-function drawTexts() {
-  ctx.textAlign = 'center'; ctx.save(); kickXform(0, 0);
-  for (const t of G.texts) {
+function drawTextList(L) {
+  ctx.textAlign = 'center';
+  for (const t of L) {
     const k = t.t / t.life, pop = t.t < 0.08 ? 1 + (0.08 - t.t) * 5 : 1;
     ctx.globalAlpha = 1 - k * k; ctx.font = 'bold ' + Math.round(t.size * pop) + 'px ' + FONT;
     ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.strokeText(t.text, t.x, t.y);
     ctx.fillStyle = t.color; ctx.fillText(t.text, t.x, t.y);
   }
+}
+function drawTexts() {
+  ctx.textAlign = 'center'; ctx.save(); kickXform(0, 0);
+  drawTextList(G.texts.filter(t => !t.num));   // 피해 숫자는 drawWarn이 예고 아래에 그렸다
   ctx.restore(); ctx.textAlign = 'center';
   ctx.globalAlpha = 1;
   const b = G.banner;
@@ -4204,7 +4245,7 @@ function render() {
   if (G.shakeT > 0) { const a = G.shakeAmp * (G.shakeT / CONFIG.shake.decay); sx = rand(-a, a); sy = rand(-a, a); }
   BASE_T = ctx.getTransform();
   ctx.save(); kickXform(sx, sy);
-  drawBattle(); drawPlayer(); drawOneArrow(); drawSlashes();
+  drawBattle(); drawPlayer(); drawOneArrow(); drawSlashes(); drawWarn();
   ctx.restore();
   drawPad(); drawInputUI();
   drawHUD();

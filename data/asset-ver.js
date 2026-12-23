@@ -302,7 +302,7 @@ window.ASSET_VER = {
   'assets/ui/weapon/kokuren/stage.webp': '7a0bad75',
   'assets/ui/weapon/kokuren/stage_full.webp': '48267cc9',
   'data/gacha.js': 'f0c2a9ab',
-  'data/gameplay.js': '4e63fc27',
+  'data/gameplay.js': '9a605c0f',
   'data/maps/index.js': 'd7645d22',
   'data/maps/map01.js': 'ac5c82bb',
   'data/maps/map02.js': '4d8d6a04',

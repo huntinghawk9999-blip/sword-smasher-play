@@ -382,6 +382,21 @@ window.GAME_DATA = {
   },
 
   // ---------- 적 스폰 (사방·불규칙) ----------
+  horde: {   // 떼로 나오기(핵앤슬래시 1단계, docs/handoff/plans/hack-and-slash-step1.md). 주소 ?horde=0 으로도 끈다
+    on: true,                         // false면 모든 칸이 전 방식
+    stages: ['map02:13', 'map02:23'], // 이 칸에서만 켠다
+    types: ['grunt', 'runner'],       // 떼로 나오는 적(정예·대장은 빼고)
+    countMul: 2, hpMul: 0.5,
+    packSize: 7, perRow: 4, colGap: 120, rowGap: 110, jitter: [12, 10], stagger: 0.02,   // 떼 크기·줄 모양(px)·한 마리씩 늦게(초)
+    maxOnScreen: 18,
+    lead: 500,                        // 웨이브를 이만큼 일찍 시작
+    firstAt: 100,                     // 첫 웨이브가 시작하는 가장 이른 자리
+    see: 1300, front: 600,            // 떼가 나타나는 거리(진행도): 가장 멀리, 가장 가까이
+    tail: 150, endDrop: 60,           // 마지막 떼와 길 끝 사이, 이보다 끝에 가까우면 내보내지 않음
+    packGap: 0,                       // 1이면 떼가 설 자리에 다른 적이 있을 때 기다림(새 몬스터 그림을 넣을 때)
+    meleeTokens: 3, retry: 0.15,      // 동시에 때리는 근접 적, 다시 보는 간격(초)
+    fadeIn: 0.2                       // 나타날 때 투명 → 불투명(초)
+  },
   spawn: {
     sides: { top: 0.4, left: 0.2, right: 0.2, bottom: 0.2 },   // 가장자리별 등장 비중
     edgeMargin: 70,                  // 화면 밖에서 등장하는 거리
