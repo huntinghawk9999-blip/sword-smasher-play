@@ -25,7 +25,7 @@ const STREET = (() => {
   function art(k, pri = 0) {
     const b = k[0] === 'b' && k[1] === '_', K = b ? skin() : NOSKIN, src = b ? (K.bArt || {})[k.slice(2)] || R().bArt[k.slice(2)] : R().art[k]; if (!src) return null;
     let r = ART[k]; if (!r || r.file !== src) { r = ART[k] = imgLoad(new Image(), src, pri); r.file = src; }   // 읽기 대기열의 기록을 그대로 쓴다(따로 만들면 대기열이 끝난 줄 모르고 멈춘다)
-    need(r); return r.st === 'ok' ? K.wall ? tint(r.im, K.wall) : r.im : null;
+    need(r); const wc = K.wall && (typeof K.wall === 'string' ? K.wall : K.wall[k.slice(2)]); return r.st === 'ok' ? wc ? tint(r.im, wc) : r.im : null;
   }
   // 대각선 담 1칸. 기준점 (0,0) = 화면 아래쪽 끝, 다음 조각은 (+100, -58). nw면 좌우 반전, front면 벽만 74 낮춘 앞담
   function diag(g, front, nw, lift) {   // lift: 새 크기의 임시 도형에서 지붕을 옮기는 만큼
@@ -128,7 +128,7 @@ const STREET = (() => {
     for (let i = 0; i < walls.length - 1; i++) { const w = walls[i], v = walls[i + 1]; if (w.sd !== v.sd) continue; const high = w.type === 'back' || v.type === 'back'; posts.push({ x: w.b.x, y: w.b.y, high, z: w.b.y + (w.type === 'front' ? 59 : 1) }); }
     }
     const items = [];   // 구울 것: { z: 정렬 y, box: [x0, y0, x1, y1], draw(g) }
-    const hs = D.houses.map((h, i) => [h, i + 1]).filter(([h]) => !(D.big && X.bSkip.includes(h[0]))).filter(([, n]) => !vr || !DV.off.includes(n - 1)).concat(vr ? DV.add.map((h, i) => [h, 1000 + i]) : []);
+    const hs = D.houses.map((h, i) => [h, i + 1]).filter(([h]) => !(D.big && X.bSkip.includes(h[0]) && !(skin().same || NOSKIN)[h[0]])).filter(([, n]) => !vr || !DV.off.includes(n - 1)).concat(vr ? DV.add.map((h, i) => [h, 1000 + i]) : []);
     hs.forEach(([[id, gx, gy, flip, sc, dy, dz, dx], n]) => { if (D.big) { const b = same(id), I = GD.bgImages.items[b] || {}, x = gx * 50 + (I.ax ? 0 : dx), y = gy * 29 + (I.ax ? 11.4 : dy); items.push({ z: gy * 29 + dz, house: { id: b, x, y, flip: !!flip, sc, n, ax: I.ax, ay: I.ay }, box: [x - 460, y - 1110, x + 560, y + 60] }); return; } const x = gx * 50 + dx, y = gy * 29, o = { id, x, y: y + dy, flip: !!flip, sc, n }; items.push({ z: y + dz, house: o, box: [x - 260, o.y - 560, x + 320, o.y + 60] }); });
     for (const w of walls) {
       if (w.type === 'side') { const lo = w.a.y - (w.c0 ? X.trim : 0), hi = w.b.y + (w.c1 ? X.trim : 0); for (let y = lo; y > hi + 1; y -= 116) { const h = Math.min(116, y - hi); items.push({ z: y, side: [w.a.x, y, h], box: [w.a.x - 30, y - 166, w.a.x + 30, y] }); } }
@@ -228,10 +228,10 @@ const STREET = (() => {
     for (const d of (Q.decks || [])) for (const f of [0.25, 0.5, 0.75]) for (const sd of [-1, 1]) { const y = (d[1] + (d[2] - d[1]) * f) * 29, x = d[0] * 50 + sd * (d[3] + 6); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + sd * 1400, y); ctx.stroke(); }
     ctx.restore();
   }
-  let POOL = null, GLINT = null, HALO = null;
-  function nightPool() { if (!POOL) { POOL = mk(256, 148); const p = POOL.getContext('2d'), r = p.createRadialGradient(128, 128, 0, 128, 128, 128); r.addColorStop(0, 'rgba(255,179,90,0.42)'); r.addColorStop(1, 'rgba(255,179,90,0)'); p.setTransform(1, 0, 0, 148 / 256, 0, 0); p.fillStyle = r; p.fillRect(0, 0, 256, 256); } return POOL; }
+  let POOL = null, GLINT = null, HALO = null; const GLOW = () => COL().glow;   // 구역의 빛 색(숲). 없으면 등롱의 주황
+  function nightPool() { const q = GLOW() || '255,179,90'; if (!POOL || POOL.q !== q) { POOL = mk(256, 148); POOL.q = q; const p = POOL.getContext('2d'), r = p.createRadialGradient(128, 128, 0, 128, 128, 128); r.addColorStop(0, `rgba(${q},0.42)`); r.addColorStop(1, `rgba(${q},0)`); p.setTransform(1, 0, 0, 148 / 256, 0, 0); p.fillStyle = r; p.fillRect(0, 0, 256, 256); } return POOL; }
   function glint() {   // 물에 비친 등불: 세로로 길고 가로로 잘게 끊긴 흐린 빛
-    if (!GLINT) { GLINT = mk(64, 128); const p = GLINT.getContext('2d'), r = p.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,186,104,0.62)'); r.addColorStop(0.5, 'rgba(255,168,84,0.26)'); r.addColorStop(1, 'rgba(255,160,80,0)'); p.setTransform(1, 0, 0, 2, 0, 0); p.fillStyle = r; p.fillRect(0, 0, 64, 64); p.setTransform(1, 0, 0, 1, 0, 0); p.globalCompositeOperation = 'destination-out'; p.fillStyle = 'rgba(0,0,0,0.45)'; for (let y = 9; y < 128; y += 13) p.fillRect(0, y, 64, 4); }
+    const q = GLOW(); if (!GLINT || GLINT.q !== q) { GLINT = mk(64, 128); GLINT.q = q; const p = GLINT.getContext('2d'), r = p.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, `rgba(${q || '255,186,104'},0.62)`); r.addColorStop(0.5, `rgba(${q || '255,168,84'},0.26)`); r.addColorStop(1, `rgba(${q || '255,160,80'},0)`); p.setTransform(1, 0, 0, 2, 0, 0); p.fillStyle = r; p.fillRect(0, 0, 64, 64); p.setTransform(1, 0, 0, 1, 0, 0); p.globalCompositeOperation = 'destination-out'; p.fillStyle = 'rgba(0,0,0,0.45)'; for (let y = 9; y < 128; y += 13) p.fillRect(0, y, 64, 4); }
     return GLINT;
   }
   function night(g, x, y, N) {
