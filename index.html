@@ -15,8 +15,8 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<script src="data/asset-ver.js?v=b6f664d3"></script>
-<script src="data/gameplay.js?v=a63c1f0e"></script>
+<script src="data/asset-ver.js?v=7a3f4013"></script>
+<script src="data/gameplay.js?v=44642d93"></script>
 <script src="data/progression.js?v=8c58acb3"></script>
 <script src="data/segments.js?v=78255d99"></script>
 <script src="data/maps/index.js?v=d7645d22"></script>
@@ -24,12 +24,13 @@
 <script src="data/roof-map02.js?v=c868d194"></script>
 <script src="js/roofTiles.js?v=2dfa0f3b"></script>
 <script src="js/stageGen.js?v=692f9a09"></script>
-<script src="data/street.js?v=6e96a368"></script>
+<script src="data/street.js?v=5395a1e1"></script>
 <script src="data/street-map02-1.js?v=f2c4c365"></script>
 <script src="data/street-map02-machi.js?v=6f698b98"></script>
 <script src="data/street-map02-canal.js?v=155094b0"></script>
 <script src="data/street-map02-yukaku.js?v=6a26c7f7"></script>
-<script src="js/street.js?v=370a70d6"></script>
+<script>if (/^(canal|yukaku)(,|$)/.test(new URLSearchParams(location.search).get('skin') || '')) document.write('<script src="data/street-map02-b-canal.js?v=1bdedf30"><\/script><script src="data/street-map02-b-yukaku.js?v=7d98f627"><\/script>');   // 26~75칸 새 거리: 시험용 주소(?skin=canal,yukaku)에서만 읽는다</script>
+<script src="js/street.js?v=29fb7f53"></script>
 <script>if (new URLSearchParams(location.search).get('tiletest') === '1') document.write('<script src="js/tileTest.js?v=aff63442"><\/script>');   // 기와지붕·나무다리 시험 구간</script>
 <script>
 'use strict';
@@ -482,7 +483,7 @@ function runPend() { const P = RUN.pend; if (!P) return; RUN.pend = null; sortie
 function runEnd(kind) { RUN.end = kind; UI.gridScroll = 0; UI.pd = null; UI.toast = null; }   // kind: end(이어갈 스테이지 없음) · fail(쓰러짐) · quit(나가기)
 function sortie(id) {
   if (!stageOpen(id)) { sortie.cont = false; toast('앞 칸을 먼저 깨야 해요'); return; }   // 잠긴 칸(잠긴 맵 포함)은 어느 화면에서 와도 출격 안 함
-  if (!sortie.cont) runReset(); sortie.cont = false; startGame(id); uiRun = true; G.build = equipBuild(); G.autoSkill = !!SAVE.autoOn && !!SAVE.cleared[G.stage.id]; applyGear(); SAVE.last = G.stage.id; writeSave(); }
+  if (!sortie.cont) runReset(); sortie.cont = false; startGame(id); uiRun = true; G.build = equipBuild(); G.autoSkill = !!SAVE.autoOn && autoOk(G.stage.id); applyGear(); SAVE.last = G.stage.id; writeSave(); }
 function applyGear() {   // 장착 장비 → 위력 배율(공격력 합 ÷ atkBase, 시작 장비 ×1) · 최대 HP(기본 + 장비 HP 합) · 방어력 합
   let atk = 0, hp = 0, def = 0; for (const k of ['weapon', 'armor', 'acc1', 'acc2']) { const it = itemOf(SAVE.equip[k]); if (it) { atk += it.atk || 0; hp += it.hp || 0; def += it.def || 0; } }
   G.def = def; G.atkMul = Math.max(1, atk / GP.atkBase); G.maxHp = G.hp = CONFIG.player.maxHp + hp;
@@ -1259,6 +1260,13 @@ function spawnPoint(from) {   // from: 'ahead' 길 앞 | 'sides'·'left'·'right
   return onPath(0, A1);   // 못 찾으면 길 앞쪽
 }
 
+function roomy(q) {   // 스킨 칸: 자리를 정하고 늦게 나오는 사이 주인공이 돌진해 와 near보다 가까워졌으면, 길을 따라 to만큼 앞으로 옮긴다. 길 끝이라 앞이 모자라면 가장 먼 자리
+  const C = GD.spawn.clear; if (!C || q.kind || !streetOn() || !STREET.skinned() || Math.hypot(q.x - G.pl.x, q.y - G.pl.y) >= C.near) return;
+  const w = toWorld(q.x, q.y, G.cam), l0 = projPath(w.x, w.y).lat, end = PATH.len - GD.horde.endDrop; let best = null;
+  for (let a = C.to; a >= 0; a -= 40) { const s = G.cam.s + a; if (s > end && a > 0) continue; const m = roadW(s) / 2 - 90;
+    for (const l of [clamp(l0, -m, m), -m, m]) { const p = pathOff(s, l), t = toScreen(p.x, p.y, G.cam); if (t.x < 60 || t.x > L.W - 60) continue; const d = Math.hypot(t.x - G.pl.x, t.y - G.pl.y); if (!best || d > best.d + 1) best = { d, x: t.x, y: t.y }; if (d >= C.to * 0.55) { q.x = t.x; q.y = t.y; return; } } }
+  if (best) { q.x = best.x; q.y = best.y; }
+}
 function enemyAtk(e) { const A = GD.enemyAttack; return e.atkCfg || (e.atkCfg = Object.assign({}, A.default, A[e.type] || {})); }
 function updateEnemyAtk(e, EA, d, reach, dt) {   // idle → windup(예고) → active(판정) → recover(후딜) → idle(cooldown)
   const k = e.atk; k.t += dt; if (k.cd > 0) k.cd -= dt;
@@ -1701,7 +1709,8 @@ function migrate4(S) {
   }
   return S;
 }
-function writeSave() { if (window.TILE_TEST) return; try { localStorage.setItem(GD.save.key, JSON.stringify(SAVE, (k, v) => !TESTER_ITEMS.length ? v : Array.isArray(v) && /^(inv|fresh|locked)$/.test(k) ? v.filter(x => !TESTER_ITEMS.includes(x)) : (k === 'weapon' && TESTER_ITEMS.includes(v) ? TESTER_PREV : (k === 'lv' && v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([x]) => !TESTER_ITEMS.includes(x))) : v)))); } catch (e) { console.warn('save write failed', e.message); } }
+const TRY = /^(canal|yukaku)(,|$)/.test(new URLSearchParams(location.search).get('skin') || '');   // 26~75칸 시험용 주소: 첫 맵 75칸까지 열고, 저장은 읽기만 한다(저장은 아래 writeSave 한 곳뿐)
+function writeSave() { if (window.TILE_TEST || TRY) return; try { localStorage.setItem(GD.save.key, JSON.stringify(SAVE, (k, v) => !TESTER_ITEMS.length ? v : Array.isArray(v) && /^(inv|fresh|locked)$/.test(k) ? v.filter(x => !TESTER_ITEMS.includes(x)) : (k === 'weapon' && TESTER_ITEMS.includes(v) ? TESTER_PREV : (k === 'lv' && v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([x]) => !TESTER_ITEMS.includes(x))) : v)))); } catch (e) { console.warn('save write failed', e.message); } }
 let SAVE = loadSave();
 const TESTER_ITEMS = Object.keys(GD.items).filter(id => GD.items[id].tester && new URLSearchParams(location.search).has(GD.items[id].tester));   // 테스터 옵션으로만 보이는 장비
 TESTER_ITEMS.forEach(id => { if (!SAVE.inv.includes(id)) SAVE.inv.push(id); });
@@ -1952,7 +1961,7 @@ function roadRuns(P, M, a, b) {   // 폭이 같은 구간끼리 묶은 점 목�
 const BGI = {};
 function bgImg(id) {   // 배경 이미지: 로드 전·실패면 null(그 자리는 Canvas 폴백)
   const D0 = GD.bgImages.items[id]; if (D0 && D0.code) return null;
-  let b = BGI[id]; if (!b) { const im = new Image(); b = BGI[id] = { im, ok: false, bad: false }; im.onload = () => { if (im.naturalWidth > 0) b.ok = true; else b.bad = true; }; im.onerror = () => { b.bad = true; }; b.rec = imgLoad(im, GD.bgImages.dir + id + ((GD.bgImages.items[id] || {}).lazy ? '.webp' : '.png'), 2); if (!bgImg.all) { bgImg.all = true; const d = PREP.draw; PREP.draw = false; for (const k in GD.bgImages.items) if (!GD.bgImages.items[k].lazy) bgImg(k); if (typeof STREET !== 'undefined') STREET.warm(); PREP.draw = d; } }   // 배경 그림을 쓰는 맵이면 나머지도 미리 읽음(기다리지는 않음)
+  let b = BGI[id]; if (!b) { const im = new Image(); b = BGI[id] = { im, ok: false, bad: false }; im.onload = () => { if (im.naturalWidth > 0) b.ok = true; else b.bad = true; }; im.onerror = () => { b.bad = true; }; b.rec = imgLoad(im, GD.bgImages.dir + ((D0 || {}).file || id + ((D0 || {}).lazy ? '.webp' : '.png')), 2); if (!bgImg.all) { bgImg.all = true; const d = PREP.draw; PREP.draw = false; for (const k in GD.bgImages.items) if (!GD.bgImages.items[k].lazy) bgImg(k); if (typeof STREET !== 'undefined') STREET.warm(); PREP.draw = d; } }   // 배경 그림을 쓰는 맵이면 나머지도 미리 읽음(기다리지는 않음)
   if (!b.ok) need(b.rec); return b.ok ? b.im : null;
 }
 const bgWait = id => !!BGI[id] && waiting(BGI[id].rec);   // 읽는 중: 전투 도중이면 대체 모양 대신 그 자리를 비워 둠
@@ -2139,7 +2148,8 @@ function drawWater(Z, runs, line, proj) {   // 수로: 길 화면 아래쪽으�
       if (im) ctx.drawImage(im, -S.w / 2, -S.h / 2, S.w, S.h); else { ctx.fillStyle = '#4a3424'; ctx.beginPath(); ctx.ellipse(0, 0, 90, 22, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#2c1e14'; ctx.fillRect(-60, -6, 120, 12); }
       ctx.restore(); } }
 }
-function drawFloor(Z, a, b) {   // 길 표면(투영 안): 돌바닥 = 60 줄마다 120 블록 엇갈림·3톤 / 기와면 = 40마다 골 + 가운데 용마루
+function drawFloor(Z, a, b, full) {   // full: 부르는 쪽이 길 모양으로 잘라 두었으므로 벽돌을 끝까지 채운다(넓은 공터의 모서리)
+    // 길 표면(투영 안): 돌바닥 = 60 줄마다 120 블록 엇갈림·3톤 / 기와면 = 40마다 골 + 가운데 용마루
   const GZ = Z.ground, M = MAP, lv = bgLevel();
   if (GZ.floor === 'tiles') {
     for (let d = Math.floor(a / 40) * 40; d < b; d += 40) { if (M.bridges.some(([p, q]) => d >= p && d <= q)) continue; const q = pathAt(d), nx = -Math.sin(q.ang), ny = Math.cos(q.ang), h = roadW(d) / 2;
@@ -2153,7 +2163,7 @@ function drawFloor(Z, a, b) {   // 길 표면(투영 안): 돌바닥 = 60 줄마
       if (g.S + g.L < a || g.S > b) return; const H = 420, first = !i, last = i === PATH.g.length - 1, E = roadW(first ? 0 : PATH.len) / 2, e0 = l => first ? -E : l * g.k0, e1 = l => last ? g.L + E : g.L - l * g.k1;
       ctx.save(); ctx.transform(g.ux, g.uy, -g.uy, g.ux, g.x, g.y); ctx.beginPath(); ctx.moveTo(e0(-H), -H); ctx.lineTo(e1(-H), -H); ctx.lineTo(e1(H), H); ctx.lineTo(e0(H), H); ctx.closePath(); ctx.clip();
       const u0 = Math.max(Math.min(e0(-H), e0(H)), a - g.S - 300), u1 = Math.min(Math.max(e1(-H), e1(H)), b - g.S + 300), seam = new Path2D(), tone = [new Path2D(), new Path2D()];
-      for (let k = Math.floor(u0 / RW); k * RW < u1; k++) { const u = k * RW, s = clamp(g.S + u, 0, PATH.len), row = k + i * 1000; if (M.bridges.some(([p, q]) => s >= p - 20 && s <= q)) continue; const h = roadW(s) / 2 - 4;
+      for (let k = Math.floor(u0 / RW); k * RW < u1; k++) { const u = k * RW, s = clamp(g.S + u, 0, PATH.len), row = k + i * 1000; if (M.bridges.some(([p, q]) => s >= p - 20 && s <= q)) continue; const h = full ? H : roadW(s) / 2 - 4;
         for (let lat = -h - 120 + (k & 1 ? 60 : 0); lat < h; lat += 120) { const l0 = Math.max(lat, -h), l1 = Math.min(lat + 120, h); if (l1 <= l0) continue; if (lv === 2) { const tn = hash(row * 31 + Math.round(lat)); if (tn < 0.66) tone[tn < 0.33 ? 0 : 1].rect(u, l0, RW, l1 - l0); } if (lat > -h) { seam.moveTo(u, lat); seam.lineTo(u + RW, lat); } }
         seam.moveTo(u, -h); seam.lineTo(u, h); }
       ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fill(tone[0]); ctx.fillStyle = 'rgba(0,0,0,0.07)'; ctx.fill(tone[1]); ctx.strokeStyle = 'rgba(0,0,0,0.26)'; ctx.lineWidth = 3; ctx.stroke(seam); ctx.restore();
@@ -2172,14 +2182,26 @@ function drawFloor(Z, a, b) {   // 길 표면(투영 안): 돌바닥 = 60 줄마
     const A = P(-h), B2 = P(h); ctx.strokeStyle = 'rgba(0,0,0,0.26)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B2[0], B2[1]); ctx.stroke();   // 가로 틈
   }
 }
+function puddle(x, y, k, night) {   // 블록 거리의 물웅덩이: 길이 어느 쪽으로 가든 화면에서 옆으로 납작하게 눕는다. 겹친 타원 셋을 한 번에 칠해 가장자리가 고르지 않다
+  const w = 54 + k * 34, h = w * 0.3, s = k < 0.5 ? -1 : 1;
+  const blob = (dy, m) => { ctx.beginPath(); for (const [ox, oy, rx, ry] of [[0, 0, 1, 1], [0.62 * s, 0.42, 0.62, 0.66], [-0.66 * s, -0.3, 0.5, 0.6]]) { const cx = ox * w * m, cy = oy * h * m + dy; ctx.moveTo(cx + rx * w * m, cy); ctx.ellipse(cx, cy, rx * w * m, ry * h * m, 0, 0, Math.PI * 2); } ctx.fill(); };
+  ctx.save(); ctx.translate(x, y); ctx.rotate(-VIEW.yaw); ctx.scale(1, 1 / VIEW.tilt);   // 바닥 변환을 풀어 화면 가로·세로로 그린다
+  ctx.fillStyle = 'rgba(8,10,18,0.32)'; blob(-2, 1); ctx.fillStyle = 'rgba(128,150,190,0.22)'; blob(2, 0.93);   // 젖은 테두리 → 물낯
+  const glint = (gx, gy, rx) => { ctx.beginPath(); ctx.ellipse(gx, gy, rx, 2, 0, 0, Math.PI * 2); ctx.fill(); };
+  ctx.fillStyle = 'rgba(214,226,246,0.3)'; glint(-w * 0.35 * s, -h * 0.45, w * 0.26); glint(w * 0.5 * s, h * 0.5, w * 0.16);
+  if (night) { ctx.fillStyle = 'rgba(255,179,90,0.3)'; glint(w * 0.12 * s, h * 0.05, w * 0.3); }   // 등불이 비친 자리
+  ctx.restore();
+}
 function drawDecals(Z, a, b) {   // 길 위 데칼(길 1000당 개수): 웅덩이·꽃잎·낙엽·바퀴 자국. 캐릭터 둘레 360은 절반
   const D = Z.ground.decals; if (!D || bgLevel() === 0) return;
-  const C = G.cam, kinds = Object.keys(D), M = MAP, half = bgLevel() === 1;
-  for (let blk = Math.floor(a / 1000); blk * 1000 < b; blk++) kinds.forEach((k, ki) => {
+  const C = G.cam, kinds = Object.keys(D), M = MAP, half = bgLevel() === 1, flat = streetOn() && STREET.skinned(), wet = [];
+  for (let blk = Math.floor((flat ? Math.max(0, a - 200) : a) / 1000); blk * 1000 < b; blk++) kinds.forEach((k, ki) => {
     for (let i = 0; i < D[k]; i++) {
       if (half && i % 2) continue;
-      const hd = hash(blk * 97 + i * 13 + ki * 7), d = blk * 1000 + hd * 1000; if (d < a || d > b || d > PATH.len || M.bridges.some(([p, q]) => d >= p - 60 && d <= q + 60)) continue;
+      const hd = hash(blk * 97 + i * 13 + ki * 7), d = blk * 1000 + hd * 1000; if (d < a - (flat && k === 'puddle' ? 200 : 0) || d > b || d > PATH.len || M.bridges.some(([p, q]) => d >= p - 60 && d <= q + 60)) continue;
       const q = pathAt(d), nx = -Math.sin(q.ang), ny = Math.cos(q.ang), lat = (hash(blk * 97 + i * 13 + ki * 7 + 1) - 0.5) * roadW(d) * 0.75, x = q.x + nx * lat, y = q.y + ny * lat;
+      if (flat && STREET.hid(x, y, k === 'puddle' ? 90 : 50)) continue;   // 담 앞면에 가린 길바닥
+      if (flat && k === 'puddle') { if (!wet.some(w => Math.hypot(w.x - x, w.y - y) < 170)) { wet.push({ x, y }); puddle(x, y, hd, Z.night); } continue; }   // 서로 포개지지 않게
       if (i % 2 && Math.hypot(x - C.x, y - C.y) < 360) continue;
       if (k === 'puddle') { ctx.fillStyle = 'rgba(150,180,215,0.16)'; ctx.beginPath(); ctx.ellipse(x, y, 44 + hd * 30, 26, q.ang, 0, Math.PI * 2); ctx.fill(); if (Z.night) { ctx.fillStyle = 'rgba(255,179,90,0.35)'; ctx.fillRect(x - 4, y - 3, 8, 6); } }
       else if (k === 'rut') { ctx.strokeStyle = 'rgba(0,0,0,0.1)'; ctx.lineWidth = 7; for (const sd of [-1, 1]) { const o = roadW(d) * 0.18 * sd; ctx.beginPath(); for (let t = 0; t <= 260; t += 40) { const { x: gx, y: gy } = pathOff(Math.min(PATH.len, d + t), o); t ? ctx.lineTo(gx, gy) : ctx.moveTo(gx, gy); } ctx.stroke(); } }
@@ -2439,7 +2461,7 @@ function update(dt) {
   for (const k in G.cd) if (G.cd[k] > 0) G.cd[k] -= dt;
   if (G.combo > 0) { G.comboT -= dt; if (G.comboT <= 0) { G.combo = 0; G.nextHeal = CONFIG.combo.healEvery; G.milestoneIdx = 0; } }
   updateWave(dt);
-  for (const q of G.spawnQ) if ((q.d -= dt) <= 0 && G.enemies.length < CONFIG.spawn.maxAlive) { spawnEnemy(q.type, 0, q.dir, q.loop, q.wave, q); q.done = true; }
+  for (const q of G.spawnQ) if ((q.d -= dt) <= 0 && G.enemies.length < CONFIG.spawn.maxAlive) { roomy(q); spawnEnemy(q.type, 0, q.dir, q.loop, q.wave, q); q.done = true; }
   G.spawnQ = G.spawnQ.filter(q => !q.done);
   if (G.autoSkill && !stroke) autoCast();
   for (const e of G.enemies) if (e.kind === 'boss' && !e.dead && !e.phase2 && e.hp <= e.maxHp * GP.boss.phase2At) bossPhase2(e);
@@ -3228,7 +3250,7 @@ function weaponInfo(wid) {   // 무기 데이터에서 바로 읽는 사거리·
 function stageInfo(id) { return GD.stages.find(st => st.id === id) || (/^map\d+:\d+$/.test(id || '') ? buildStage(...id.split(':')) : null); }   // 'map01:37' = 산길의 37칸(id는 순서와 상관없음)
 function stageOpen(id) {   // 1칸은 열림(다음 맵은 앞 맵 보스를 깨야), 나머지는 앞 칸을 깨야 열림. 이미 깬 칸은 맵 순서가 바뀌어도 늘 열림
   if (SAVE.cleared[id]) return true;
-  const st = stageInfo(id); if (!st || !st.n) return !!st; if (st.n > 1) return !!SAVE.cleared[st.mapId + ':' + (st.n - 1)];
+  const st = stageInfo(id); if (!st || !st.n) return !!st; if (TRY && st.mapId === GAME_MAP_ORDER[0] && st.n <= 75) return true; if (st.n > 1) return !!SAVE.cleared[st.mapId + ':' + (st.n - 1)];
   const i = GAME_MAP_ORDER.indexOf(st.mapId); return i <= 0 || GP.block.devOpenMaps || !!SAVE.cleared[GAME_MAP_ORDER[i - 1] + ':' + GP.block.mapSize];
 }
 function drawTabBar(active) { withPaint(() => drawTabBar0(active)); }
@@ -3315,7 +3337,7 @@ const drawSortie = (() => {
   function note(st, x, y, w, col) { const N = { normal: shieldNote(st), branch: '갈림길 600px 전부터 홀드 조준을 왼쪽으로 = 보상 길(정예 추가) · 자동은 오른쪽', midboss: '대장을 쓰러뜨려야 끝나요 · 체력 ×4 · 피해 ×1.3', boss: '체력 ×30 · 피해 ×1.6 · 체력 50%에서 졸개 소환 · 자동은 깬 뒤에만' }[st.role]; if (N) uiText(N, x, y, 28, col, 'left', true, w); }
   function power(st, x, y, w, col) { const pw = powerOf(), lo = pw < st.power; uiText('권장 전투력', x, y, 30, col, 'left', true); uiText(st.power.toLocaleString(), x + w, y + 3, 44, col, 'right', true); uiText('내 전투력', x, y + 68, 30, col, 'left', true); uiText(pw.toLocaleString(), x + w, y + 71, 44, lo ? WARN : col, 'right', true); }
   const roleTag = (st, cl, xr, y, col) => { const t = RN[st.role] + (cl ? ' · 클리어' : ''); ctx.font = 'bold 32px ' + FONT; const w = ctx.measureText(t).width; uiText(t, xr - (cl ? 54 : 0), y, 32, col, 'right', true); if (cl) maPic(PT.img.icon_check, xr - 18, y - 32, 38); pic(CELL[st.role], xr - (cl ? 54 : 0) - w - 52, y - 32, 40, 40); };
-  function autoBtn(cl, x, y, w, h) { const on = cl && !!SAVE.autoOn, sx = UI.shakeT > 0 ? Math.sin(UI.t * 80) * 10 : 0; ctx.save(); ctx.translate(sx, 0);
+  function autoBtn(cl, x, y, w, h) { cl = cl || autoOk(UI.stageSel); const on = cl && !!SAVE.autoOn, sx = UI.shakeT > 0 ? Math.sin(UI.t * 80) * 10 : 0; ctx.save(); ctx.translate(sx, 0);
     ptBtn('auto', x, y, w, h, cl ? 'AUTO' : '🔒 AUTO', cl ? (on ? 'on' : 'sub') : 'off', () => { if (!cl) { toast('클리어 후 사용 가능'); UI.shakeT = .25; vib(15); return; } SAVE.autoOn = !SAVE.autoOn; writeSave(); }, cl ? (on ? 'ON' : 'OFF') : ''); ctx.restore(); }
   const cream = (id, x, y, w, h, t, fn) => { nine('btn_cream', x, y, w, h); uiText(t, x + w / 2, y + h / 2 + 14, 40, INK, 'center', true); hit(id, x, y, w, h, fn); };
 
@@ -3395,12 +3417,12 @@ function drawStageSel0() {   // 대체 화면(그림 부품을 못 읽었을 때
     midboss: '대장을 쓰러뜨려야 끝나요 · 체력 ×4 · 피해 ×1.3', boss: '체력 ×30 · 피해 ×1.6 · 체력 50%에서 졸개 소환 · 자동은 깬 뒤에만' }[st.role];
   if (NOTE) uiText(NOTE, 80, 1665, 28, '#a8a2b2', 'left', false, 920);
   // AUTO 토글(깬 칸에서만) + 출격
-  const on = cl && !!SAVE.autoOn, sx = UI.shakeT > 0 ? Math.sin(UI.t * 80) * 10 : 0;
+  const can = cl || autoOk(UI.stageSel), on = can && !!SAVE.autoOn, sx = UI.shakeT > 0 ? Math.sin(UI.t * 80) * 10 : 0;
   ctx.save(); ctx.translate(sx, 0);
-  uiBtn('auto', 40, 1760, 310, 200, cl ? 'AUTO' : '🔒 AUTO', cl ? (on ? 'on' : 'sub') : 'off', () => {
-    if (!cl) { toast('클리어 후 사용 가능'); UI.shakeT = 0.25; vib(15); return; }
+  uiBtn('auto', 40, 1760, 310, 200, can ? 'AUTO' : '🔒 AUTO', can ? (on ? 'on' : 'sub') : 'off', () => {
+    if (!can) { toast('클리어 후 사용 가능'); UI.shakeT = 0.25; vib(15); return; }
     SAVE.autoOn = !SAVE.autoOn; writeSave();
-  }, cl ? (on ? 'ON' : 'OFF') : '');
+  }, can ? (on ? 'ON' : 'OFF') : '');
   ctx.restore();
   uiBtn('go', 380, 1760, 660, 200, '출격', 'main', () => sortie(st.id));
   uiBtn('back', 40, 2000, 240, 130, '뒤로', 'sub', () => goScreen('lobby'));
@@ -4189,7 +4211,8 @@ function hudPauseTop() {   // 판 + 제목 판 + 전투 정보
   ctx.fillStyle = 'rgba(232,199,122,.35)'; ctx.fillRect(80, 1430, 920, 2);
 }
 const HUD_BTN = { pause: { x: 20, y: 15, w: 130, h: 110 }, auto: { x: 920, y: 15, w: 140, h: 110 } };
-function hudAutoVisible() { return !!(G.stage && SAVE.cleared[G.stage.id]); }
+function hudAutoVisible() { return !!(G.stage && autoOk(G.stage.id)); }
+function autoOk(id) { return !!SAVE.cleared[id] || TRY && stageOpen(id); }   // AUTO를 쓸 수 있는 칸: 깬 칸. 시험용 주소에서는 열린 칸 모두
 function hudTap(p) {
   const inR = r => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
   if (inR(HUD_BTN.pause)) pauseGame();
@@ -4226,6 +4249,7 @@ function drawPause() {
   uiBtn('restart', 60, 1930, 460, 150, '재시작', 'sub', () => restart());
   uiBtn('quit', 560, 1930, 460, 150, UI.confirm === 'quit' ? '한 번 더 = 포기' : '포기하고 로비', UI.confirm === 'quit' ? 'main' : 'sub', () => { if (UI.confirm !== 'quit') { UI.confirm = 'quit'; return; } if (!uiRun) return goScreen('lobby'); runAdd(null); app = 'clear'; overT = 0; G.reward = null; runEnd('quit'); });
 }
+function drawTry() { if (TRY) uiText('시험 · 저장 안 함 · 초당 ' + fps.toFixed(0) + '장', 24, app === 'play' || app === 'stage' ? L.H - 22 : 190, 26, 'rgba(255,255,255,.75)', 'left', true); }   // 시험용 주소에서만
 function drawDebug() {
   const lines = ['fps ' + fps.toFixed(0) + '  적 ' + G.enemies.length + '  파티클 ' + G.parts.length + '  벨트 ' + G.belt.toFixed(0) + 'px/s',
     '힛스톱 ' + G.hitstop.toFixed(0) + 'ms  스케일 ' + view.scale.toFixed(3) + '  dpr ' + view.dpr,
@@ -4303,7 +4327,7 @@ function render() {
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, L.W, L.H); ctx.clip();
   ctx.imageSmoothingEnabled = false;
   UI.btns = []; UI.swipe = UI.swipeDown = UI.scrollRect = null; UI.skin = false; UI.paint = false; UI.pbtn = false;
-  if (SCREENS[app]) { SCREENS[app](); drawToast(); prepCheck(); if (debug) drawDebug(); ctx.restore(); return; }
+  if (SCREENS[app]) { SCREENS[app](); drawToast(); prepCheck(); drawTry(); if (debug) drawDebug(); ctx.restore(); return; }
   let sx = 0, sy = 0;
   if (G.shakeT > 0) { const a = G.shakeAmp * (G.shakeT / CONFIG.shake.decay); sx = rand(-a, a); sy = rand(-a, a); }
   BASE_T = ctx.getTransform();
@@ -4325,7 +4349,7 @@ function render() {
   if (app === 'pause') drawPause(); else if (app === 'over' || app === 'clear') drawResult();
   drawToast(); if (app === 'play') { PT.img.toast_pill; PT.img.panel_popup; }   // 전투 중 처음 뜰 알림 칸과 일시정지 판도 시작 전에 준비
   if (app !== 'title') prepCheck();
-  if (debug) drawDebug();
+  drawTry(); if (debug) drawDebug();
   ctx.restore();
 }
 

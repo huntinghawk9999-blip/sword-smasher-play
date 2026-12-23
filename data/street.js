@@ -18,6 +18,11 @@ window.GAME_DATA.street = {
       water: '#1a2947', ripple: 'rgba(170,200,235,0.26)', stone: '#77727a', yard: '#4b4747', bank: '#4a443e', rail: '#8d8a90', railDark: '#4f4c54', deck: '#5a3e26', deckLine: '#2b1d12', deckRail: '#8a3b2c' },
     yukaku: { lot: '#2a2430', shade: 'rgba(0,0,0,0.28)', gutter: '#17131a', wall: '#6d5a55', wallLit: '#87706a', base: '#3a302f', roof: '#2b2d3c', roofLit: '#3b3e50', ridge: '#4a4e63', line: '#191b27' }
   },
+  skins: {   // 블록으로 짠 칸의 그림 묶음(칸 데이터의 skin). 적지 않은 것은 상점가 그림 그대로. 바닥·담 임시 도형의 색은 위 zone
+    // same: 자리 이름 → 그림 이름 · wall: 담 그림에 곱하는 색(bArt를 적으면 다른 그림) · tint: 건물 그림에 곱하는 색 · gate: 끝 문 그림(없으면 상점가 문) · deck: 다리 그림(없거나 못 받으면 색판)
+    yukaku: { same: { chaya_2: 'inn' }, wall: '#8d84a0', tint: { b_kura: '#9a91ad', b_machiya_b: '#9a91ad', b_sakura: '#b8929c' }, gate: 'b_gate_yukaku' },
+    canal: { wall: '#a9a6b4', gate: 'b_gate_canal', deck: 'b_bridge_canal' }
+  },
   halo: 'rgba(255,236,205,0.10)',   // 밤 구역: 주인공 둘레 360의 옅은 빛
   stages: {}   // 칸마다 data/street-<맵>-<칸>.js가 채운다(tools/street-data.mjs로 만듦)
 };

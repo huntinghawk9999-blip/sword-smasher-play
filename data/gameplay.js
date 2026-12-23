@@ -238,7 +238,7 @@ window.GAME_DATA = {
               edgeSet: { per1000: 8, kinds: ['pot', 'tub', 'andon', 'rice_bags'] }, ambient: { smoke: 0.33, sway: ['chochin'] },
               landmarks: { every: 5, kinds: ['suisha'] }, foreign: ['glass_shop', 'globe_stall'], foreignRate: 0.1 },
     yukaku: { sky: ['#141522', '#3a2a44'], far: '#241e30', mid: { kind: 'roofs', color: '#1d1a26', img: 'mid_night' }, grass: '#2c2626', check: 'rgba(255,200,140,0.035)', road: '#6e655f', edge: '#8a7f78', side: '#100c12', stars: true,
-              props: { big: ['chaya', 'machiya_night', 'machiya_c'], small: ['chochin'], low: ['andon'], tree: ['yanagi', 'pine', 'well'] }, gate: { at: 1200, img: 'omon' }, night: { dark: 0.45, lights: ['chochin', 'andon', 'chaya', 'kiro3', 'machiya_night', 'glass_shop'] }, fg: { kind: 'ember', color: '#ffcf7a', imgs: ['lanternline', 'embers'] },
+              props: { big: ['chaya', 'machiya_night', 'machiya_c'], small: ['chochin'], low: ['andon'], tree: ['yanagi', 'pine', 'well'] }, gate: { at: 1200, img: 'omon' }, night: { dark: 0.45, lights: ['chochin', 'andon', 'chaya', 'inn', 'kiro3', 'machiya_night', 'glass_shop'] }, fg: { kind: 'ember', color: '#ffcf7a', imgs: ['lanternline', 'embers'] },
               ground: { floor: 'stone', curb: '#9a8e86', gutter: true, decals: { puddle: 5, petal: 4 } }, low: { fill: 'roofs', yard: 0.25, bank: 70, roof: '#2c2a36', yardCol: '#2f3a2c', windows: true },
               edgeSet: { per1000: 9, kinds: ['pot', 'andon', 'tub', 'bench_parasol'] }, ambient: { sway: ['chochin'], glow: ['chaya', 'kiro3'] },
               landmarks: { every: 5, kinds: ['kiro3'] }, foreign: ['glass_shop'], foreignRate: 0.08 },
@@ -258,9 +258,9 @@ window.GAME_DATA = {
     glass_shop: { h: 440, fb: 'house' }, globe_stall: { h: 170, fb: 'banner' }, well: { h: 200, fb: 'tub' }, laundry: { h: 220, fb: 'banner' }, pine: { h: 230, fb: 'tree' },
     wall: { w: 240, fb: 'wall' }, rice_bags: { h: 90, fb: 'tub' }, bench_parasol: { h: 130, fb: 'pot' }, boat: { w: 220, fb: 'boat' }, tenshu: {}, crow_a: {}, crow_b: {},
     pot: { w: 56, h: 60, code: 'pot' }, tub: { w: 60, h: 64, code: 'tub' },
-    // 새 크기(B안, 기획: map-scale.md). lazy: 쓰는 칸에서만 읽음(파일은 webp). ax·ay: 그림에서 바닥의 앞 모서리 자리(격자 점보다 11.4 아래에 놓는다). k: 코드로 그리는 소품의 배율
+    // 새 크기(B안, 기획: map-scale.md). lazy: 쓰는 칸에서만 읽음(파일은 webp). ax·ay: 그림에서 바닥의 앞 모서리 자리(격자 점보다 11.4 아래에 놓는다). k: 코드로 그리는 소품의 배율. half: 끝 문 그림의 기둥 간격 절반(칸의 담 거리에 맞춰 커진다). file: 다른 이름의 파일을 쓸 때
     b_machiya: { h: 1095, fb: 'house', lazy: 1, ax: 410.9, ay: 1085.7 }, b_chaya: { h: 1058, fb: 'house', lazy: 1, ax: 391.2, ay: 1056 }, b_machiya_b: { h: 920, fb: 'house', lazy: 1 }, b_kura: { h: 1082, fb: 'house', lazy: 1 },
-    b_gate: { h: 765, fb: 'gate', lazy: 1, ax: 558.1, ay: 732.7 },
+    b_gate: { h: 765, fb: 'gate', lazy: 1, ax: 558.1, ay: 732.7, half: 400 }, b_gate_canal: { h: 855, fb: 'gate', lazy: 1, ax: 523, ay: 793, half: 450 }, b_bridge_canal: { h: 385, fb: 'gate', lazy: 1, ax: 393, ay: 345 }, b_gate_yukaku: { h: 826, fb: 'gate', lazy: 1, ax: 528.8, ay: 812, half: 449.8 }, b_inn: { h: 1053, fb: 'house', lazy: 1, ax: 392.7, ay: 1050.3 }, b_sakura: { h: 211, fb: 'tree', lazy: 1 }, b_yanagi: { h: 485, fb: 'tree', lazy: 1, file: 'yanagi.png' },
     b_chochin: { h: 450, fb: 'lantern', lazy: 1 }, b_laundry: { h: 484, fb: 'banner', lazy: 1 }, b_well: { h: 440, fb: 'tub', lazy: 1 }, b_rice_bags: { h: 198, fb: 'tub', lazy: 1 },
     b_pot: { w: 123.2, h: 132, code: 'pot', k: 2.2 }, b_tub: { w: 132, h: 140.8, code: 'tub', k: 2.2 }
   } },
@@ -417,6 +417,7 @@ window.GAME_DATA = {
   spawn: {
     sides: { top: 0.4, left: 0.2, right: 0.2, bottom: 0.2 },   // 가장자리별 등장 비중
     edgeMargin: 70,                  // 화면 밖에서 등장하는 거리
+    clear: { near: 230, to: 460 },   // 스킨 칸(26~75칸 새 거리)에서만: 나오는 순간 near보다 가까우면 to만큼 앞으로 옮김(대장·정예 빼고)
     clusterMin: 1, clusterMax: 4,    // 한 번에 나오는 무리 크기
     clusterSpread: 160,              // 무리 안 흩어짐(px)
     clusterStagger: 0.25,            // 무리 안 등장 시차(초)
