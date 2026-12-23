@@ -8,7 +8,9 @@
   }
   const pick = (R, a) => a[Math.floor(R() * a.length)];
   function wpick(R, w) { let s = 0; for (const k in w) s += w[k]; let x = R() * s; for (const k in w) if ((x -= w[k]) < 0) return k; return Object.keys(w)[0]; }
-  function curveAt(k, N) { const c = PG.curves[k]; return c.step ? c.base + Math.floor(N / c.step) : c.base * Math.pow(c.rate, N - 1); }
+  const DMG_OFF = new URLSearchParams(location.search).get('dmg') === '0', dmgOn = () => !!(PG.damage && PG.damage.on && !DMG_OFF);   // 새 데미지 식을 쓰나
+  const grown = (r, N) => Array.isArray(r) ? r.reduce((v, [a, q], i) => N > a ? v * Math.pow(q, Math.min(N, i + 1 < r.length ? r[i + 1][0] : N) - a) : v, 1) : Math.pow(r, N - 1);   // 비율 하나, 또는 구간마다 다른 비율
+  function curveAt(k, N) { const c = PG.curves[k], r = dmgOn() && PG.damage[k + 'Rate']; return c.step ? c.base + Math.floor(N / c.step) : c.base * grown(r || c.rate, N); }
   function roleOf(n) { const B = PG.block; return n === B.mapSize ? 'boss' : (B.roles[(n - 1) % B.size + 1] || 'normal'); }
   const lenOf = r => r.reduce((a, x) => a + x[1], 0);
   function merge(r) { const o = []; for (const [d, l] of r) { const p = o[o.length - 1]; if (p && p[0] === d) p[1] += l; else o.push([d, l]); } return o; }
@@ -33,13 +35,19 @@
     const k = 1 + PG.waveGrow * (block - 1);
     return pick(R, SG.waves[t]).map(s => Object.assign({}, s, { count: Math.max(1, Math.round(s.count * k)), dirs: s.dirs && s.dirs.slice() }));
   }
+  function noShield(st, X) {   // 방패병을 다른 적으로 바꾼다(맵 규칙 noShield). 뽑기가 끝난 뒤라 난수 순서가 그대로다
+    if (!X) return st;
+    st.waves.forEach((w, i) => { for (const s of w.spawns) if (s.type === 'shield') { if (s.kind) s.type = X.elite; else if (X.double[st.n] === i) Object.assign(s, { type: 'grunt', count: s.count * 2, interval: 0.5 }); else s.type = X.to; delete s.dirs; } });
+    if (st.enemies.includes('shield')) st.enemies = [...new Set(st.waves.flatMap(w => w.spawns.map(s => s.type)))];
+    return st;
+  }
   function buildStage(mapId, n) {
     n = +n; const key = mapId + ':' + n; if (cache[key]) return cache[key];
     const M = MAPS[mapId], B = PG.block; if (!M || !(n >= 1 && n <= B.mapSize)) return null;
     const R = rng(key), role = roleOf(n), N = Math.max(0, ORDER.indexOf(mapId)) * B.mapSize + n, block = Math.ceil(n / B.size), Ln = B.length;
     const zone = (M.zones.find(z => n >= z[0] && n <= z[1]) || M.zones[0])[2], Z = M.zoneInfo[zone];
     const st = { id: key, mapId, n, N, role, block, code: M.no + '-' + n, zone, endProp: Z.endProp, width: Z.width, rests: [], bridges: [], widths: [], waves: [],
-      mul: { hp: curveAt('hp', N), dmg: curveAt('dmg', N) }, power: Math.round(curveAt('power', N)), auto: SG.samples[0].auto };
+      mul: { hp: curveAt('hp', N), get dmg() { return curveAt('dmg', N); } }, get power() { return Math.round(curveAt('power', N)); }, auto: SG.samples[0].auto };
     const W = (at, spawns, br) => st.waves.push(br ? { at, branch: br, spawns } : { at, spawns });
     if (role === 'normal') {
       const target = Ln.normal[0] + R() * (Ln.normal[1] - Ln.normal[0]); let r = [['U', 700]];
@@ -77,7 +85,8 @@
     }
     st.name = role === 'midboss' || role === 'boss' ? st.bossName : Z.name + (role === 'branch' ? ' 갈림길' : '');
     st.enemies = [...new Set(st.waves.flatMap(w => w.spawns.map(s => s.type)))];
-    return (cache[key] = window.ROOFTILE && (GAME_DATA.map.straight || {}).street ? ROOFTILE.stage(Object.assign(st, M.overrides && M.overrides[n])) : Object.assign(st, M.overrides && M.overrides[n]));   // 지붕길: 타일 길로
+    noShield(Object.assign(st, M.overrides && M.overrides[n]), M.noShield);
+    return (cache[key] = window.ROOFTILE && (GAME_DATA.map.straight || {}).street ? ROOFTILE.stage(st) : st);   // 지붕길: 타일 길로
   }
-  Object.assign(window, { buildStage, curveAt, stageRole: roleOf });
+  Object.assign(window, { buildStage, curveAt, dmgOn, stageRole: roleOf });
 })();

@@ -257,7 +257,12 @@ window.GAME_DATA = {
     machiya_b: { h: 440, fb: 'house' }, machiya_c: { h: 440, fb: 'house' }, kura: { h: 400, fb: 'house' }, kiro3: { h: 600, fb: 'house' }, hinomi: { h: 520, fb: 'tower' }, suisha: { h: 360, fb: 'house' },
     glass_shop: { h: 440, fb: 'house' }, globe_stall: { h: 170, fb: 'banner' }, well: { h: 200, fb: 'tub' }, laundry: { h: 220, fb: 'banner' }, pine: { h: 230, fb: 'tree' },
     wall: { w: 240, fb: 'wall' }, rice_bags: { h: 90, fb: 'tub' }, bench_parasol: { h: 130, fb: 'pot' }, boat: { w: 220, fb: 'boat' }, tenshu: {}, crow_a: {}, crow_b: {},
-    pot: { w: 56, h: 60, code: 'pot' }, tub: { w: 60, h: 64, code: 'tub' }
+    pot: { w: 56, h: 60, code: 'pot' }, tub: { w: 60, h: 64, code: 'tub' },
+    // 새 크기(B안, 기획: map-scale.md). lazy: 쓰는 칸에서만 읽음(파일은 webp). ax·ay: 그림에서 바닥의 앞 모서리 자리(격자 점보다 11.4 아래에 놓는다). k: 코드로 그리는 소품의 배율
+    b_machiya: { h: 1095, fb: 'house', lazy: 1, ax: 410.9, ay: 1085.7 }, b_chaya: { h: 1058, fb: 'house', lazy: 1, ax: 391.2, ay: 1056 }, b_machiya_b: { h: 920, fb: 'house', lazy: 1 }, b_kura: { h: 1082, fb: 'house', lazy: 1 },
+    b_gate: { h: 765, fb: 'gate', lazy: 1, ax: 558.1, ay: 732.7 },
+    b_chochin: { h: 450, fb: 'lantern', lazy: 1 }, b_laundry: { h: 484, fb: 'banner', lazy: 1 }, b_well: { h: 440, fb: 'tub', lazy: 1 }, b_rice_bags: { h: 198, fb: 'tub', lazy: 1 },
+    b_pot: { w: 123.2, h: 132, code: 'pot', k: 2.2 }, b_tub: { w: 132, h: 140.8, code: 'tub', k: 2.2 }
   } },
   bgDetail: 'auto',   // 배경 디테일: 'auto'(프레임 50 아래 3초면 한 단계 내림) | 'high' | 'mid' | 'low'
   save: { key: 'swordsmasher.save.v1' },
@@ -273,7 +278,7 @@ window.GAME_DATA = {
     // 초상 그림: parts+sword·scab·pet1~3.png(v5 부위 그림), dir+stage·stage_full.webp(무대). guard = 칼 그림에서 코등이 중심(px), scabX = 합본에서 칼 왼쪽 → 칼집 왼쪽 거리(px)
     odachi_kokuren: { slot: 'weapon', weapon: 'sword', name: '흑도 : 코쿠렌', rarity: 4, atk: 40, tester: 'kokuren', portrait: { dir: 'assets/ui/weapon/kokuren/', parts: 'assets/ui/menu_paint/detail_odachi_kokuren_', guard: [764, 67], scabX: 781 } },
     spear_basic:  { slot: 'weapon',    weapon: 'spear', name: '수련용 창',     rarity: 1, atk: 10 },
-    cloth_armor:  { slot: 'armor',     name: '남색 전투복', rarity: 1, hp: 20 },
+    cloth_armor:  { slot: 'armor',     name: '남색 전투복', rarity: 1, hp: 20, def: 5 },
     fire_charm:   { slot: 'accessory', name: '화염 부적',   rarity: 2, equip: 'fire_charm' },    // equipment 효과 훅 그대로
     hunter_ring:  { slot: 'accessory', name: '사냥꾼 반지', rarity: 2, equip: 'hunter_ring' }
   },
@@ -366,6 +371,7 @@ window.GAME_DATA = {
     grunt:  { damage: 5 },
     runner: { damage: 4, windup: 0.35, cooldown: 0.5 },
     shield: { damage: 8, windup: 0.65, range: 50 },
+    brute:  { damage: 8, windup: 0.65, range: 50 },   // 덩치 큰 적: 방패병과 같음
     // 궁수(원거리 A안 확정 2026-12-20): holdRange 거리까지 다가와 멈춤 → windup(조준선 예고) → 화살 발사 → recover(후딜) → cooldown
     archer: { kind: 'projectile', holdRange: [650, 850], windup: 0.7, recover: 1.2, cooldown: 0.9, damage: 5,
               projectile: { speed: 750, radius: 16, life: 2.0, cutBySkill: true, cutByBasic: false } }
@@ -382,6 +388,17 @@ window.GAME_DATA = {
   },
 
   // ---------- 적 스폰 (사방·불규칙) ----------
+  arrival: {   // 도착 규칙: 남은 적을 다 잡아야 도착(docs/handoff/plans/arrival-rule.md). 주소 ?arrival=0 으로도 끈다
+    on: true,                         // false면 전 방식
+    maps: { map02: true, map01: false },   // 맵마다 켜고 끔(map02 = 첫째 맵, map01 = 둘째 맵). false인 맵은 적이 남아 있어도 도착한다. 둘째 맵은 AUTO가 방패병을 못 깨서 끔(오너 결정, 2026-12-23)
+    stop: 680,                        // 나올 적이 있으면 길 끝에서 이만큼 앞에 멈춤(horde.front + endDrop + 20, 함께 바꿀 것)
+    holdSpeed: 150, holdMin: 200,     // 끝 싸움에서 궁수가 다가오는 빠르기(초당)와 멈추는 거리
+    farAt: 600, farMul: 2,            // 이보다 먼 적은 두 배로 달려옴
+    runAfter: 6,                      // 이만큼(초) 기본공격이 닿지 않은 적은 가까워도 닿을 때까지 두 배로 달려옴
+    giveUp: 20,                       // 아무 일도 없이 이만큼(초) 지나면 길을 엶
+    openDelay: 0.6,                   // 마지막 적이 쓰러진 뒤 도착까지(실제 시간)
+    showLeft: true                    // 끝 싸움 동안 "남은 적 3" 표시
+  },
   horde: {   // 떼로 나오기(핵앤슬래시 1단계, docs/handoff/plans/hack-and-slash-step1.md). 주소 ?horde=0 으로도 끈다
     on: true,                         // false면 모든 칸이 전 방식
     stages: ['map02:13', 'map02:23'], // 이 칸에서만 켠다
@@ -414,7 +431,7 @@ window.GAME_DATA = {
     path: [[0, 0], [0, -1600], [1131, -2731], [1131, -3931], [282, -4780], [-1118, -4780], [-2249, -3649], [-3249, -3649], [-3956, -4356]],   // 월드 좌표 꼭짓점(시작→끝)
     smooth: 3,                 // 꺾임 다듬기 횟수(클수록 완만한 곡선)
     // 꺾이는 길을 곧은 대각선 + 뾰족한 모서리로(위 smooth 대신). maps: 맵 전체('map02') · zones: 맵의 한 구역('map02:machi') · stages: 칸 하나('map02:1')
-    straight: { street: false, maps: [], zones: [], stages: ['map02:1'] },   // street: true면 거리·지붕 자료(data/street-map02-*.js, data/roof-map02.js)가 있는 2~100칸도 켠다. 맵을 더 크게 다시 만들기로 해 꺼 둔다(오너 2026-12-23)
+    straight: { street: false, maps: [], zones: [], stages: Array.from({ length: 25 }, (_, i) => 'map02:' + (i + 1)) },   // 상점가 1~25칸(블록으로 조립한 새 크기). street: true면 옛 크기 자료가 있는 26~100칸(data/street-map02-*.js, data/roof-map02.js)도 켠다. 새 크기로 다시 만들 때까지 꺼 둔다(오너 2026-12-23)
     width: 640,                // 길 폭(월드 px)
     view: { yaw: 45, tilt: 0.58 },   // 쿼터뷰: 바닥 회전각(°)·세로 눕힘 비율(작을수록 더 눕힘)
     speedMul: 1.0,             // 카메라 전진 속도 = 웨이브 벨트 속도 × 이 값
