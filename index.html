@@ -15,8 +15,8 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<script src="data/asset-ver.js?v=374e3bd5"></script>
-<script src="data/gameplay.js?v=9a605c0f"></script>
+<script src="data/asset-ver.js?v=1a751e6d"></script>
+<script src="data/gameplay.js?v=f561f8ad"></script>
 <script src="data/progression.js?v=27356c34"></script>
 <script src="data/segments.js?v=78255d99"></script>
 <script src="data/maps/index.js?v=d7645d22"></script>
@@ -3974,7 +3974,7 @@ function drawCharDetail(c) {   // 상세(시안 art/ui_char_detail): 무대 + �
   const IX = 75, IY = 185, IW = 930, IH = 885, FH = 260;
   const g = ctx.createLinearGradient(0, IY, 0, IY + IH); g.addColorStop(0, '#fbf6ea'); g.addColorStop(0.45, '#e4e0d0'); g.addColorStop(1, '#8fb8ac'); ctx.fillStyle = g; ctx.fillRect(IX, IY, IW, IH);
   if (sk && PT.img.stage_floor) ctx.drawImage(floorStrip(IW, FH), IX, IY + IH - FH);
-  drawHeroAt(540, 230, 765.2, 0, skin, UI.motion);   // 765.2 = 대기 도트가 정확히 4배
+  drawHeroAt(540, 230, 765.2, 0, skin, UI.motion);   // 765.2 = 2판 도트(192칸)가 정확히 4배이던 크기
   if (sk) nine('illust_frame_wide', IX - 4, IY - 4, IW + 8, IH + 8); else { ctx.save(); ctx.strokeStyle = '#c9a35a'; ctx.lineWidth = 6; ctx.strokeRect(IX, IY, IW, IH); ctx.restore(); }
   uiTextO(c.name, IX + 25, IY + 72, 54, '#2a2230', 'left', 9, '#fff'); uiTextO(GD.skins[skin].name + ' 스킨', IX + 25, IY + 125, 32, '#3a3040', 'left', 7, '#fff');
   panel('panel_inset', 75, 1085, 930, 120); uiText('모션', 110, 1157, 34, T1, 'left', true);

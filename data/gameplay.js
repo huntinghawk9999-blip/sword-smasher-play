@@ -287,13 +287,13 @@ window.GAME_DATA = {
     // 무대 패널(도트 UI 장비·캐릭터 모음) 대기 애니: PixelLab 2판 9프레임(마지막 = 첫 자세라 dropLast로 빼고 반복). figTop = 프레임 안 머리 위 줄(실측), 발 = JSON anchor.y
     //   bust: 가슴 영역 rect [x, y, w, h](192px 프레임 원본 픽셀)만 위아래로 amp px(원본 픽셀) 오르내림. 가운데가 최대, 테두리는 0이라 틈·줄 없음
     //   period: 'loop' = 대기 한 바퀴(8프레임 ÷ 8fps = 1초)에 한 번, 숫자면 초. lag = 몸보다 늦게 따라가는 정도(한 주기 비율)
-    //   sheet: lobby_idle_v2.json 값을 옮겨 둠(file:// 로 열어도 fetch 없이 읽게). 시트를 바꾸면 이 값만 맞추면 됨
-    lobbyIdle: { sheet: { file: 'assets/sprites/pixellab_hero/lobby_idle/v2/lobby_idle_v2.png', frameWidth: 192, frameHeight: 192, anchor: { x: 96, y: 188 }, frames: 9, fps: 8 }, figTop: 12, dropLast: true, pingpong: false,   // 2판(2026-12-22 사용자 교체): 마지막 프레임 = 첫 자세라 빼고 순방향 반복. 1판은 lobby_idle.png + pingpong: true
+    //   sheet: lobby_idle_v3.json 값을 옮겨 둠(file:// 로 열어도 fetch 없이 읽게). 시트를 바꾸면 이 값만 맞추면 됨
+    lobbyIdle: { sheet: { file: 'assets/sprites/pixellab_hero/lobby_idle/v3/lobby_idle_v3.webp', frameWidth: 256, frameHeight: 256, anchor: { x: 130, y: 250 }, frames: 16, fps: 10 }, figTop: 8.5, dropLast: false, pingpong: false,   // 3판(2026-12-23 사용자 확정 GIF): 16프레임을 순서대로 반복. figTop = 몸(머리끝~발) 크기가 2판과 같아지는 값. 2판은 v2/lobby_idle_v2.png(192칸, 발 96·188, 9프레임, fps 8, figTop 12, dropLast: true)
                  // stage: 무대별 [발 y, 키 px, 무대 안쪽 아래 y]. A안 시안 비율(캐릭터 키 = 무대 안쪽 높이의 장비 76%·캐릭터 모음 64%, 발 = 90%대). floor: 바닥 쪽 따뜻한 그늘(on = 쓰는 무대, 시안은 장비 화면만. 색, 높이 px), 바닥 타일 부품이 오면 교체
                  stage: { gear: [706, 420, 735], roster: [844, 440, 875], band: [384, 196, 390], floor: { on: [], color: '150,110,60', h: 250, alpha: 0.38 } },
                  // deco: A안 무대 부품(assets/ui/menu_a, 2026-12-22). floor = 돌바닥 쓰는 무대, floorH 높이, fadeX·fadeY = 좌우·위 가장자리가 사라지는 비율, knots = 붉은 매듭 쓰는 무대, knotSize px(시안 비율 80 안팎)
                  deco: { floor: ['gear'], floorH: 238, fadeX: 0.28, fadeY: 0.35, floorAlpha: 1, knots: ['roster'], knotSize: 66 },
-                 bust: { on: false,   /* 1판 확정으로 끔(코드는 남김) */ amp: 1.5, period: 'loop', lag: 0.15, rect: [82, 80, 36, 20] } },
+                 bust: { on: false,   /* 1판 확정으로 끔(코드는 남김) */ amp: 1.5, period: 'loop', lag: 0.15, rect: [111, 102, 49, 27] } },
     // 아이템 창(세로 목업 2026-12-22): 분류 탭 + 오른쪽 세로 필터 줄. icon = 필터 칸 그림(전용 아이콘 부품이 오면 교체)
     bagCats: [['gear', '장비'], ['material', '재료'], ['consume', '소모품']],
     bagFilters: [['all', '전체'], ['weapon', '무기', 'filter_weapon'], ['armor', '방어구', 'filter_armor'], ['accessory', '장신구', 'filter_accessory'], ['lock', '잠금', 'icon_lock']],

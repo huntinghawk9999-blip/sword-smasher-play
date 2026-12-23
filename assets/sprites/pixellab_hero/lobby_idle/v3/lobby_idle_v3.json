@@ -1,0 +1,20 @@
+{
+ "source": "art/ingame_v2/final_gif/lobby_idle.gif (512 = 256 x2, background #1e1e24 removed, no resample)",
+ "frameWidth": 256,
+ "frameHeight": 256,
+ "anchor": {
+  "x": 130,
+  "y": 250
+ },
+ "render": {
+  "imageSmoothingEnabled": false
+ },
+ "sheets": {
+  "idle": {
+   "file": "lobby_idle_v3.webp",
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  }
+ }
+}
