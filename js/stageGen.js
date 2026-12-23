@@ -77,7 +77,7 @@
     }
     st.name = role === 'midboss' || role === 'boss' ? st.bossName : Z.name + (role === 'branch' ? ' 갈림길' : '');
     st.enemies = [...new Set(st.waves.flatMap(w => w.spawns.map(s => s.type)))];
-    return (cache[key] = Object.assign(st, M.overrides && M.overrides[n]));
+    return (cache[key] = window.ROOFTILE && (GAME_DATA.map.straight || {}).street ? ROOFTILE.stage(Object.assign(st, M.overrides && M.overrides[n])) : Object.assign(st, M.overrides && M.overrides[n]));   // 지붕길: 타일 길로
   }
   Object.assign(window, { buildStage, curveAt, stageRole: roleOf });
 })();

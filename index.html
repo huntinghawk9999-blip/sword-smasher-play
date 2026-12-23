@@ -15,14 +15,22 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<script src="data/asset-ver.js?v=ce85e7e8"></script>
-<script src="data/gameplay.js?v=d9077ad7"></script>
+<script src="data/asset-ver.js?v=ce1dcef9"></script>
+<script src="data/gameplay.js?v=4e63fc27"></script>
 <script src="data/progression.js?v=27356c34"></script>
 <script src="data/segments.js?v=78255d99"></script>
 <script src="data/maps/index.js?v=d7645d22"></script>
 <script src="data/gacha.js?v=f0c2a9ab"></script>
-<script src="js/stageGen.js?v=b2c27082"></script>
-<script>if (new URLSearchParams(location.search).get('tiletest') === '1') document.write('<script src="js/tileTest.js?v=d61d80f5"><\/script>');   // 기와지붕·나무다리 시험 구간</script>
+<script src="data/roof-map02.js?v=c868d194"></script>
+<script src="js/roofTiles.js?v=2dfa0f3b"></script>
+<script src="js/stageGen.js?v=4a727fa8"></script>
+<script src="data/street.js?v=000aec3b"></script>
+<script src="data/street-map02-1.js?v=59147540"></script>
+<script src="data/street-map02-machi.js?v=ac98143a"></script>
+<script src="data/street-map02-canal.js?v=155094b0"></script>
+<script src="data/street-map02-yukaku.js?v=6a26c7f7"></script>
+<script src="js/street.js?v=9b9a3935"></script>
+<script>if (new URLSearchParams(location.search).get('tiletest') === '1') document.write('<script src="js/tileTest.js?v=aff63442"><\/script>');   // 기와지붕·나무다리 시험 구간</script>
 <script>
 'use strict';
 /* =====================================================================
@@ -144,7 +152,7 @@ function padAim(pts) {   // 제스처 중심의 패드 중앙 기준 상대 위�
 for (const [id, sk] of Object.entries(GD.skins)) for (const k of Object.keys(sk)) if (!['name', 'sprite', 'filter'].includes(k)) { console.warn('스킨 ' + id + ': "' + k + '" 무시(스킨은 외형만)'); delete sk[k]; }
 let buildIdx = (parseInt(new URLSearchParams(location.search).get('build'), 10) || 0) % GD.builds.length;
 const cv = document.getElementById('c');
-const ctx = cv.getContext('2d');
+let ctx = cv.getContext('2d');   // 거리 배치를 구울 때만 잠깐 바꿔 끼운다(js/street.js)
 const view = { scale: 1, ox: 0, oy: 0, dpr: 1 };
 const FONT = "system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif";
 const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
@@ -437,7 +445,7 @@ let whiteFrames = 0;
 function newGame(id) {
   G = {
     t: 0, hp: CONFIG.player.maxHp, invuln: 0, kills: 0, combo: 0, comboT: 0, maxCombo: 0, nextHeal: CONFIG.combo.healEvery,
-    milestoneIdx: 0, enemies: [], wave: null, waveIdx: -1, breakT: 0, belt: CONFIG.belt.base, beltScroll: 0,
+    milestoneIdx: 0, enemies: [], wave: null, waveIdx: -1, waveNo: 0, breakT: 0, belt: CONFIG.belt.base, beltScroll: 0,
     hitstop: 0, shakeAmp: 0, shakeT: 0, redFlash: 0, slowT: 0, spinCd: 0, swingT: 0,
     trails: [], parts: [], halves: [], texts: [], fx: [], banner: null, bounceToasts: 0, dmgNums: 0, hurtQ: [],
     build: GD.builds[buildIdx], target: null, targetSwitchT: 0, marker: { x: 540, y: 700, r: 40, on: false }, aimX: 540,
@@ -462,7 +470,7 @@ const RUN = { rows: [], tot: {}, kills: 0, maxCombo: 0, t: 0, parry: 0, end: nul
 function runReset() { RUN.rows = []; RUN.tot = { gold: 0, steel: 0, seal: 0, dia: 0, ticket: 0, gear: 0 }; RUN.kills = RUN.maxCombo = RUN.t = RUN.parry = 0; RUN.end = null; }
 runReset();
 function runAdd(rw) {   // 한 판이 끝날 때(도착·쓰러짐·나가기) 전투 기록을 더하고, 보상이 있으면 스테이지 줄에 합침(같은 스테이지는 한 줄 + 횟수)
-  RUN.kills += G.kills || 0; RUN.maxCombo = Math.max(RUN.maxCombo, G.maxCombo || 0); RUN.t += G.t || 0; RUN.parry += (G.parry && G.parry.ok) || 0;
+  G.counted = true; RUN.kills += G.kills || 0; RUN.maxCombo = Math.max(RUN.maxCombo, G.maxCombo || 0); RUN.t += G.t || 0; RUN.parry += (G.parry && G.parry.ok) || 0;
   if (!rw) return; const st = G.stage, T = RUN.tot; let row = RUN.rows.find(x => x.id === st.id);
   if (!row) RUN.rows.push(row = { id: st.id, code: st.code, name: st.name, n: 0, gold: 0, steel: 0, seal: 0, dia: 0, ticket: 0, gear: 0 });
   const ds = rw.gear.reduce((t, d) => t + (d.dup ? d.steel || 0 : 0), 0), ng = rw.gear.filter(d => !d.dup).length;   // 중복 장비는 강철로 바뀌어 들어온 만큼 강철에, 장비 수는 새 장비만
@@ -483,9 +491,9 @@ function runRetry() { sortie(G.stage.id); }   // 결과창 다시 출격: 마지
 /* ============================== 웨이브 ============================== */
 function startWave(idx) {
   const SW = G.stage.waves, W = CONFIG.waves, sc = SW ? SW[Math.min(idx, SW.length - 1)] : W.script[idx % W.script.length], loop = SW ? 0 : Math.floor(idx / W.script.length);
-  G.waveIdx = idx;
+  G.waveIdx = idx; G.waveNo++;   // waveNo: 화면에 보이는 장 번호(실제로 만난 순서. 갈림길에서 안 고른 쪽은 세지 않음)
   G.wave = {
-    idx, loop, t: 0, dur: sc.dur || Infinity,
+    idx, no: G.waveNo, loop, t: 0, dur: sc.dur || Infinity,
     spawns: sc.spawns.map(sp => ({
       type: sp.type, lanes: sp.lanes, dirs: sp.dirs, from: sp.from, kind: sp.kind, name: sp.name,
       count: Math.round(sp.count * (1 + W.loopCountAdd * loop)),
@@ -495,7 +503,7 @@ function startWave(idx) {
   };
   if (SW) G.waveList.push(G.wave);
   G.belt = Math.min(CONFIG.belt.max, CONFIG.belt.base * Math.pow(1 + CONFIG.belt.growth, idx));
-  showBanner('WAVE ' + (idx + 1), loop > 0 ? 'LOOP ' + loop + '  HP x' + Math.pow(W.loopHpMul, loop).toFixed(2) : '', '#ffffff');
+  showBanner(G.waveNo + '장', loop > 0 ? 'LOOP ' + loop + '  HP x' + Math.pow(W.loopHpMul, loop).toFixed(2) : '', '#ffffff');
   if (idx > 0) SFX.wave();
 }
 function updateWave(dt) {
@@ -528,7 +536,7 @@ function tickWave(w, dt) {   // 스폰 진행. 다 나오고 다 쓰러지면(�
   if ((done && !G.spawnQ.some(q => q.wave === w.idx) && !G.enemies.some(e => !e.dead && e.wave === w.idx)) || w.t >= w.dur) {
     G.breakT = CONFIG.waves.breakTime;
     G.slowT = CONFIG.waves.clearSlowTime;
-    showBanner('WAVE CLEAR', '', '#7fffb0');
+    if (w.no === G.waveNo) showBanner(w.no + '장 완료', '', '#7fffb0');   // 다음 장이 이미 시작됐으면 띠는 안 띄움(느려짐·진동은 그대로)
     vib(CONFIG.vibrate.clear);
     return true;
   }
@@ -635,7 +643,7 @@ function stepKnock(e, dt) {   // easeOutCubic: x(t) = D·(1 − (1 − t/T)^3)
   e.kb = e.kbT >= e.kbDur - 1e-9 ? 0 : e.kbD - x1;
 }
 function killEnemy(e, ang) {
-  e.dead = true; G.kills++;
+  e.dead = true; G.kills++; if (G.counted) RUN.kills++;   // 기록을 더한 뒤(도착한 그 프레임)에 쓰러진 적도 출격 처치 수에 넣는다
   const img = sprImg(e.type), sp = CONFIG.particles;
   const nx = -Math.sin(ang), ny = Math.cos(ang);  // 절단선 법선
   for (const side of [1, -1]) {
@@ -988,7 +996,7 @@ function castGesture(g, m, pts) {
   const P = G.pl, t = G.target;
   const aim = null;   // 흰 점 기준 위치 판정은 뺌(2026-12-22): 화면 어디에 그어도 결과가 같음
   if (lineAng != null) P.face = lineAng;   // 직선: 선이 끝나는 쪽. 자동 조준이 바꾸지 않음
-  else if (ONE.on) { const lk = G.input.lockUse ?? (G.lockT > 0 ? G.lockAng : null); if (lk != null) { P.face = lk; G.lockAng = lk; G.lockT = GD.input.one.lockTime; } else if (t) P.face = Math.atan2(t.y - P.y, t.x - P.x); }   // 쓸 때마다 고정 시간 다시 참(스킬 버튼도 같음)
+  else if (ONE.on) { const lk = ONE.cast ? null : G.input.lockUse ?? (G.lockT > 0 ? G.lockAng : null); if (lk != null) { P.face = lk; G.lockAng = lk; G.lockT = GD.input.one.lockTime; } else if (t) P.face = Math.atan2(t.y - P.y, t.x - P.x); }   // 쓸 때마다 고정 시간 다시 참(스킬 버튼도 같음)
   else if (t) P.face = Math.atan2(t.y - P.y, t.x - P.x);   // 원·스킬 버튼: 자동 조준 상대 쪽
   Object.assign(P, { state: 'strike', t: 0, sk, skillId, g, m });
   const wp = buildHitbox(pts, hb, g.id, P, aim), a = wp[0], b = wp[wp.length - 1];
@@ -1019,7 +1027,7 @@ function castThrust(g, m, sid, ang) {
   G.cd[sid] = sk.cooldown;
   const needDraw = !!GD.weapons[G.build.weapon].sheath && G.basic.wstate !== 'drawn';   // 이미 뽑았으면 발도(와 발도 판정) 건너뜀
   basicOnSkill(); updateTarget(0);
-  if (ang == null) { const lk = ONE.on ? (G.input.lockUse ?? (G.lockT > 0 ? G.lockAng : null)) : null, t = G.target; ang = lk ?? (t ? Math.atan2(t.y - P.y, t.x - P.x) : P.face); if (lk != null) G.lockT = GD.input.one.lockTime; }   // 버튼·AUTO: 고정 방향 → 자동 조준 상대 → 보던 쪽
+  if (ang == null) { const lk = ONE.on && !ONE.cast ? (G.input.lockUse ?? (G.lockT > 0 ? G.lockAng : null)) : null, t = G.target; ang = lk ?? (t ? Math.atan2(t.y - P.y, t.x - P.x) : P.face); if (lk != null) G.lockT = GD.input.one.lockTime; }   // 버튼·AUTO: 고정 방향 → 자동 조준 상대 → 보던 쪽
   if (needDraw) setWeaponState('sheathed');   // basicOnSkill이 바로 뽑아 버리므로 발도 끝날 때 뽑음
   P.face = ang; Object.assign(P, { state: 'strike', t: 0, sk, skillId: sid, g, m });
   const cast = { skillId: sid, gesture: 'LINE', thrust: true, face: ang, drew: needDraw, drawHitIds: [], hits: 0, hitIds: [], power: 0, whiff: true, struck: true, at: { x: P.x, y: P.y }, dash: 0 };
@@ -1059,7 +1067,7 @@ function updateThrust(dt) {
   const want = Math.min(T.dash - th.trav, T.dash / T.dashTime * dt);
   if (want > 0.5) {   // 선이 끝나는 쪽으로만 전진(dash는 화면 px). 길 가장자리·맵 끝에서 막히면 거기서 멈춤
     const a = toWorld(P.x, P.y, C), b = toWorld(P.x + Math.cos(th.ang) * want, P.y + Math.sin(th.ang) * want, C), x0 = C.x, y0 = C.y;
-    moveCam(C.x + b.x - a.x, C.y + b.y - a.y);
+    if (!(th.auto && projPath(C.x + b.x - a.x, C.y + b.y - a.y).s < projPath(C.x, C.y).s)) moveCam(C.x + b.x - a.x, C.y + b.y - a.y);   // AUTO 찌르기는 뒤로 전진하지 않음. C.s에는 갈래가 정해질 때의 차이가 섞여 있어 실제 자리끼리 비교
     const o = toScreen(x0, y0, C), mv = Math.hypot(o.x - P.x, o.y - P.y);
     if (th.o) { th.o.x += (o.x - P.x) * MAP.groundLock; th.o.y += (o.y - P.y) * MAP.groundLock; } th.trav = mv < want * 0.25 ? T.dash : th.trav + mv; th.cast.dash += mv;
   }
@@ -1115,7 +1123,7 @@ function drawSlots() {
     const GL = (s.type === 'skill' && SKILL_IMG[shapeSkill(s.id)]) || { 'ㅡ': 'glyph_slash_h', '/': 'glyph_slash_d', 'o': 'glyph_circle', '+': 'glyph_heal' }[T.sym(s)], gim = GL && PT.img[GL], pk = PT.img.skill_slot && PT.img.skill_slot_on && (s.type === 'empty' ? PT.img.slot_dashed : gim);
     if (pk) {   // 그림 칸: 쓸 수 있으면 밝은 칸, 대기·불가·0개면 어두운 칸 + 아이콘 흐리게. 긋는 모양은 작은 기호로 함께
       if (s.type === 'empty') { ctx.save(); ctx.globalAlpha = 0.7; smooth(PT.img.slot_dashed); ctx.drawImage(PT.img.slot_dashed, R.x, R.y, R.w, R.h); ctx.restore(); }
-      else { withPaint(() => nine(off ? 'skill_slot' : 'skill_slot_on', R.x, R.y, R.w, R.h)); ctx.save(); ctx.globalAlpha = off ? 0.38 : 1; maPic(gim, R.x + R.w / 2, R.y + 22, 70); ctx.restore();
+      else { withPaint(() => nine(off ? 'skill_slot' : 'skill_slot_on', R.x, R.y, R.w, R.h)); ctx.save(); ctx.globalAlpha = off ? 0.38 : 1; maPic(gim, R.x + R.w / 2 + (T.auto && T.auto(s) ? 34 : 0), R.y + 22, 70); ctx.restore();
         uiTextO(T.sym(s), R.x + 40, R.y + 98, 44, off ? '#9a97a6' : '#ffffff', 'center', 7, '#0b1220'); }   // 긋는 모양(조작 안내): 굵게·밝게
       if (f) { ctx.save(); ctx.fillStyle = f.ok ? 'rgba(127,216,255,0.3)' : 'rgba(224,65,58,0.3)'; roundRect(R.x + 8, R.y + 8, R.w - 16, R.h - 16, 18); ctx.fill(); ctx.restore(); } }
     else uiBox(R.x, R.y, R.w, R.h, f ? (f.ok ? 'rgba(127,216,255,0.45)' : 'rgba(224,65,58,0.35)') : 'rgba(12,14,22,0.62)', off ? 'rgba(120,120,140,0.5)' : 'rgba(127,216,255,0.85)', 26, s.type === 'empty');
@@ -1135,7 +1143,8 @@ function autoCast() {   // 자동 모드: 캐릭터 창에서 고른 제스처 2
     const sid = shapeSkill(gid), hb = W.hitbox[gid] || W.hitbox.DIAG; if (!sid || !hb || (G.cd[sid] || 0) > 0) continue;
     const reach = GD.skills[sid].thrust ? GD.thrust.range[1] : (hb.offset || 0) + hb.length / 2;   // 찌르기: 칼끝까지(전진 전)
     updateTarget(0); const t = G.target; if (!t) return; if ( Math.hypot(t.x - G.pl.x, t.y - G.pl.y) > reach + t.r) continue;
-    castGesture({ id: gid }, { grade: A.grade, gr: gs[gi], gi, speed: gs[gi].min }, null); G.autoT = L2[gid] = G.t; return;
+    ONE.cast = true; try { castGesture({ id: gid }, { grade: A.grade, gr: gs[gi], gi, speed: gs[gi].min }, null); } finally { ONE.cast = false; }   // AUTO가 쓴 스킬은 한 손 조작의 고정 방향을 쓰지도 다시 채우지도 않는다
+    if (G.thrust) G.thrust.auto = true; G.autoT = L2[gid] = G.t; return;
   }
 }
 function bossPhase2(e) {   // 보스 체력 50%: 졸개 소환(전용 패턴 3종은 외형 확정 뒤)
@@ -1173,13 +1182,15 @@ function aheadVis() {   // 지금 위치에서 길 앞쪽이 전투 화면 안�
 }
 function spawnPoint(from) {   // from: 'ahead' 길 앞 | 'sides'·'left'·'right' 가장자리 | 'terrace' 길 밖 고지 | 없음 = 길 앞(map.pathSpawn 비율) 또는 앞·옆 가장자리
   if (MAP.tile) return MAP.tile.spawn();
+  if (streetOn()) from = 'ahead';   // 양옆이 담인 거리: 가장자리·고지대 없이 길 앞에서만
   const S = GD.spawn, M = MAP, B = L.battleBottom, mg = S.edgeMargin, vis = Math.max(200, aheadVis() - 60);
   const A0 = Math.min(M.spawnAhead[0], vis), A1 = Math.max(A0, Math.min(M.spawnAhead[1], vis));   // 시야보다 60px 짧게(화면 밖 스폰 방지)
-  const onPath = (o, a) => { const q = pathAt(G.cam.s + a), p = toScreen(q.x - Math.sin(q.ang) * o, q.y + Math.cos(q.ang) * o, G.cam); return { x: clamp(p.x, 60, L.W - 60), y: clamp(p.y, L.hudH - mg, B - 200), nx: 1, ny: 1, path: true }; };
+  const spot = (o, a) => { const q = pathOff(G.cam.s + a, o); return toScreen(q.x, q.y, G.cam); }, onPath = (o, a) => { const p = spot(o, a); return { x: clamp(p.x, 60, L.W - 60), y: clamp(p.y, L.hudH - mg, B - 200), nx: 1, ny: 1, path: true }; };
   const f = fwdScreen(), fwd = p => (p.x - G.pl.x) * f.x + (p.y - G.pl.y) * f.y > 0;
-  const tryPath = lat => { for (let k = 0; k < 6; k++) { const a = rand(A0, A1), p = onPath(lat(a), a); if (fwd(p)) return p; } return onPath(0, A1); };
+  const tryPath = lat => { for (let k = 0; k < 6; k++) { const a = rand(A0, A1), o = lat(a), p = onPath(o, a); if (fwd(p) && !(M.straight && from !== 'terrace' && Math.abs(spot(o, a).x - p.x) > 1)) return p; } return onPath(0, A1); };
   if (from === 'terrace') { const sd = Math.random() < 0.5 ? -1 : 1; return tryPath(a => sd * (roadW(G.cam.s + a) / 2 + rand(120, 240))); }
   if ((from === 'ahead' || (!from && Math.random() < M.pathSpawn)) && G.cam.s + A0 < PATH.len) return tryPath(a => rand(-0.4, 0.4) * roadW(G.cam.s + a));
+  if (streetOn()) return onPath(0, A1);   // 길 끝: 담이 있으므로 가장자리 대신 길 가운데
   const SD = from === 'left' || from === 'right' ? { [from]: 1 } : from === 'sides' ? { left: 1, right: 1 } : S.sides, wt = k => SD[k] || 0;
   for (let k = 0; k < 30; k++) {   // 가장자리 중 진행 방향 앞·옆쪽만 (캐릭터 뒤 등장 금지)
     let r = Math.random() * (wt('top') + wt('left') + wt('right') + wt('bottom')), side = 'top';
@@ -1404,16 +1415,47 @@ function applyOnHit(e) {
 // GD.map.path(월드 좌표 꼭짓점)를 부드럽게 다듬어 길이표를 만든다. 캐릭터는 화면 고정, 카메라는 고정 쿼터뷰 각도로 길을 따라 평행 이동만 한다.
 function buildPath(M) {
   let p = M.path.map(([x, y]) => ({ x, y }));
-  for (let it = 0; it < (M.smooth || 0); it++) {   // Chaikin 다듬기: 꺾임을 완만한 곡선으로
+  if (M.straight) { p = p.filter((q, i) => !i || Math.hypot(q.x - p[i - 1].x, q.y - p[i - 1].y) > 0.01); if (p.length < 2) p.push({ x: p[0].x, y: p[0].y - 1 }); }   // 겹친 점은 뺀다(0으로 나누지 않게)
+  for (let it = 0; it < (M.straight ? 0 : M.smooth || 0); it++) {   // Chaikin 다듬기: 꺾임을 완만한 곡선으로
     const q = [p[0]];
     for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1]; q.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 }, { x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 }); }
     q.push(p[p.length - 1]); p = q;
   }
   const s = [0];
   for (let i = 1; i < p.length; i++) s.push(s[i - 1] + Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y));
-  return { p, s, len: s[s.length - 1] };
+  return { p, s, len: s[s.length - 1], g: M.straight ? straightSegs(p, s) : null };
 }
-let MAP = GD.map, PATH = buildPath(MAP);   // 지금 스테이지의 맵 설정(GD.map + 스테이지 값)과 경로. setStage가 바꾼다
+// 곧은 길: 모서리를 이등분선으로 나눠 칸마다 '길 방향 u · 옆 lat'로 잰다. 옆으로 lat만큼 비켜선 줄에서 이 칸은 u0 = lat·k0 부터 u1 = L - lat·k1 까지다
+// 진행도 s는 모서리 근처(200 안팎)에서만 늘이고 줄여 맞춘 값이라, 안쪽으로 돌아도 건너뛰지 않고 바깥은 뾰족한 끝까지 이어진다. 그 밖에서는 옆으로 비켜서도 s가 같다(갈림길 200 앞까지는 갈래를 바꿔도 그대로, 더 가까우면 가장자리에서 최대 168 바뀜)
+function segEase(g, lat) {   // [칸 안 진행도 0..L, 실제 u] 꺾은선 점들
+  const u0 = lat * g.k0, e1 = lat * g.k1, r0 = Math.min(g.L / 2, Math.max(200, 2 * Math.abs(u0))), r1 = Math.min(g.L / 2, Math.max(200, 2 * Math.abs(e1)));
+  const k = clamp((Math.min(r0 - u0, r1 - e1) - 20) / 80, 0, 1), mid = v => v * k + (u0 + (g.L - e1 - u0) * v / g.L) * (1 - k);   // 칸이 짧아 모서리 둘이 겹칠수록 고르게 늘인 값으로 옮겨 간다(갑자기 바꾸면 옆 1px에 진행도가 튐)
+  return [[0, u0], [r0, mid(r0)], [g.L - r1, mid(g.L - r1)], [g.L, g.L - e1]];
+}
+function easeAt(T, v, from) { const to = 1 - from; let i = 1; while (i < T.length - 1 && v > T[i][from]) i++; const a = T[i - 1], b = T[i], w = b[from] - a[from]; return w > 0 ? a[to] + (b[to] - a[to]) * clamp((v - a[from]) / w, 0, 1) : a[to]; }
+const isStraight = st => { const R = GD.map.straight; return !!(R && st.mapId && (st.straight || (R.stages || []).includes(st.id) || (R.street && GD.street && (GD.street.stages || {})[st.id]) || (R.zones || []).includes(st.mapId + ':' + st.zone) || (R.maps || []).includes(st.mapId))); };
+function straightSegs(p, s) {
+  const g = []; for (let i = 0; i < p.length - 1; i++) { const L = s[i + 1] - s[i]; g.push({ x: p[i].x, y: p[i].y, ux: (p[i + 1].x - p[i].x) / L, uy: (p[i + 1].y - p[i].y) / L, L, S: s[i], k0: 0, k1: 0 }); }
+  for (let i = 1; i < g.length; i++) { const a = g[i - 1], b = g[i]; a.k1 = b.k0 = Math.tan(clamp(Math.atan2(a.ux * b.uy - a.uy * b.ux, a.ux * b.ux + a.uy * b.uy) / 2, -1.2, 1.2)); }
+  return g;
+}
+function projStraight(P, x, y) {
+  let best = null; const n = P.g.length - 1;
+  P.g.forEach((g, i) => {
+    const dx = x - g.x, dy = y - g.y, u = dx * g.ux + dy * g.uy, lat = dy * g.ux - dx * g.uy, u0 = lat * g.k0, u1 = g.L - lat * g.k1;
+    if (u1 - u0 < 1 || (i && u < u0 - 1e-6) || (i < n && u > u1 + 1e-6)) return;
+    const over = i === 0 && u < 0 ? u : i === n && u > g.L ? u - g.L : 0, d = over ? Math.hypot(over, lat) : Math.abs(lat), f = u - over;
+    if (!best || d < best.d) best = { d, s: g.S + easeAt(segEase(g, lat), u, 1), px: g.x + g.ux * f, py: g.y + g.uy * f, lat };
+  });
+  return best;
+}
+// 경로의 s 자리에서 옆으로 lat 비켜선 점(+ = 진행 방향 오른쪽)
+function pathOff(s, lat, P = PATH) {
+  if (!P.g) { const q = pathAt(s, P); return { x: q.x - Math.sin(q.ang) * lat, y: q.y + Math.cos(q.ang) * lat, ang: q.ang }; }
+  s = clamp(s, 0, P.len); const g = P.g[Math.min(pathIdx(s, P), P.g.length - 1)], u0 = lat * g.k0, u1 = g.L - lat * g.k1, u = u1 > u0 ? easeAt(segEase(g, lat), s - g.S, 0) : (u0 + u1) / 2;
+  return { x: g.x + g.ux * u - g.uy * lat, y: g.y + g.uy * u + g.ux * lat, ang: Math.atan2(g.uy, g.ux) };
+}
+let MAP = Object.assign({}, GD.map, { straight: false }), PATH = buildPath(MAP);   // 지금 스테이지의 맵 설정(GD.map + 스테이지 값)과 경로. setStage가 바꾼다
 function pathIdx(d, P = PATH) { let lo = 0, hi = P.s.length - 1; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (P.s[mid] <= d) lo = mid; else hi = mid; } return lo; }
 function pathAt(d, P = PATH) {
   d = clamp(d, 0, P.len);
@@ -1432,40 +1474,53 @@ function newCam() { const q = pathAt(0); return { s: 0, x: q.x, y: q.y }; }
 const ROUTE_DIR = { U: [-Math.SQRT1_2, -Math.SQRT1_2], NE: [0, -1], NW: [-1, 0], E: [Math.SQRT1_2, -Math.SQRT1_2], W: [-Math.SQRT1_2, Math.SQRT1_2] };   // 화면 방향 → 월드 단위벡터(yaw 45° 기준)
 const routeLen = r => r.reduce((a, x) => a + x[1], 0);
 function routeVerts(route) { let p = [0, 0]; const v = [p]; for (const [d, l] of route) { p = [p[0] + ROUTE_DIR[d][0] * l, p[1] + ROUTE_DIR[d][1] * l]; v.push(p); } return v; }
-function stageRoute(st, pick) { const B = st.branch; return B ? st.route.concat(B[pick].route, B.after) : st.route; }
+function stageRoute(st, pick) { const X = GD.street && isStraight(st) && (GD.street.stages || {})[st.id]; const B = st.branch; if (X && X.route) return B && pick === 'b' ? X.route.map(([d, l], i) => [(B.b.route[i - st.route.length] || [d])[0], l]) : X.route; return B ? st.route.concat(B[pick].route, B.after) : st.route; }
+function rawRoute(st, pick) { const B = st.branch; return B ? st.route.concat(B[pick].route, B.after) : st.route; }   // stageGen이 정한 원래 길(적 등장·폭·휴식의 기준 거리)
 function stageMap(st, pick) {   // 스테이지 → 맵 설정. segs: 원래 구간(방향·시작·끝 s), widthAt: [s0, s1, 폭] 구간별 폭
-  const B = st.branch, r = stageRoute(st, pick), s0 = B ? routeLen(st.route) : 0; let s = 0;
-  return Object.assign({}, GD.map, { name: st.code + ' ' + st.name, path: routeVerts(r), width: st.width || GD.map.width, zone: GD.zones[st.zone] || null,
-    widthAt: (B ? [[s0, s0 + routeLen(B[pick].route), B[pick].width]] : []).concat(st.widths || []), segs: r.map(([d, l]) => ({ d, s0: s, s1: s += l })), bridges: st.bridges || [] });
+  const B = st.branch, r = stageRoute(st, pick), q = rawRoute(st, pick), r0 = (GD.map.straight || {}).street && q.length === r.length && q.every(([d], i) => d === r[i][0]) ? q : r, s0 = B ? routeLen(st.route) : 0; let s = 0;
+  return Object.assign({}, GD.map, { straight: isStraight(st), name: st.code + ' ' + st.name, path: routeVerts(r), width: st.width || GD.map.width, zone: GD.zones[st.zone] || null,
+    widthAt: (B ? [[s0, s0 + routeLen(r0.slice(st.route.length, st.route.length + B[pick].route.length)), B[pick].width]] : []).concat(st.widths || []), segs: r0.map(([d, l]) => ({ d, s0: s, s1: s += l })), raw: r0 === r || r0.every((x, i) => x[1] === r[i][1]) ? null : r0.map(x => x[1]), bridges: st.bridges || [] });   // raw: 도면이 길이를 격자에 맞춘 칸은 구간 안의 비율로 옮긴다
 }
 function roadW(s, M = MAP) { if (M.wAt) return M.wAt(s); for (const [a, b, w] of M.widthAt || []) if (s >= a && s <= b) return w; return M.width; }
+// 걸을 수 있는 폭: 곧은 길은 폭이 바뀌는 자리에서 앞뒤 120에 걸쳐 서서히 바뀐다(한 번에 밀려나 진행도가 튀는 것 방지). 곡선 길은 그대로
+function walkW(s, M = MAP) { if (!M.straight || !(M.widthAt || []).length) return roadW(s, M); const R = []; for (let k = -24; k <= 24; k++) R.push(roadW(s + k * 10, M)); let w = 0; for (let i = 0; i < 25; i++) w += Math.min(...R.slice(i, i + 25)); return w / 25; }
+function widthOffCorner(M, P) {   // 곧은 길: 폭이 바뀌는 자리가 모서리와 겹치면 안쪽 테두리가 톱니처럼 꺾이므로, 모서리 밖에서 바뀌게 한다. 넓은 구간은 양끝을 줄이고, 좁은 구간(갈래)은 모서리를 지난 뒤 바뀐다(모서리 앞은 좁은 폭에 맞춘 담이 있음)
+  const mv = (e, w, d) => { for (let i = 1; i < P.g.length; i++) { const R = Math.max(w, M.width) / 2 * Math.abs(P.g[i].k0) + 10; if (R > 11 && Math.abs(e - P.s[i]) < R && e > 1 && e < P.len - 1) return P.s[i] + d * R; } return e; };
+  return M.widthAt.map(([a, b, w]) => { const x = mv(a, w, 1), y = mv(b, w, w < M.width ? 1 : -1); return x < y ? [x, y, w] : [a, b, w]; });
+}
 function setStage(st) {   // 스테이지 진입: 맵·경로·카메라·웨이브 상태
-  G.stage = st; G.waveList = []; G.branch = st.branch ? { pick: 'a', locked: false } : null;
+  if (typeof STREET !== 'undefined') STREET.leave(st.id); if (window.ROOFTILE && !st.tile) ROOFTILE.drop(); G.stage = st; G.waveList = []; G.branch = st.branch ? { pick: 'a', locked: false } : null;
   if (st.route) {
     G.paths = {};
     for (const k of st.branch ? ['a', 'b'] : ['a']) {
       const M = stageMap(st, k), P = buildPath(M), R = M.sOf = rawMap(M, P);
-      M.widthAt = M.widthAt.map(([a, b, w]) => [R(a), R(b), w]); M.bridges = M.bridges.map(([a, b]) => [R(a), R(b)]); M.segs = M.segs.map(g => ({ d: g.d, s0: R(g.s0), s1: R(g.s1) }));
+      M.widthAt = M.widthAt.map(([a, b, w]) => [R(a), R(b), w]); M.bridges = M.bridges.map(([a, b]) => [R(a), R(b)]); M.segs = M.segs.map(g => ({ d: g.d, s0: R(g.s0), s1: R(g.s1) })); const X = P.g && GD.street && (GD.street.stages || {})[st.id], XW = X && (k === 'b' ? X.b && X.b.widths : X.widths); if (XW) M.widthAt = XW.map(([a, b, w]) => [a, Math.min(b, P.len), w]); else if (P.g) M.widthAt = widthOffCorner(M, P); if (X && X.bridges) M.bridges = X.bridges.map(b => b.slice());
       G.paths[k] = { M, P };
     }
     MAP = G.paths.a.M; PATH = G.paths.a.P; G.bAt = st.branch ? MAP.sOf(st.branch.at) : 0; if (!st.branch) G.paths = null;
-  } else { G.paths = null; MAP = Object.assign({ bridges: [], sOf: x => x }, GD.map); PATH = buildPath(MAP); }
-  if (st.tile) st.tile.attach(MAP, PATH);   // 시험 구간(?tiletest=1): 타일 그림·길 폭
+  } else { G.paths = null; MAP = Object.assign({ bridges: [], sOf: x => x }, GD.map, { straight: false }); PATH = buildPath(MAP); }
+  if (st.tile) { if (G.paths) for (const k in G.paths) st.tile.attach(G.paths[k].M, G.paths[k].P, k); else st.tile.attach(MAP, PATH); }   // 시험 구간(?tiletest=1): 타일 그림·길 폭
   G.cam = newCam(); G.maxS = 0;
 }
 function projS(P, x, y) { let best = Infinity, s = 0; for (let i = 0; i < P.p.length - 1; i++) { const a = P.p[i], b = P.p[i + 1], vx = b.x - a.x, vy = b.y - a.y, L2 = vx * vx + vy * vy || 1, t = clamp(((x - a.x) * vx + (y - a.y) * vy) / L2, 0, 1), d = Math.hypot(x - a.x - vx * t, y - a.y - vy * t); if (d < best) { best = d; s = P.s[i] + t * Math.sqrt(L2); } } return s; }
 function rawMap(M, P) {   // 원래 꼭짓점 누적 거리 → 다듬은 경로 거리(꼭짓점끼리 선형 보간)
-  let r = 0; const tb = M.path.map((v, i) => [i ? (r += Math.hypot(v[0] - M.path[i - 1][0], v[1] - M.path[i - 1][1])) : 0, i ? projS(P, v[0], v[1]) : 0]); tb[tb.length - 1][1] = P.len;
+  let r = 0; const tb = M.path.map((v, i) => [i ? (r += M.raw ? M.raw[i - 1] : Math.hypot(v[0] - M.path[i - 1][0], v[1] - M.path[i - 1][1])) : 0, i ? projS(P, v[0], v[1]) : 0]); tb[tb.length - 1][1] = P.len;
   return x => { for (let i = 1; i < tb.length; i++) if (x <= tb[i][0]) { const [a0, b0] = tb[i - 1], [a1, b1] = tb[i]; return b0 + (b1 - b0) * (x - a0) / ((a1 - a0) || 1); } return P.len; };
+}
+function forkS(x, y, s) {   // 곧은 길: 두 갈래는 꺾이는 쪽이 반대라 벽에 붙은 같은 자리의 진행도가 서로 다르다. 정해지기 전에는 두 값의 평균을 써서 갈래를 바꿔도 튀지 않게 한다
+  if (!PATH.g || !G.paths || !G.branch) return s; if (G.branch.locked) return s + (G.branch.ds || 0);   // ds: 정해지는 순간의 차이. moveCam이 걷는 동안 조금씩 0으로 푼다
+  const q = projStraight(G.paths[G.branch.pick === 'a' ? 'b' : 'a'].P, x, y); return q ? (s + q.s) / 2 : s;
 }
 function updateBranch() {   // 갈림길: at 600px 전부터 홀드 조준 방향과 가까운 갈래로(안 고르면 a), at 60px 전에 확정
   const B = G.stage.branch, R = G.branch; if (!B || R.locked || G.cam.s < G.bAt - 600) return;
-  if (G.cam.s >= G.bAt - 60) { R.locked = true; return; }
+  let left = G.bAt - G.cam.s; if (PATH.g) { const q = pathAt(G.bAt), h = pathAt(G.bAt - 10).ang; left = G.cam.s >= G.bAt + 240 ? 0 : (q.x - G.cam.x) * Math.cos(h) + (q.y - G.cam.y) * Math.sin(h); }   // 곧은 길: 갈래마다 진행도를 재는 법이 달라 바꿀 때 튀므로, 들어가는 길 방향으로 남은 거리를 쓴다
+  if (left <= 60) { R.locked = true; if (PATH.g) { R.s0 = projPath(G.cam.x, G.cam.y).s; R.ds = G.cam.s - R.s0; } return; }
   const I = G.input, ia = ONE.on ? (I.state === 'STICK' ? I.dir : null) : (I.state === 'AIM' ? I.ang : null); if (ia == null) return;   // 한 손 조작: 걷는 방향
   let best = R.pick, bd = 9;
   for (const k of ['a', 'b']) { const d = Math.abs(Math.atan2(Math.sin(branchAng(k) - ia), Math.cos(branchAng(k) - ia))); if (d < bd) { bd = d; best = k; } }
   if (best === R.pick) return;
-  R.pick = best; MAP = G.paths[best].M; PATH = G.paths[best].P; G.cam.s = projPath(G.cam.x, G.cam.y).s;   // 갈래 앞부분은 같은 길이라 위치 그대로
+  if (PATH.g) { const N = G.paths[best], q = projStraight(N.P, G.cam.x, G.cam.y); if (!q || q.d > walkW(q.s, N.M) / 2 - GD.move.edgeMargin + 2) return; }   // 그 갈래의 길 밖이면 안 바꾼다(자리가 순간 이동하지 않게)
+  R.pick = best; MAP = G.paths[best].M; PATH = G.paths[best].P; G.cam.s = forkS(G.cam.x, G.cam.y, projPath(G.cam.x, G.cam.y).s);   // 갈래 앞부분은 같은 길이라 위치 그대로
 }
 function branchAng(k) { const P = G.paths[k].P, at = G.bAt, a = pathAt(at, P), b = pathAt(at + 400, P), p = toScreen(a.x, a.y, G.cam), q = toScreen(b.x, b.y, G.cam); return Math.atan2(q.y - p.y, q.x - p.x); }
 function validateStages(list = GD.stages) {   // 기획 규칙 검사(콘솔 경고): 코너 뒤 400 안 트리거, →← 구간 트리거, ↑ 밖 궁수, 휴식 구간 안 트리거
@@ -1490,6 +1545,7 @@ function validateStages(list = GD.stages) {   // 기획 규칙 검사(콘솔 경
 validateStages();
 // 경로에서 가장 가까운 점: s(누적 거리), lat(중심선에서 옆 거리, 부호), d(거리), px·py(중심선 위 점)
 function projPath(x, y) {
+  if (PATH.g) { const q = projStraight(PATH, x, y); if (q) return q; }
   let best = null;
   for (let i = 0; i < PATH.p.length - 1; i++) {
     const a = PATH.p[i], b = PATH.p[i + 1], vx = b.x - a.x, vy = b.y - a.y, L2 = vx * vx + vy * vy || 1, Ln = Math.sqrt(L2);
@@ -1501,11 +1557,15 @@ function projPath(x, y) {
 // 카메라(=캐릭터의 월드 위치) 이동 공통 함수. 캐릭터 화면 좌표는 그대로, 월드만 움직인다
 function moveCam(nx, ny) {
   const mv = GD.move, C = G.cam, old = { x: C.x, y: C.y };
-  let q = projPath(nx, ny); const lim = roadW(q.s) / 2 - mv.edgeMargin;
-  if (q.d > lim) { nx = q.px + (nx - q.px) * lim / q.d; ny = q.py + (ny - q.py) * lim / q.d; q = projPath(nx, ny); }   // 길 밖 → 경계로(미끄러짐)
+  let q = projPath(nx, ny);
+  for (let k = 0; k < (MAP.straight ? 3 : 1); k++) {   // 곧은 길은 모서리에서 옆 칸 경계로 넘어갈 수 있어 다시 잰다
+    const lim = walkW(q.s) / 2 - mv.edgeMargin; if (!(q.d > lim)) break;
+    nx = q.px + (nx - q.px) * lim / q.d; ny = q.py + (ny - q.py) * lim / q.d; q = projPath(nx, ny);   // 길 밖 → 경계로(미끄러짐)
+  }
   if (MAP.tile) [nx, ny] = MAP.tile.ends(nx, ny, q);
-  if (q.s < G.maxS - mv.maxBack && q.s < C.s) return;   // 최대 진행도보다 너무 뒤로는 못 감(뒤쪽 스폰 금지 유지)
-  C.x = nx; C.y = ny; C.s = q.s; G.maxS = Math.max(G.maxS, C.s);
+  const B = G.branch; let ds = B && B.locked && B.ds || 0; if (ds) { if (B.dt !== G.t) { B.dt = G.t; B.dn = 8; } const d = Math.abs(q.s - B.s0); ds = Math.sign(ds) * Math.max(0, Math.abs(ds) - Math.min(B.dn, d * (ds < 0 ? 2 : 0.5))); }   // 한 장면에 8까지(찌르기는 한 장면에 여러 번 움직인다). 앞으로 걸으면 진행도가 뒤로 가지 않는다
+  const fs = ds || (B && B.locked) ? q.s + ds : forkS(nx, ny, q.s); if (fs < G.maxS - mv.maxBack && fs < C.s) return;   // 최대 진행도보다 너무 뒤로는 못 감(뒤쪽 스폰 금지 유지)
+  C.x = nx; C.y = ny; C.s = fs; if (B && B.ds) { B.dn -= Math.abs(B.ds - ds); B.ds = ds; B.s0 = q.s; } G.maxS = Math.max(G.maxS, C.s);
   const lk = MAP.groundLock;   // 적·대기 스폰은 땅에 붙어 있는 비율만큼 카메라 이동을 따라 화면에서 밀린다
   for (const o of G.enemies.concat(G.spawnQ)) { const w = toWorld(o.x, o.y, old), s2 = toScreen(w.x, w.y, C); o.x += (s2.x - o.x) * lk; o.y += (s2.y - o.y) * lk; }
   G.beltScroll = C.s;
@@ -1528,8 +1588,8 @@ function updateMove(dt) {
   }
   let spd = AS.speed === 'belt' ? G.belt * MAP.speedMul : AS.speed;
   if (basicTargets().length) { A.engageT += dt; spd *= A.engageT > AS.engageMaxStop ? 0.5 : AS.engageSpeedMul; } else A.engageT = 0;
-  const q = projPath(C.x, C.y), s2 = Math.min(PATH.len, q.s + spd * dt), lat = Math.sign(q.lat) * Math.max(0, Math.abs(q.lat) - AS.returnRate * dt), p = pathAt(s2);
-  if (spd > 0 || lat !== q.lat) moveCam(p.x - Math.sin(p.ang) * lat, p.y + Math.cos(p.ang) * lat);
+  const q = projPath(C.x, C.y), s2 = Math.min(PATH.len, q.s + spd * dt), lat = Math.sign(q.lat) * Math.max(0, Math.abs(q.lat) - AS.returnRate * dt), p = pathOff(s2, lat);
+  if (spd > 0 || lat !== q.lat) moveCam(p.x, p.y);
   else if (G.stage.bossKind && C.s >= PATH.len - GD.move.arriveTol && app === 'play' && !bossHold()) arrive();   // 대장 칸: 끝에서 멈춰 있어도 대장이 쓰러지면 바로 도착
   const base = AS.speed === 'belt' ? G.belt * MAP.speedMul : AS.speed; G.runT = (G.runT || 0) + dt * (base > 0 ? spd / base : 0);   // 프레임 재생 시간(멈추면 멈춤)
 }
@@ -1809,6 +1869,12 @@ function subPts(P, a, b) {   // 경로 P의 [a, b] 구간 점들({x, y, s})
   const q1 = pathAt(b, P); out.push({ x: q1.x, y: q1.y, s: b }); return out;
 }
 function roadRuns(P, M, a, b) {   // 폭이 같은 구간끼리 묶은 점 목록
+  if (M.straight) {   // 곧은 길: 폭이 바뀌는 자리마다 나누고, 모서리가 비지 않게 앞뒤로 2씩 겹친다. 시작·끝은 길 폭의 절반만큼 곧게 더 그린다
+    a = Math.max(0, a); b = Math.min(P.len, b); if (b <= a) return []; const cut = [a, b]; for (const [p, q] of M.widthAt || []) for (const c of [p, q]) if (c > a && c < b) cut.push(c); cut.sort((x, y) => x - y);
+    const out = []; for (let i = 1; i < cut.length; i++) { const w = roadW((cut[i - 1] + cut[i]) / 2, M), L = out[out.length - 1]; if (cut[i] - cut[i - 1] < 1) continue; if (L && L.w === w) L.b = cut[i]; else out.push({ w, a: cut[i - 1], b: cut[i] }); }
+    for (const r of out) { r.pts = subPts(P, r.a - 2, r.b + 2); for (const [end, at, k] of [[0, 'unshift', -1], [P.len, 'push', 1]]) if (k < 0 ? r.a <= end : r.b >= end) { const q = pathAt(end, P); r.pts[at]({ x: q.x + Math.cos(q.ang) * k * r.w / 2, y: q.y + Math.sin(q.ang) * k * r.w / 2, s: end }); r[k < 0 ? 'o0' : 'o1'] = true; } }
+    return out;
+  }
   const out = []; let cur = null;
   for (const q of subPts(P, a, b)) { const w = roadW(q.s, M); if (cur && cur.w === w) cur.pts.push(q); else { if (cur) cur.pts.push(q); cur = { w, pts: [q] }; out.push(cur); } }
   return out;
@@ -1851,10 +1917,12 @@ function bandFor(Z) {   // 1~3층(하늘·먼 산·중경)은 구역마다 한 �
   g.fillRect(0, 296, W, H); fade(g);
   return BAND[key] = { sky, far, mid };
 }
+const st0Tile = M => !!(G.stage && G.stage.mapId && M.tile.props);   // 시험 구간에는 등불을 두지 않는다
 function drawWorld() {   // 4층 지면·길(투영) + 1~3층 원경(화면) + 진행도. 5층 소품은 G.props에 모아 drawBattle에서 적과 같이 그린다
   const Wd = GD.world, M = MAP, Z = M.zone || ZONE0, B = L.battleBottom, C = G.cam, P = G.pl;
   if (Z.low) bgTick();
   const MG = (GD.camKick && GD.camKick.margin) || 0;   // 카메라 밀기 여유
+  if (streetOn()) { const o = STREET.draw(); if (o) { G.props = o; drawBack(Z, MG); return; } }
   ctx.fillStyle = Z.grass; ctx.fillRect(-MG, -MG, L.W + MG * 2, B + MG * 2);
   const proj = () => { ctx.translate(P.x, P.y); ctx.scale(1, VIEW.tilt); ctx.rotate(VIEW.yaw); ctx.translate(-C.x, -C.y); };
   // 보이는 월드 범위
@@ -1870,45 +1938,48 @@ function drawWorld() {   // 4층 지면·길(투영) + 1~3층 원경(화면) + �
   if (Z.low) { ctx.fillStyle = Z.grass; ctx.globalAlpha = 0.3; ctx.fillRect(-MG, L.padTop, L.W + MG * 2, B - L.padTop + MG); ctx.globalAlpha = 1; }   // 입력 영역 아래는 대비 30% 낮춤
   const d0 = C.s - 2600, d1 = C.s + 2600, line = pts => { ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); for (const q of pts) ctx.lineTo(q.x, q.y); };
   const runs = M.tile ? [] : roadRuns(PATH, M, d0, d1), BR = G.stage.branch;
-  if (G.paths && BR) { const o = G.paths[G.branch.pick === 'a' ? 'b' : 'a'], e = o.M.sOf(BR.at + routeLen(BR.a.route)); if (C.s < e + 2600) runs.unshift(...roadRuns(o.P, o.M, G.bAt - 40, Math.min(e + 40, C.s + 2600))); }   // 갈림길 다른 갈래도 보이게
-  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if (G.paths && BR) {   // 갈림길 다른 갈래도 보이게
+    const o = G.paths[G.branch.pick === 'a' ? 'b' : 'a'], e = o.M.sOf(BR.at + routeLen(BR.a.route)), g = M.straight && o.P.g.find(g => Math.abs(g.S - e) < 1);
+    const end = M.straight ? e - (g ? Math.max(roadW(e - 1, o.M), o.M.width) / 2 * Math.abs(g.k0) : 0) - 12 : e + 40, alt = !M.tile && C.s < e + 2600 ? roadRuns(o.P, o.M, G.bAt - 40, Math.min(end, C.s + 2600)) : [];   // 곧은 길은 다음 모서리와 폭 변화 앞에서 반듯하게 끝낸다
+    if (M.straight && alt.length && end <= C.s + 2600) alt[alt.length - 1].o1 = true;   // 막힌 길: 끝에도 테두리
+    runs.unshift(...alt);
+  }
+  const ends = (r, k) => {   // 막힌 끝(o0·o1)은 테두리가 보이도록 k만큼 더 길게
+    if (!r.o0 && !r.o1 || r.pts.length < 2) return r.pts; const p = r.pts.slice(), E = (a, b) => { const d = Math.hypot(a.x - b.x, a.y - b.y) || 1; return { x: a.x + (a.x - b.x) / d * k, y: a.y + (a.y - b.y) / d * k }; };
+    if (r.o0) p.unshift(E(p[0], p[1])); if (r.o1) p.push(E(p[p.length - 1], p[p.length - 2])); return p;
+  };
+  const CAP = M.straight ? 'butt' : 'round'; ctx.lineJoin = M.straight ? 'miter' : 'round'; ctx.lineCap = CAP;
   ctx.save(); proj();
-  for (const [a, b] of M.bridges) { const pts = subPts(PATH, Math.max(a - 120, d0), Math.min(b + 120, d1)); if (pts.length) { line(pts); ctx.strokeStyle = '#07060a'; ctx.lineWidth = roadW(a) + 700; ctx.lineCap = 'butt'; ctx.stroke(); ctx.lineCap = 'round'; } }   // 다리 아래 낭떠러지
+  for (const [a, b] of M.bridges) { const pts = subPts(PATH, Math.max(a - 120, d0), Math.min(b + 120, d1)); if (pts.length) { line(pts); ctx.strokeStyle = '#07060a'; ctx.lineWidth = roadW(a) + 700; ctx.lineCap = 'butt'; ctx.stroke(); ctx.lineCap = CAP; } }   // 다리 아래 낭떠러지
   ctx.restore();
   if (Z.low && Z.low.fill === 'water') drawWater(Z, runs, line, proj);
   { const dep = Z.low ? Z.low.bank : Wd.roadDepth, nC = Z.low ? 4 : 1;   // 길 옆면(두께). 둑길은 높게 + 석축 줄(층마다 색 교대)
-    for (let k = nC; k >= 1; k--) { ctx.save(); ctx.translate(0, dep * k / nC); proj(); for (const r of runs) { line(r.pts); ctx.strokeStyle = k % 2 ? Z.side : shade(Z.side, 14); ctx.lineWidth = r.w + 18; ctx.stroke(); } ctx.restore(); } }
+    for (let k = nC; k >= 1; k--) { ctx.save(); ctx.translate(0, dep * k / nC); proj(); for (const r of runs) { line(ends(r, 9)); ctx.strokeStyle = k % 2 ? Z.side : shade(Z.side, 14); ctx.lineWidth = r.w + 18; ctx.stroke(); } ctx.restore(); } }
   if (M.tile) M.tile.draw(ctx, C);
   ctx.save(); proj();
   const GZ = Z.ground;
-  if (GZ && GZ.gutter) for (const r of runs) { line(r.pts); ctx.strokeStyle = 'rgba(8,6,6,0.75)'; ctx.lineWidth = r.w + 18 + 48; ctx.stroke(); }   // 배수로(경계석 바깥 어두운 띠)
-  for (const r of runs) { line(r.pts); ctx.strokeStyle = Z.edge; ctx.lineWidth = r.w + 18; ctx.stroke(); }
-  if (GZ && GZ.curb) { ctx.setLineDash([40, 6]); ctx.lineCap = 'butt'; for (const r of runs) { line(r.pts); ctx.strokeStyle = GZ.curb; ctx.lineWidth = r.w + 14; ctx.stroke(); } ctx.setLineDash([]); ctx.lineCap = 'round'; }   // 경계석 줄(틈 = 테두리색)
+  if (GZ && GZ.gutter) for (const r of runs) { line(ends(r, 33)); ctx.strokeStyle = 'rgba(8,6,6,0.75)'; ctx.lineWidth = r.w + 18 + 48; ctx.stroke(); }   // 배수로(경계석 바깥 어두운 띠)
+  for (const r of runs) { line(ends(r, 9)); ctx.strokeStyle = Z.edge; ctx.lineWidth = r.w + 18; ctx.stroke(); }
+  if (GZ && GZ.curb) { ctx.setLineDash([40, 6]); ctx.lineCap = 'butt'; for (const r of runs) { line(ends(r, 7)); ctx.strokeStyle = GZ.curb; ctx.lineWidth = r.w + 14; ctx.stroke(); } ctx.setLineDash([]); ctx.lineCap = CAP; }   // 경계석 줄(틈 = 테두리색)
   for (const r of runs) { line(r.pts); ctx.strokeStyle = Z.road; ctx.lineWidth = r.w; ctx.stroke(); }
   for (const [a, b] of M.bridges) {   // 흔들다리: 널빤지 + 양쪽 밧줄
     const pts = subPts(PATH, Math.max(a, d0), Math.min(b, d1)); if (!pts.length) continue; const w = roadW(a);
-    line(pts); ctx.strokeStyle = '#5a3e26'; ctx.lineWidth = w; ctx.lineCap = 'butt'; ctx.stroke(); ctx.lineCap = 'round';
+    line(pts); ctx.strokeStyle = '#5a3e26'; ctx.lineWidth = w; ctx.lineCap = 'butt'; ctx.stroke(); ctx.lineCap = CAP;
     for (let d = Math.ceil(Math.max(a, d0) / 40) * 40; d < Math.min(b, d1); d += 40) { const q = pathAt(d), nx = -Math.sin(q.ang), ny = Math.cos(q.ang); ctx.strokeStyle = '#2b1d12'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(q.x + nx * w / 2, q.y + ny * w / 2); ctx.lineTo(q.x - nx * w / 2, q.y - ny * w / 2); ctx.stroke(); }
     for (const sd of [-1, 1]) { ctx.beginPath(); pts.forEach((q, i) => { const g = pathAt(q.s), x = q.x - Math.sin(g.ang) * sd * w / 2, y = q.y + Math.cos(g.ang) * sd * w / 2; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.strokeStyle = '#c9b48a'; ctx.lineWidth = 8; ctx.stroke(); }
   }
   const T = Wd.floorTile;
-  if (GZ && GZ.floor) { drawFloor(Z, Math.max(0, C.s - 1500), Math.min(PATH.len, C.s + 2500)); drawDecals(Z, Math.max(0, C.s - 1500), Math.min(PATH.len, C.s + 2500)); }
+  if (GZ && GZ.floor && !M.tile) { drawFloor(Z, Math.max(0, C.s - 1500), Math.min(PATH.len, C.s + 2500)); drawDecals(Z, Math.max(0, C.s - 1500), Math.min(PATH.len, C.s + 2500)); }
   else if (!M.tile) for (let d = Math.max(0, Math.floor(d0 / T) * T); d < Math.min(PATH.len, d1); d += T) {   // 길을 가로지르는 바닥 줄(월드 고정)
     if (M.bridges.some(([a, b]) => d >= a && d <= b)) continue;
     const q = pathAt(d), nx = -Math.sin(q.ang), ny = Math.cos(q.ang), r = Math.round(d / T), h = roadW(d) / 2, o = (hash(r) - 0.5) * h * 1.6;
     ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(q.x + nx * h, q.y + ny * h); ctx.lineTo(q.x - nx * h, q.y - ny * h); ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.beginPath(); ctx.arc(q.x + nx * o, q.y + ny * o, 12 + hash(r + 3) * 18, 0, Math.PI * 2); ctx.fill();
   }
-  if (PATH.len - C.s < 3000) {   // 끝점 결승선(체크무늬)
-    const E = pathAt(PATH.len), sz = roadW(PATH.len) / 10;
-    ctx.save(); ctx.translate(E.x, E.y); ctx.rotate(E.ang);
-    for (let k = -5; k < 5; k++) for (let row = 0; row < 2; row++) { ctx.fillStyle = (k + row) % 2 ? '#f4f4f4' : '#15151c'; ctx.fillRect(row * sz - sz * 2, k * sz, sz, sz); }
-    ctx.restore();
-  }
   ctx.restore();
   // 5층 길가 소품: 위치만 투영하고 모양은 세워서. 다른 갈래 길 위에는 두지 않음
   const SG = Wd.sideGap, props = [], alt = G.paths && BR ? G.paths[G.branch.pick === 'a' ? 'b' : 'a'] : null, kind = Z.prop;
-  const onAlt = (x, y) => { if (!alt) return false; const P2 = alt.P; for (let i = 0; i < P2.p.length - 1; i++) { const a = P2.p[i], b = P2.p[i + 1], vx = b.x - a.x, vy = b.y - a.y, t = clamp(((x - a.x) * vx + (y - a.y) * vy) / (vx * vx + vy * vy || 1), 0, 1); if (Math.hypot(x - a.x - vx * t, y - a.y - vy * t) < roadW(P2.s[i], alt.M) / 2 + 80) return true; } return false; };
+  const onAlt = (x, y) => { if (M.straight) { const q = projPath(x, y); if (q.d < roadW(q.s) / 2 + 30) return true; } if (!alt) return false; const P2 = alt.P; for (let i = 0; i < P2.p.length - 1; i++) { const a = P2.p[i], b = P2.p[i + 1], vx = b.x - a.x, vy = b.y - a.y, t = clamp(((x - a.x) * vx + (y - a.y) * vy) / (vx * vx + vy * vy || 1), 0, 1); if (Math.hypot(x - a.x - vx * t, y - a.y - vy * t) < roadW(P2.s[i], alt.M) / 2 + 80) return true; } return false; };
   for (let d = Math.max(0, Math.floor(d0 / SG) * SG); d < Math.min(PATH.len, d1); d += SG) {
     if (M.bridges.some(([a, b]) => d >= a - 100 && d <= b + 100)) continue;
     const q = pathAt(d), nx = -Math.sin(q.ang), ny = Math.cos(q.ang), n = Math.round(d / SG);
@@ -1933,9 +2004,14 @@ function drawWorld() {   // 4층 지면·길(투영) + 1~3층 원경(화면) + �
     else if (K.startsWith('img:')) { const id = K.slice(4), D = GD.bgImages.items[id]; const p = D.w > 600 ? at(0) : at(w + 230); props.push(imgProp(id, p.x, p.y + (D.w > 600 ? 30 : 0), 0, 0)); }
     else if (K === 'tower') { const p = at(w + 230); props.push(Object.assign(propOf('tower', p.x, p.y, 0, 0), { w: 90, h: 360 })); }
   }
-  if (M.tile) props.length = 0;
+  if (M.tile) { props.length = 0; if (st0Tile(M)) M.tile.props(props); }
   G.props = props;
   if (Z.night) drawNight(Z, props);
+  drawBack(Z, MG);
+}
+const streetOn = () => typeof STREET !== 'undefined' && STREET.on();   // 새 거리 배치 칸인지. 파일을 못 읽었으면 기존 화면
+function drawBack(Z, MG) {   // 1~3층 원경(화면) + 진행도
+  const Wd = GD.world, M = MAP, C = G.cam;
   // 1~3층 원경: 화면 위쪽 띠. 먼 산 ×0.12, 중경 ×0.4로 카메라 가로 이동을 따라 밀림
   if (Z.sky) {
     const Bd = bandFor(Z), cx = (C.x - C.y) * Math.SQRT1_2, slide = (img, k) => { const w = img.width, ox = ((-cx * k) % w + w) % w; for (let q = -2; q <= 1; q++) ctx.drawImage(img, ox + q * w, 0); };
@@ -1949,11 +2025,6 @@ function drawWorld() {   // 4층 지면·길(투영) + 1~3층 원경(화면) + �
   const g = ctx.createLinearGradient(0, 0, 0, 500);
   g.addColorStop(0, 'rgba(0,0,0,0.55)'); g.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = g; ctx.fillRect(-MG, -MG, L.W + MG * 2, 500 + MG);
-  ctx.save(); if (BASE_T) ctx.setTransform(BASE_T);   // 진행도 막대는 HUD: 카메라를 따라가지 않음
-  const pr = C.s / PATH.len, by = L.hudH + 16;   // 진행도
-  ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(140, by, 800, 14); ctx.fillStyle = '#7fffb0'; ctx.fillRect(140, by, 800 * pr, 14);
-  ctx.font = '26px ' + FONT; ctx.textAlign = 'center'; ctx.fillStyle = '#eef4ee'; ctx.fillText(M.name + '  ·  남은 ' + Math.ceil((PATH.len - C.s) / 60) + 'm', 540, by + 46);
-  ctx.restore();
 }
 function imgProp(id, x, y, hh, n, v) { const im = bgImg(id), S = bgSize(id, im), sc = (v && v.sc) || 1; return { kind: 'img', img: id, x, y, hh, n, w: S.w * sc / 2, h: S.h * sc, dw: S.w * sc, dh: S.h * sc, k: 1, flip: !!(v && v.flip) }; }
 function imgPropAt(Z, d, n, sd, hh, p, rc) {   // 건물은 2칸에 1개(양쪽 엇갈림), 사이엔 작은 소품. 길보다 화면 아래쪽(120px 넘게)이면 낮은 소품만
@@ -2007,6 +2078,18 @@ function drawFloor(Z, a, b) {   // 길 표면(투영 안): 돌바닥 = 60 줄마
     return;
   }
   const RW = 60;
+  if (PATH.g) {   // 곧은 길: 줄이 칸마다 길 방향에 똑바로 놓이고, 모서리는 이등분선에서 맞물린다
+    PATH.g.forEach((g, i) => {
+      if (g.S + g.L < a || g.S > b) return; const H = 420, first = !i, last = i === PATH.g.length - 1, E = roadW(first ? 0 : PATH.len) / 2, e0 = l => first ? -E : l * g.k0, e1 = l => last ? g.L + E : g.L - l * g.k1;
+      ctx.save(); ctx.transform(g.ux, g.uy, -g.uy, g.ux, g.x, g.y); ctx.beginPath(); ctx.moveTo(e0(-H), -H); ctx.lineTo(e1(-H), -H); ctx.lineTo(e1(H), H); ctx.lineTo(e0(H), H); ctx.closePath(); ctx.clip();
+      const u0 = Math.max(Math.min(e0(-H), e0(H)), a - g.S - 300), u1 = Math.min(Math.max(e1(-H), e1(H)), b - g.S + 300), seam = new Path2D(), tone = [new Path2D(), new Path2D()];
+      for (let k = Math.floor(u0 / RW); k * RW < u1; k++) { const u = k * RW, s = clamp(g.S + u, 0, PATH.len), row = k + i * 1000; if (M.bridges.some(([p, q]) => s >= p - 20 && s <= q)) continue; const h = roadW(s) / 2 - 4;
+        for (let lat = -h - 120 + (k & 1 ? 60 : 0); lat < h; lat += 120) { const l0 = Math.max(lat, -h), l1 = Math.min(lat + 120, h); if (l1 <= l0) continue; if (lv === 2) { const tn = hash(row * 31 + Math.round(lat)); if (tn < 0.66) tone[tn < 0.33 ? 0 : 1].rect(u, l0, RW, l1 - l0); } if (lat > -h) { seam.moveTo(u, lat); seam.lineTo(u + RW, lat); } }
+        seam.moveTo(u, -h); seam.lineTo(u, h); }
+      ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fill(tone[0]); ctx.fillStyle = 'rgba(0,0,0,0.07)'; ctx.fill(tone[1]); ctx.strokeStyle = 'rgba(0,0,0,0.26)'; ctx.lineWidth = 3; ctx.stroke(seam); ctx.restore();
+    });
+    return;
+  }
   for (let d = Math.floor(a / RW) * RW; d < b; d += RW) {
     if (M.bridges.some(([p, q]) => d >= p - 20 && d <= q)) continue;
     const q = pathAt(d), q2 = pathAt(Math.min(PATH.len, d + RW)), nx = -Math.sin(q.ang), ny = Math.cos(q.ang), nx2 = -Math.sin(q2.ang), ny2 = Math.cos(q2.ang), h = roadW(d) / 2 - 4, row = Math.round(d / RW);
@@ -2029,7 +2112,7 @@ function drawDecals(Z, a, b) {   // 길 위 데칼(길 1000당 개수): 웅덩�
       const q = pathAt(d), nx = -Math.sin(q.ang), ny = Math.cos(q.ang), lat = (hash(blk * 97 + i * 13 + ki * 7 + 1) - 0.5) * roadW(d) * 0.75, x = q.x + nx * lat, y = q.y + ny * lat;
       if (i % 2 && Math.hypot(x - C.x, y - C.y) < 360) continue;
       if (k === 'puddle') { ctx.fillStyle = 'rgba(150,180,215,0.16)'; ctx.beginPath(); ctx.ellipse(x, y, 44 + hd * 30, 26, q.ang, 0, Math.PI * 2); ctx.fill(); if (Z.night) { ctx.fillStyle = 'rgba(255,179,90,0.35)'; ctx.fillRect(x - 4, y - 3, 8, 6); } }
-      else if (k === 'rut') { ctx.strokeStyle = 'rgba(0,0,0,0.1)'; ctx.lineWidth = 7; for (const sd of [-1, 1]) { const o = roadW(d) * 0.18 * sd; ctx.beginPath(); for (let t = 0; t <= 260; t += 40) { const g = pathAt(Math.min(PATH.len, d + t)); const gx = g.x - Math.sin(g.ang) * o, gy = g.y + Math.cos(g.ang) * o; t ? ctx.lineTo(gx, gy) : ctx.moveTo(gx, gy); } ctx.stroke(); } }
+      else if (k === 'rut') { ctx.strokeStyle = 'rgba(0,0,0,0.1)'; ctx.lineWidth = 7; for (const sd of [-1, 1]) { const o = roadW(d) * 0.18 * sd; ctx.beginPath(); for (let t = 0; t <= 260; t += 40) { const { x: gx, y: gy } = pathOff(Math.min(PATH.len, d + t), o); t ? ctx.lineTo(gx, gy) : ctx.moveTo(gx, gy); } ctx.stroke(); } }
       else { ctx.fillStyle = k === 'petal' ? 'rgba(242,183,196,0.6)' : 'rgba(156,176,106,0.55)'; for (let j = 0; j < 4; j++) { ctx.beginPath(); ctx.ellipse(x + (hash(d + j) - 0.5) * 50, y + (hash(d + j + 9) - 0.5) * 40, 7, 4, hash(d + j * 3) * 3, 0, Math.PI * 2); ctx.fill(); } }
     }
   });
@@ -2060,7 +2143,10 @@ function edgeProps(Z, props, onAlt) {   // 길 가장자리 띠(B, 길 끝 +40~1
 function drawImgProp(o, al, im) {   // 접지 그림자(빛 왼쪽 위 → 오른쪽 아래로 납작한 사다리꼴) + 흔들림 + 연기 + 창 불빛 오르내림
   const Z = MAP.zone || {}, A = Z.ambient || {}, t = G.t, w = o.dw, h = o.dh;
   ctx.save(); ctx.globalAlpha = al;
-  const sw = w * 0.36, sx = w * 0.22, sy = Math.min(40, w * 0.12); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.moveTo(o.x - sw, o.y); ctx.lineTo(o.x + sw, o.y); ctx.lineTo(o.x + sw + sx, o.y + sy); ctx.lineTo(o.x - sw + sx, o.y + sy); ctx.closePath(); ctx.fill();
+  const sw = w * 0.36, sx = w * 0.22, sy = Math.min(40, w * 0.12); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath();
+  if (MAP.straight && (GD.bgImages.items[o.img] || {}).fb === 'house') {   // 곧은 길: 대각선으로 놓인 건물의 발자국에서 시작하는 그림자(기획: castle-town-diagonal-road.md 11절)
+    const x = o.x, y = o.y, q = sw * 0.58, a = w * 0.2, b = a * 0.3; [[x - sw, y - q], [x, y], [x + a, y + b], [x + sw + a, y - q + b], [x + sw + a * 0.4, y - q - b * 2], [x, y - q * 2]].forEach(([u, v]) => ctx.lineTo(u, v)); ctx.closePath(); ctx.fill();
+  } else { ctx.moveTo(o.x - sw, o.y); ctx.lineTo(o.x + sw, o.y); ctx.lineTo(o.x + sw + sx, o.y + sy); ctx.lineTo(o.x - sw + sx, o.y + sy); ctx.closePath(); ctx.fill(); }
   ctx.translate(o.x, o.y);
   if (A.sway && A.sway.includes(o.img)) { if (o.img === 'chochin') { ctx.translate(0, -h); ctx.rotate(Math.sin(t * 1.6 + o.hh * 6) * 0.05); ctx.translate(0, h); } else ctx.transform(1, 0, Math.sin(t * 2.2 + o.hh * 6) * 0.03, 1, 0, 0); }   // 등롱: 매단 점 기준 ±3° / 노보리: 위가 살짝 기울어짐
   if (o.flip) ctx.scale(-1, 1);
@@ -2108,13 +2194,15 @@ function propOf(kind, x, y, hh, n) {   // w·h: 가림 판정용 대략 크기(�
   const S = { bamboo: [40, 270], lantern: [30, 130], banner: [30, 220], rock: [30, 50], tree: [45, 120], torii: [200, 320], gate: [200, 240], tower: [90, 360] }[kind] || [40, 120];
   return { kind, x, y, hh, n, w: S[0], h: S[1], k: 1 };
 }
-function propAlpha(o, ens) {   // 캐릭터(반지름 360 안 앞쪽 소품)나 뒤에 선 적을 가리면 0.35
+function propAlpha(o, ens) {
+  if (o.spr) return 1;   // 캐릭터(반지름 360 안 앞쪽 소품)나 뒤에 선 적을 가리면 0.35
   const P = G.pl;
   if (o.y > P.y && Math.hypot(o.x - P.x, o.y - P.y) < 360 + o.w) return 0.35;
   for (const e of ens) if (!e.dead && e.y < o.y && Math.abs(e.x - o.x) < o.w + e.size / 2 && e.y > o.y - o.h - e.size / 2) return 0.35;
   return 1;
 }
 function drawProp(o, al) {
+  if (o.spr) { if (o.al < 1) { ctx.save(); ctx.globalAlpha *= o.al; ctx.drawImage(o.spr, o.sx, o.sy); ctx.restore(); } else ctx.drawImage(o.spr, o.sx, o.sy); return; }
   if (o.kind === 'img') {
     const im = bgImg(o.img);
     if (im) { drawImgProp(o, al, im); return; } if (bgWait(o.img)) return;
@@ -2295,6 +2383,7 @@ function update(dt) {
     if (e.stun > 0) e.stun -= dt;
     const P = G.pl, dx = P.x - e.x, dy = P.y - e.y, d = Math.hypot(dx, dy) || 1;
     if (e.counterT > 0) e.counterT -= dt;
+    if (e.hold && e.kind === 'midboss' && G.cam.s >= PATH.len - GD.move.arriveTol && !basicTargets().includes(e)) e.hold = Math.max(200, e.hold - 150 * dt);   // 길 끝에서 타의가 닿지 않으면 궁수 대장이 200까지 다가옴(손 조작·AUTO 모두)
     const EA = enemyAtk(e), reach = EA.kind === 'projectile' ? e.hold : e.r + GD.combat.playerRadius + EA.range, inReach = d <= reach;
     let vx = inReach || e.atk.st !== 'idle' ? 0 : dx / d * self, vy = inReach || e.atk.st !== 'idle' ? 0 : dy / d * self;   // 사정거리까지만 다가감(공격 중 정지)
     if (e.type === 'runner' && self > 0 && !inReach && e.atk.st === 'idle') {   // 러너: 진행 방향의 수직으로 지그재그
@@ -2304,7 +2393,7 @@ function update(dt) {
     e.x += vx * dt; e.y += vy * dt;
     stepKnock(e, dt);
     if (e.zv || e.z > 0) { e.z = (e.z || 0) + e.zv * dt; e.zv -= 2600 * dt; if (e.z <= 0) { e.z = 0; e.zv = 0; } }   // 올려베기로 뜬 높이
-    e.x = clamp(e.x, -160, L.W + 160); e.y = clamp(e.y, -160, L.battleBottom + 140); if (MAP.tile) MAP.tile.clamp(e);
+    e.x = clamp(e.x, -160, L.W + 160); e.y = clamp(e.y, -160, L.battleBottom + 140); if (MAP.tile) MAP.tile.clamp(e); else if (streetOn()) STREET.keep(e);
     if (e.flash > 0) e.flash -= dt;
     if (e.iconFlash > 0) e.iconFlash -= dt;
     updateEnemyAtk(e, EA, d, reach, dt);
@@ -2320,7 +2409,7 @@ function hurt(dmg) {
   SFX.hurt(); vib(CONFIG.vibrate.hurt);
   addText('-' + dmg, G.pl.x, G.pl.y - 220, '#ff5050', 64);
   if (G.hp <= 0) { G.hp = 0; app = 'over'; overT = 0; stroke = null; Object.assign(BTN, RESULT_BTN);
-    if (uiRun) { runAdd(null); if (G.autoSkill) { const id = autoNextId(false); RUN.pend = { id, msg: 'AUTO · 쓰러져서 ' + stageInfo(id).code + '를 반복해요' }; } else runEnd('fail'); } }
+    if (uiRun) { runAdd(null); if (G.autoSkill) { const id = autoNextId(false); RUN.pend = { id, msg: 'AUTO · ' + stageInfo(id).code + ' 자동 재시작' }; } else runEnd('fail'); } }
 }
 function updateFx(dt) {
   if (!G) return;
@@ -2379,9 +2468,11 @@ function drawBattle() {
   }
   // 적
   const list = G.enemies.slice().sort((a, b) => a.y - b.y);
-  const objs = list.map(e => ({ y: e.y, e })).concat(G.props.map(o => ({ y: o.y, o }))).sort((a, b) => a.y - b.y);   // 적과 길가 소품을 뒤→앞 순서로
+  const ft = streetOn() ? 0.42 : 0, objs = list.map(e => ({ y: e.y + ft * e.size, e })).concat(G.props.map(o => ({ y: o.y, o }))).sort((a, b) => a.y - b.y);   // 적과 길가 소품을 뒤→앞 순서로
   for (const it of objs) if (it.e) drawEnemy(it.e); else drawProp(it.o, propAlpha(it.o, list));
   drawFG();
+  ctx.save(); if (BASE_T) ctx.setTransform(BASE_T);   // 구역 이름과 남은 거리는 HUD: 카메라를 따라가지 않음. 건물에 안 가리게 건물·전경 다음, 공격 예고와 화면 밖 화살촉(drawOffArchers)보다는 먼저 그린다
+  hudPlace(MAP.name, Math.ceil((PATH.len - G.cam.s) / 60)); ctx.restore();
   for (const e of list) drawEnemyAtk(e);
   drawProj();
   drawOffArchers();
@@ -2431,8 +2522,7 @@ function drawEnemy(e) {
     ctx.fillStyle = '#ff5a5a'; ctx.fillRect(e.x - w / 2, e.y + S * 0.5, w * Math.max(0, e.hp / e.maxHp), 8);
   }
   if (e.kind === 'midboss' || e.kind === 'boss') {   // 대장·보스: 이름표 + 머리 위 체력 바
-    const w = Math.max(240, S), y = e.y - S / 2 - 30 - (e.type === 'shield' ? 60 : 0) + bob; ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(e.x - w / 2, y, w, 16);
-    ctx.fillStyle = e.kind === 'boss' ? '#ff3cf0' : '#ffb03a'; ctx.fillRect(e.x - w / 2, y, w * Math.max(0, e.hp / e.maxHp), 16); uiText(e.name || '', e.x, y - 14, 36, '#fff', 'center', true);
+    const w = Math.max(240, S), y = e.y - S / 2 - 30 - (e.type === 'shield' ? 60 : 0) + bob; hudBoss(e, w, y);
   }
   if (e.type === 'shield') {
     if (e.shieldOn) drawDirIcon(e.x, e.y - S / 2 - 34 + bob, e.shieldDir, e.iconFlash > 0);
@@ -2757,10 +2847,7 @@ function drawTexts() {
   if (b) {
     const k = b.t / b.life, sc = b.t < 0.15 ? 0.6 + b.t / 0.15 * 0.4 : 1;
     ctx.save(); ctx.globalAlpha = k > 0.75 ? (1 - k) / 0.25 : 1; ctx.translate(540, 640); ctx.scale(sc, sc);
-    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(-540, -90, 1080, b.sub ? 170 : 130);
-    ctx.font = 'bold 110px ' + FONT; ctx.lineWidth = 10; ctx.strokeStyle = '#000'; ctx.strokeText(b.text, 0, 10);
-    ctx.fillStyle = b.color; ctx.fillText(b.text, 0, 10);
-    if (b.sub) { ctx.font = '36px ' + FONT; ctx.fillStyle = '#cfd6e6'; ctx.fillText(b.sub, 0, 62); }
+    hudBanner(b);
     ctx.restore();
   }
 }
@@ -2798,7 +2885,7 @@ function drawOverlay() {
    캔버스 하나에 그리고, 버튼은 그릴 때 UI.btns에 등록(나중에 그린 것이 위). 조작 버튼은 y 1300 아래, 정보는 위 */
 const UI = { btns: [], t: 0, toast: null, shakeT: 0, sheet: null, charTab: 'equip', bagFilter: 'all', sel: null, from: null, confirm: null, stageSel: null, preview: null };
 const SCREENS = { lobby: drawLobby, stage: drawStageSel, char: drawChar, bag: drawGear, gacha: drawGacha };
-function goScreen(n, from) { app = n; UI.sheet = null; UI.sel = null; UI.confirm = null; UI.from = from || null; UI.bulk = null; UI.hold = null; UI.pd = null; UI.charView = 'roster'; UI.charSel = SAVE.char; UI.cmpTab = 'stat'; UI.gridScroll = 0; if (n === 'stage') { const l = curStage(); UI.stageSel = l.id; UI.mapSel = l.mapId; } }
+function goScreen(n, from) { if (typeof STREET !== 'undefined') STREET.drop(); if (window.ROOFTILE) ROOFTILE.drop(); app = n; UI.sheet = null; UI.sel = null; UI.confirm = null; UI.from = from || null; UI.bulk = null; UI.hold = null; UI.pd = null; UI.charView = 'roster'; UI.charSel = SAVE.char; UI.cmpTab = 'stat'; UI.gridScroll = 0; if (n === 'stage') { const l = curStage(); UI.stageSel = l.id; UI.mapSel = l.mapId; } }
 function toast(t) { UI.toast = { text: t, t: 1.4 }; }
 function uiTap(p) {
   for (let i = UI.btns.length - 1; i >= 0; i--) { const b = UI.btns[i]; if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) { if (b.fn) { SFX.tick && SFX.tick(); b.fn(); } return b.id; } }
@@ -3891,13 +3978,7 @@ function drawCharDetail(c) {   // 상세(시안 art/ui_char_detail): 무대 + �
   }
 }
 /* ---------- 결과 ---------- */
-function autoNextId(cleared) { const st = G.stage; if (cleared) { const nx = nextStageId(); return nx && SAVE.cleared[nx] ? nx : st.id; } return st.n > 1 ? st.mapId + ':' + (st.n - 1) : st.id; }   // 깼으면 다음 칸을 이미 깼을 때만 넘어가고 아니면 반복, 쓰러지면 한 칸 앞
-function autoNext() {   // 자동 연속: 다음 칸을 이미 깼으면 넘어가고 아니면 지금 칸 반복(방치 사냥터). 쓰러지면 한 칸 앞으로
-  G.autoNext = true; const st = G.stage; if (!st.n) return; let id = st.id, msg = '';
-  if (app === 'clear') { const nx = nextStageId(); if (nx && SAVE.cleared[nx]) id = nx; }
-  else { if (st.n > 1) id = st.mapId + ':' + (st.n - 1); msg = 'AUTO · 쓰러져서 ' + stageInfo(id).code + '를 반복해요'; }
-  sortie(id); if (msg) toast(msg);
-}
+function autoNextId(cleared) { const st = G.stage; if (cleared) { const nx = nextStageId(); return nx && SAVE.cleared[nx] ? nx : st.id; } return st.id; }   // 깼으면 다음 칸을 이미 깼을 때만 넘어가고 아니면 반복, 지면 그 칸을 다시 시작
 function rewardLine(o) { return ['골드 +' + o.gold.toLocaleString(), o.steel && '강철 +' + o.steel, o.seal && '인장 +' + o.seal, o.dia && '다이아 +' + o.dia, o.ticket && '뽑기권 +1'].filter(Boolean).join(' · ') + (o.key === 'branchRich' ? '  · 보상 길' : ''); }
 function grantReward(st, first) {   // 결과 보상: progression.rewards 표 × G(N). 갈림길에서 왼쪽(b)을 고른 판 = 보상 길
   if (!st.N) return null;
@@ -3920,24 +4001,24 @@ function drawResult() {   // 출격 결과(현판 A안)
   UI.paint = true; UI.pbtn = pbOk(); const fail = RUN.end === 'fail' || (!RUN.end && app === 'over'), on = overT > 0.4, PI = PT.img;
   ctx.fillStyle = fail ? 'rgba(14,4,6,0.86)' : 'rgba(4,8,16,0.86)'; ctx.fillRect(0, 0, L.W, L.H);
   ppBox(40, 150, 1000, 2000) || uiBox(40, 150, 1000, 2000, '#1d1b24', '#4a4555');
-  const title = fail ? '쓰러짐' : RUN.end === 'quit' ? '출격 종료' : GD.map.endLabel, tim = PI[fail ? 'title_fail' : 'title_clear'];
+  const title = fail ? '패배' : RUN.end === 'quit' ? '전투 종료' : GD.map.endLabel, tim = PI[fail ? 'title_fail' : 'title_clear'];
   if (tim) { const w = 860, h = w * tim.naturalHeight / tim.naturalWidth, bot = 600; ctx.save(); smooth(tim); ctx.drawImage(tim, 110, bot - h, w, h); ctx.restore();   // 아래쪽을 맞춰 두 현판의 글자 칸을 같게
     uiText(title, 540, bot - 173 * w / tim.naturalWidth + 36, 104, fail ? '#d9d3d6' : '#ffe9a8', 'center', true, 700); }
   else { uiBox(40, 200, 1000, 300, fail ? 'rgba(58,20,20,0.9)' : 'rgba(31,58,44,0.9)', fail ? '#ff5a5a' : '#4ee06a', 0); uiText(title, 540, 395, 120, fail ? '#ff8a8a' : '#8ff0a6', 'center', true); }
   uiText('이번 출격에서 모은 재화', 540, 680, 32, '#e8c77a', 'center', true);
   const T = RUN.tot, cells = [['골드', T.gold, '#ffd24a'], ['강철', T.steel, '#b8c6e0'], ['인장', T.seal, '#ff9a7a'], ['다이아', T.dia, '#7fe0ff'], ['뽑기권', T.ticket, '#efedf2'], ['장비', T.gear, '#c9a0ff']].filter(([k, v]) => v || k === '골드' || k === '장비');
-  cells.forEach(([k, v, c], i) => uiText(k + ' ' + v.toLocaleString(), 540 + (i - (cells.length - 1) / 2) * (900 / cells.length), 755, cells.length > 4 ? 36 : 44, c, 'center', true, 900 / cells.length - 10));
+  hudCells(cells);
   uiText('처치 ' + RUN.kills + '   ·   최고 콤보 ' + RUN.maxCombo + '   ·   시간 ' + fmtTime(RUN.t) + '   ·   패링 ' + RUN.parry, 540, 820, 28, '#a8a2b2', 'center', true, 900);
   ctx.fillStyle = 'rgba(232,199,122,0.35)'; ctx.fillRect(90, 850, 900, 2);
   // 스테이지별 획득(깬 스테이지만, 같은 스테이지는 한 줄 + 횟수)
-  const LY = 875, LH = 800, P = 144, rows = RUN.rows; UI.scrollRect = { y: LY, h: LH }; UI.scrollMax = Math.max(0, rows.length * P - 16 - LH); UI.gridScroll = clamp(UI.gridScroll || 0, 0, UI.scrollMax);
+  const LY = 875, LH = 800, P = 144, rows = RUN.rows, R = hudCols(rows); UI.scrollRect = { y: LY, h: LH }; UI.scrollMax = Math.max(0, rows.length * P - 16 - LH); UI.gridScroll = clamp(UI.gridScroll || 0, 0, UI.scrollMax);
   if (!rows.length) uiText(fail ? '깬 스테이지가 없어 보상이 없어요' : '이번 출격에서 깬 스테이지가 없어요', 540, LY + 120, 32, '#8a8696', 'center', true, 860);
   ctx.save(); ctx.beginPath(); ctx.rect(60, LY - 4, 960, LH + 8); ctx.clip();
   rows.forEach((w, i) => { const y = LY + i * P - UI.gridScroll; if (y + P < LY || y > LY + LH) return;
     const ex = [w.seal && '인장 +' + w.seal, w.dia && '다이아 +' + w.dia, w.ticket && '뽑기권 +' + w.ticket].filter(Boolean).join(' · '), ty = y + (ex ? 60 : 76);   // 글자를 칸 세로 가운데로(둘째 줄이 있으면 두 줄 묶음 가운데)
     if (PI.result_row) withPaint(() => nine('result_row', 80, y, 920, 128)); else uiBox(80, y, 920, 128, '#1d1b24', '#4a4555', 14);
-    uiText(w.code + ' ' + w.name + (w.n > 1 ? '  ×' + w.n : ''), 112, ty, 32, '#efedf2', 'left', true, 400);
-    uiText('골드 ' + w.gold.toLocaleString(), 640, ty, 28, '#ffd24a', 'right', false, 200); uiText('강철 ' + w.steel, 800, ty, 28, '#b8c6e0', 'right', false, 150); uiText('장비 ' + w.gear, 960, ty, 28, '#c9a0ff', 'right', false, 140);
+    uiText(w.code + ' ' + w.name + (w.n > 1 ? '  ×' + w.n : ''), 112, ty, 32, '#efedf2', 'left', true, R[3] - 112);
+    hudRow(w, ty, R);
     if (ex) uiText(ex, 112, y + 100, 24, '#a8a2b2', 'left', false, 840); });
   ctx.restore();
   if (UI.scrollMax > 0) { const k = LH / (LH + UI.scrollMax), th = LH * k, ty = LY + (LH - th) * (UI.gridScroll / UI.scrollMax); ctx.fillStyle = 'rgba(232,199,122,0.7)'; roundRect(1004, ty, 8, th, 4); ctx.fill(); }   // 스크롤 막대
@@ -3948,6 +4029,61 @@ function drawResult() {   // 출격 결과(현판 A안)
   ctx.globalAlpha = 1;
 }
 /* ---------- 인게임 HUD · 일시정지 ---------- */
+// 배치와 값: art/ui_hud/spec.md 3절(오너 확정 2026-12-23). 부품 그림을 못 읽으면 같은 자리에 도형으로 그린다
+const HUD_GOLD = '#ffe9a8', HUD_INK = '#0b1220';
+function hudTop() {   // 바탕 띠: 남색 + 금색 선
+  const g = ctx.createLinearGradient(0, 0, 0, L.hudH); g.addColorStop(0, 'rgba(8,11,22,.86)'); g.addColorStop(1, 'rgba(14,19,34,.62)'); ctx.fillStyle = g; ctx.fillRect(0, 0, L.W, L.hudH);
+  ctx.fillStyle = '#b98a45'; ctx.fillRect(0, L.hudH - 4, L.W, 2); ctx.fillStyle = 'rgba(255,233,168,.35)'; ctx.fillRect(0, L.hudH - 2, L.W, 1);
+}
+function hudCombo() {   // 칸 530~900 안에서만 커진다(HP 틀 끝 510, AUTO 920)
+  const cx = 715, n = G.combo; if (!n) { uiText('0 COMBO', cx, 78, 34, 'rgba(255,255,255,.35)', 'center', true); return; }
+  const fs = 54 + Math.min(14, n / 4), hot = n >= 25; ctx.font = 'bold ' + fs + 'px ' + FONT; const a = ctx.measureText(n).width; ctx.font = 'bold 32px ' + FONT; const b = ctx.measureText('COMBO').width, x = cx - (a + 14 + b) / 2;
+  uiTextO('' + n, x, 78, fs, hot ? '#ffd24a' : '#fff', 'left', 8, HUD_INK); uiTextO('COMBO', x + a + 14, 78, 32, hot ? HUD_GOLD : '#d8e0ee', 'left', 7, HUD_INK);
+  if (PT.img.hud_track) withPaint(() => nine('hud_track', 565, 94, 300, 22)); else { ctx.fillStyle = 'rgba(255,255,255,0.18)'; roundRect(567, 96, 296, 18, 9); ctx.fill(); }
+  const k = clamp(G.comboT / CONFIG.combo.resetTime, 0, 1); ctx.fillStyle = '#ffd24a'; roundRect(567, 96, Math.max(18, 296 * k), 18, 9); ctx.fill();
+}
+function hudPlace(name, left) {   // 구역 이름과 남은 거리 판(진행 막대는 HP 아래 파란 막대 하나). 이름이 길면 판이 넓어진다
+  const t = name + '  ·  남은 ' + left + 'm'; ctx.font = 'bold 28px ' + FONT; const w = clamp(Math.round(ctx.measureText(t).width) + 70, 440, 640), y = L.hudH + 12;
+  if (PT.img.btn_small_navy) withPaint(() => nine('btn_small_navy', 540 - w / 2, y, w, 62)); else { ctx.fillStyle = 'rgba(8,11,22,.7)'; roundRect(540 - w / 2, y, w, 62, 16); ctx.fill(); }
+  uiText(t, 540, L.hudH + 53, 28, '#e8d49a', 'center', true, w - 50);
+}
+const HUD_BAND = {};
+function hudBanner(b) {   // 알림 띠: (0,0) = 화면 540,640. 궁수의 공격 예고(느낌표 y 약 650)를 가리지 않게 205 위에 그린다
+  const w = 900, h = b.sub ? 190 : 150, y = -h / 2 - 5; ctx.translate(0, -205);
+  if (!HUD_BAND[h] && PT.img.toast_pill) { const c = HUD_BAND[h] = document.createElement('canvas'), g = c.getContext('2d'); c.width = w; c.height = h; withPaint(() => nineTo(g, 'toast_pill', 0, 0, w, h));   // 테두리는 그대로, 판 안쪽만 50% 비치게. 높이마다 한 번만 만든다
+    g.globalCompositeOperation = 'destination-out'; g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); if (g.roundRect) g.roundRect(14, 14, w - 28, h - 28, 34); else g.rect(14, 14, w - 28, h - 28); g.fill(); }
+  if (HUD_BAND[h]) ctx.drawImage(HUD_BAND[h], -w / 2, y); else { ctx.fillStyle = 'rgba(0,0,0,0.5)'; roundRect(-w / 2, y, w, h, 34); ctx.fill(); }
+  uiTextO(b.text, 0, b.sub ? 4 : 28, 92, b.color, 'center', 12, HUD_INK); if (b.sub) uiText(b.sub, 0, 60, 34, '#e8edf6', 'center', true, 760);
+}
+function hudBoss(e, w, y) {   // 대장·보스 머리 위: HP와 같은 틀(대장 주황, 보스 분홍). 화면 끝에서 10 안쪽에 머문다
+  const W = Math.max(300, w), x = clamp(e.x - W / 2, 10, L.W - 10 - W), k = clamp(e.hp / e.maxHp, 0, 1), c = e.kind === 'boss' ? ['#ff9af6', '#d022c4'] : ['#ffd08a', '#d9801c']; y -= 14;
+  if (PT.img.hud_hp_frame) withPaint(() => nine('hud_hp_frame', x, y, W, 44)); else { ctx.fillStyle = 'rgba(0,0,0,0.65)'; roundRect(x + 10, y + 6, W - 20, 32, 10); ctx.fill(); }
+  if (k > 0) { ctx.save(); ctx.beginPath(); ctx.rect(x + 14, y + 10, (W - 28) * k, 24); ctx.clip(); const g = ctx.createLinearGradient(0, y + 10, 0, y + 34); g.addColorStop(0, c[0]); g.addColorStop(1, c[1]); ctx.fillStyle = g; roundRect(x + 14, y + 10, W - 28, 24, 8); ctx.fill(); ctx.restore(); }
+  uiTextO(e.name || '', x + W / 2, y - 12, 36, '#fff', 'center', 8, HUD_INK);
+}
+const HUD_CUR = { 골드: 'cur_gold', 강철: 'cur_steel', 인장: 'cur_seal', 다이아: 'cur_diamond', 뽑기권: 'tab_gacha', 장비: 'tab_gear' };
+const hudCur = (k, v, name) => (name || !PT.img[HUD_CUR[k]] ? k + ' ' : '') + v;   // 그림이 없으면 이름을 붙여 무엇인지 알게 한다
+function hudIcon(k, t, c, x, y, ih, fs) { const im = PT.img[HUD_CUR[k]]; if (im) maPic(im, x + ih / 2, y - ih * .5 - fs * .35, ih, ih); uiText(t, x + ih + 8, y, fs, c, 'left', true); }   // x = 왼쪽 끝
+function hudCells(cells) {   // 합계 줄: 글자 길이를 재서 빈틈을 똑같이 나눈다. 24보다 좁아지면 그림과 글자를 함께 줄인다. 5종 이상이면 이름을 뺀다
+  const n = cells.length, many = n > 4, ts = cells.map(([k, v]) => hudCur(k, v.toLocaleString(), !many)); let ih = many ? 50 : 62, fs = many ? 34 : 42, w, sum;
+  for (;; fs -= 1, ih -= 1.4) { ctx.font = 'bold ' + fs + 'px ' + FONT; w = ts.map(t => ih + 8 + ctx.measureText(t).width); sum = w.reduce((a, b) => a + b, 0); if (sum + 24 * (n - 1) <= 900 || fs <= 22) break; }
+  const gap = Math.min(110, (900 - sum) / Math.max(1, n - 1)); let x = 540 - (sum + gap * (n - 1)) / 2;
+  cells.forEach(([k, , c], i) => { hudIcon(k, ts[i], c, x, 755, ih, fs); x += w[i] + gap; });
+}
+const hudVals = w => [['골드', w.gold.toLocaleString(), '#ffd24a'], ['강철', w.steel, '#b8c6e0'], ['장비', w.gear, '#c9a0ff']];
+function hudCols(rows) {   // 스테이지별 줄의 세 칸 오른쪽 끝(기본 696·836·956). 숫자가 길면 가장 긴 줄에 맞춰 왼쪽 칸을 밀어 칸 사이를 24 넘게 띄운다. [골드, 강철, 장비, 이름 칸 끝]
+  ctx.font = 'bold 28px ' + FONT; const W = [0, 0, 0]; for (const w of rows) hudVals(w).forEach(([k, v], i) => { W[i] = Math.max(W[i], 46 + ctx.measureText(hudCur(k, v)).width); });
+  const e = 956, s = Math.min(836, e - W[2] - 24), g = Math.min(696, s - W[1] - 24); return [g, s, e, Math.min(512, g - W[0] - 24)];
+}
+function hudRow(w, ty, R) {   // 스테이지별 줄: 세 칸의 오른쪽 끝을 맞춘다
+  for (const [i, [k, v, c]] of hudVals(w).entries()) { const r = R[i]; const t = hudCur(k, v); ctx.font = 'bold 28px ' + FONT; hudIcon(k, t, c, r - 46 - ctx.measureText(t).width, ty, 38, 28); }
+}
+function hudPauseTop() {   // 판 + 제목 판 + 전투 정보
+  if (waiting(PT.rec.panel_popup) || !ppBox(24, 1060, 1032, 1064)) { ctx.fillStyle = '#141a2c'; roundRect(24, 1060, 1032, 1064, 24); ctx.fill(); ctx.strokeStyle = '#b98a45'; ctx.lineWidth = 4; roundRect(26, 1062, 1028, 1060, 22); ctx.stroke(); }   // 판 그림이 아직이면 기다리지 않고(버튼이 준비 화면에 덮이지 않게) 단순한 판으로
+  withPaint(() => nine('btn_small_navy', 270, 1104, 540, 130)); uiText('일시정지', 540, 1194, 70, HUD_GOLD, 'center', true);
+  [[G.stage ? G.stage.name : '', '스테이지'], [fmtTime(G.t), '시간'], ['' + G.kills, '처치']].forEach(([v, k], i) => { const x = [280, 620, 860][i], mw = i ? 220 : 400; let fs = 44; for (; fs > 30; fs--) { ctx.font = 'bold ' + fs + 'px ' + FONT; if (ctx.measureText(v).width <= mw) break; } uiText(k, x, 1310, 30, '#a9b4cc', 'center', true); uiText(v, x, 1372, fs, '#fff', 'center', true, mw); });
+  ctx.fillStyle = 'rgba(232,199,122,.35)'; ctx.fillRect(80, 1430, 920, 2);
+}
 const HUD_BTN = { pause: { x: 20, y: 15, w: 130, h: 110 }, auto: { x: 920, y: 15, w: 140, h: 110 } };
 function hudAutoVisible() { return !!(G.stage && SAVE.cleared[G.stage.id]); }
 function hudTap(p) {
@@ -3957,7 +4093,7 @@ function hudTap(p) {
 }
 function pauseGame() { if (G.input.state !== 'IDLE') inputUp(G.input.x || 540, G.input.y || 1950, performance.now(), true); app = 'pause'; UI.confirm = null; }
 function drawHUD2() {
-  ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, L.W, L.hudH); ctx.fillStyle = '#333'; ctx.fillRect(0, L.hudH - 2, L.W, 2);
+  hudTop();
   const B = HUD_BTN.pause, PI = PT.img;
   if (PI.hud_btn_pause) { ctx.save(); smooth(PI.hud_btn_pause); ctx.drawImage(PI.hud_btn_pause, 28, 12, 114, 114); ctx.restore(); }   // 입력 구역(HUD_BTN)은 그대로
   else { uiBox(B.x, B.y, B.w, B.h, '#2f2b3a', '#6a6478', 20); ctx.fillStyle = '#efedf2'; ctx.fillRect(B.x + 45, B.y + 32, 12, 46); ctx.fillRect(B.x + 73, B.y + 32, 12, 46); }
@@ -3972,19 +4108,14 @@ function drawHUD2() {
   uiText('HP ' + Math.ceil(G.hp), 184, 58, 28, '#fff', 'left', true);
   const pk = G.cam && PATH.len ? clamp(G.cam.s / PATH.len, 0, 1) : 0;   // 스테이지 진행(끝점까지)
   if (PI.hud_track) withPaint(() => nine('hud_track', 168, 82, 334, 22)); else { ctx.fillStyle = 'rgba(255,255,255,0.18)'; roundRect(170, 84, 330, 18, 9); ctx.fill(); } ctx.fillStyle = '#7fd8ff'; roundRect(170, 84, Math.max(18, 330 * pk), 18, 9); ctx.fill();
-  uiText('W' + Math.max(1, G.waveIdx + 1) + ' · ' + fmtTime(G.t), 170, 130, 24, '#a8a2b2', 'left');
-  if (G.combo > 0) {
-    const k = G.comboT / CONFIG.combo.resetTime;
-    uiText(G.combo + ' COMBO', 650, 82, 44 + Math.min(20, G.combo / 2), G.combo >= 25 ? '#ffd24a' : '#fff', 'center', true, 360);
-    ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(540, 100, 220, 8); ctx.fillStyle = '#ffd24a'; ctx.fillRect(540, 100, 220 * k, 8);
-  } else uiText('0 COMBO', 650, 82, 38, 'rgba(255,255,255,0.35)', 'center', true);
+  uiText(Math.max(1, G.waveNo) + '장 · ' + fmtTime(G.t), 170, 130, 24, '#a8a2b2', 'left');
+  hudCombo();
   if (hudAutoVisible()) { const A = HUD_BTN.auto, on = !!G.autoSkill; if (pbOk()) withPaint(() => nine(on ? 'btn_teal' : 'btn_small_navy', A.x, A.y, A.w, A.h)); else uiBox(A.x, A.y, A.w, A.h, on ? '#1f3a2c' : '#2f2b3a', on ? '#4ee06a' : '#6a6478', 20); uiText('AUTO', A.x + A.w / 2, A.y + 52, 32, on ? '#8ff0a6' : '#a8a2b2', 'center', true); uiText(on ? 'ON' : 'OFF', A.x + A.w / 2, A.y + 92, 26, on ? '#8ff0a6' : '#77727f', 'center', true); }
 }
 function drawPause() {
   UI.paint = true; UI.pbtn = pbOk();
   ctx.fillStyle = 'rgba(8,8,14,0.78)'; ctx.fillRect(0, 0, L.W, L.H);
-  uiText('일시정지', 540, 700, 110, '#efedf2', 'center', true);
-  uiText((G.stage ? G.stage.name : '') + ' · ' + fmtTime(G.t) + ' · 처치 ' + G.kills, 540, 800, 38, '#a8a2b2');
+  hudPauseTop();
   { const LV = (GD.camKick && GD.camKick.levels) || [1, 0.5, 0], cur = SAVE.camFx ?? 1, nm = v => v >= 1 ? '100%' : v > 0 ? Math.round(v * 100) + '%' : '끔';
     uiBtn('camFx', 60, 1530, 960, 140, '타격 카메라 연출  ' + nm(cur), 'sub', () => { SAVE.camFx = LV[(LV.indexOf(cur) + 1) % LV.length]; writeSave(); kickReset(); }); }
   uiBtn('resume', 60, 1700, 960, 200, '계속', 'main', () => { app = 'play'; });
@@ -4088,7 +4219,7 @@ function render() {
   if (app === 'title') { PREP.draw = PREP.on = false; if (PREP.need.length) uiBg(null, '-'); }   // 타이틀은 바로 띄우고, 뒤 전투 장면은 그림이 다 오면 보임
   drawOverlay(); if (PREP.G === G) PREP.need.length = 0;   // 이미 시작한 전투의 배경은 일시정지·결과 화면을 막지 않음
   if (app === 'pause') drawPause(); else if (app === 'over' || app === 'clear') drawResult();
-  drawToast(); if (app === 'play') PT.img.toast_pill;   // 전투 중 처음 뜰 알림 칸도 시작 전에 준비
+  drawToast(); if (app === 'play') { PT.img.toast_pill; PT.img.panel_popup; }   // 전투 중 처음 뜰 알림 칸과 일시정지 판도 시작 전에 준비
   if (app !== 'title') prepCheck();
   if (debug) drawDebug();
   ctx.restore();

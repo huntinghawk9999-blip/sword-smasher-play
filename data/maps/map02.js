@@ -20,5 +20,32 @@
   ],
   escort: 4, escortAdd: 3,
   boss: { type: 'grunt', name: '성하의 무장', escort: 6 },   // 외형·전용 패턴은 아트 방향 확정 뒤
-  overrides: { 1: { tutorial: true } }
+  // 45·68·70·83·88·90·97칸: 적 구성 조정(오너 확정 2026-12-23, docs/handoff/plans/castle-town-enemies.md 3장). 바뀐 값은 줄 끝에 적는다
+  overrides: {
+    1: { tutorial: true },
+    45: { waves: [
+      { at: 300, spawns: [{ type: 'shield', count: 2, interval: 1, from: 'ahead', dirs: ['h', 'v'] }, { type: 'grunt', count: 7, interval: 0.5, from: 'ahead', delay: 4 }] },   // 졸개 1.2초 → 4초 뒤
+      { at: 1100, spawns: [{ type: 'shield', count: 3, interval: 1.2, from: 'ahead', dirs: ['h', 'v', 'd'] }] }] },
+    68: { waves: [   // 러너 10·7·6 → 6·4·3
+      { at: 300, spawns: [{ type: 'runner', count: 6, interval: 0.45, from: 'sides' }] },
+      { at: 1100, spawns: [{ type: 'archer', count: 1, interval: 1, from: 'ahead' }, { type: 'runner', count: 4, interval: 0.45, from: 'sides', delay: 1 }] },
+      { at: 1900, spawns: [{ type: 'grunt', count: 7, interval: 0.5, from: 'ahead' }, { type: 'runner', count: 3, interval: 0.45, from: 'sides', delay: 1 }] }] },
+    70: { waves: [
+      { at: 300, spawns: [{ type: 'archer', count: 1, interval: 1, from: 'ahead' }, { type: 'runner', count: 4, interval: 0.45, from: 'sides', delay: 1 }] },   // 러너 7 → 4
+      { at: 2020, spawns: [{ type: 'shield', count: 1, interval: 1, from: 'ahead', kind: 'midboss', name: '방패 대장', dirs: ['h', 'v', 'd'] }, { type: 'grunt', count: 7, interval: 0.5, from: 'sides', delay: 1.5 }] }] },
+    83: { waves: [
+      { at: 500, spawns: [{ type: 'grunt', count: 8, interval: 0.5, from: 'ahead' }, { type: 'runner', count: 7, interval: 0.45, from: 'sides', delay: 2.5 }] },   // 러너 1초 → 2.5초 뒤
+      { at: 1420, branch: 'a', spawns: [{ type: 'grunt', count: 16, interval: 0.4 }] },
+      { at: 1420, branch: 'b', spawns: [{ type: 'runner', count: 11, interval: 0.45, from: 'sides' }, { type: 'grunt', count: 1, interval: 1.2, from: 'ahead', delay: 1, kind: 'elite', dirs: ['h', 'v', 'd'] }] }] },
+    88: { enemies: ['archer', 'grunt', 'runner'], waves: [
+      { at: 300, spawns: [{ type: 'archer', count: 2, interval: 1.5, from: 'ahead' }, { type: 'grunt', count: 8, interval: 0.5, from: 'ahead', delay: 1 }] },   // 궁수 1·러너 8 → 궁수 2·졸개 8
+      { at: 1970, spawns: [{ type: 'archer', count: 1, interval: 1, from: 'ahead' }, { type: 'runner', count: 8, interval: 0.45, from: 'sides', delay: 1 }] }] },
+    90: { enemies: ['runner', 'grunt'], waves: [
+      { at: 300, spawns: [{ type: 'runner', count: 4, interval: 0.45, from: 'sides', delay: 1 }] },   // 궁수 1·러너 8 → 러너 4
+      { at: 1920, spawns: [{ type: 'grunt', count: 1, interval: 1, from: 'ahead', kind: 'midboss', name: '졸개 대장', dirs: ['h', 'v', 'd'] }, { type: 'grunt', count: 7, interval: 0.5, from: 'sides', delay: 1.5 }] }] },
+    97: { waves: [
+      { at: 500, spawns: [{ type: 'shield', count: 3, interval: 1.2, from: 'ahead', dirs: ['h', 'v', 'd'] }] },   // 방패병 4 → 3
+      { at: 1420, branch: 'a', spawns: [{ type: 'grunt', count: 16, interval: 0.4 }] },
+      { at: 1420, branch: 'b', spawns: [{ type: 'grunt', count: 16, interval: 0.4 }, { type: 'runner', count: 2, interval: 1.2, from: 'ahead', delay: 1, kind: 'elite', dirs: ['h', 'v', 'd'] }] }] }
+  }
 };
