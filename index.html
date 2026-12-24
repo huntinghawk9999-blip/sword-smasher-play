@@ -15,9 +15,9 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<script src="data/asset-ver.js?v=c22c5d1c"></script>
-<script src="data/gameplay.js?v=04db4d51"></script>
-<script src="data/progression.js?v=792d9b5b"></script>
+<script src="data/asset-ver.js?v=8901103b"></script>
+<script src="data/gameplay.js?v=587aa504"></script>
+<script src="data/progression.js?v=aa218474"></script>
 <script src="data/segments.js?v=78255d99"></script>
 <script src="data/maps/index.js?v=d7645d22"></script>
 <script src="data/gacha.js?v=55e31bdd"></script>
@@ -30,7 +30,7 @@
 <script src="data/street-map02-canal.js?v=155094b0"></script>
 <script src="data/street-map02-yukaku.js?v=6a26c7f7"></script>
 <script>if (/^(canal|yukaku)(,|$)/.test(new URLSearchParams(location.search).get('skin') || '')) document.write('<script src="data/street-map02-b-canal.js?v=1bdedf30"><\/script><script src="data/street-map02-b-yukaku.js?v=7d98f627"><\/script>');   // 26~75칸 새 거리: 시험용 주소(?skin=canal,yukaku)에서만 읽는다</script>
-<script>if (/(^|,)forest(,|$)/.test(new URLSearchParams(location.search).get('skin') || '')) document.write('<script src="data/forest.js?v=69e7734e"><\/script><script src="data/street-map01-b-f_bamboo.js?v=9686e283"><\/script><script src="data/street-map01-b-f_cedar.js?v=882e8213"><\/script><script src="data/street-map01-b-f_stream.js?v=2cccc420"><\/script><script src="data/street-map01-b-f_deep.js?v=74d05370"><\/script>');   // 101~200칸 숲: 시험용 주소(?skin=forest)에서만 읽는다</script>
+<script>window.FOREST = !!(window.GAME_DATA || {}).street && !/(^|,)old(,|$)/.test(new URLSearchParams(location.search).get('skin') || ''); if (FOREST) document.write('<script src="data/forest.js?v=836c9764"><\/script><script src="data/street-map01-b-f_bamboo.js?v=e75a9f7e"><\/script><script src="data/street-map01-b-f_cedar.js?v=09b7c0c6"><\/script><script src="data/street-map01-b-f_stream.js?v=0e8c66e7"><\/script><script src="data/street-map01-b-f_deep.js?v=1ff996ed"><\/script>');   // 101~200칸 숲: 늘 켠다. ?skin=old이거나 거리 자료를 못 읽었으면 읽지 않아 옛 산길 그림으로 보인다(저장은 평소대로)</script>
 <script src="js/street.js?v=1cdf70ea"></script>
 <script>if (new URLSearchParams(location.search).get('tiletest') === '1') document.write('<script src="js/tileTest.js?v=aff63442"><\/script>');   // 기와지붕·나무다리 시험 구간</script>
 <script>
@@ -355,10 +355,12 @@ function animPick(who, act, ang) {   // 바라보는 각도 → { a(시트), fli
 }
 
 /* ============================== 오디오 (Web Audio 합성) ============================== */
+const PS = { on: false, t: 0, idle: 0, card: null, grab: null, knob: 0 };   // 절전 상태(아래 '절전' 참고)
 let AC = null, master = null, noiseBuf = null;
 const sfxLast = {}, voiceEnds = [], sfxLog = [];
 const jit = () => 1 + (Math.random() * 2 - 1) * GD.feel.audio.pitchJitter;   // 피치 흔들기 ±4%
 function ensureAudio() {
+  if (PS.on) return;   // 절전 중에는 소리를 켜지 않는다
   try {
     if (!AC) {
       const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
@@ -460,7 +462,7 @@ const SFX = {
     oscSrc('sine', 300, 900, t, 0.3).connect(envGain(t, 0.02, 0.15, 0.32));
   }
 };
-function vib(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+function vib(p) { if (PS.on) return; try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
 
 /* ============================== 게임 상태 ============================== */
 let app = 'title';      // title | lobby | stage | char | bag | play | pause | over | clear
@@ -475,7 +477,7 @@ let whiteFrames = 0;
 
 function newGame(id) {
   G = {
-    t: 0, hp: CONFIG.player.maxHp, invuln: 0, kills: 0, combo: 0, comboT: 0, maxCombo: 0, nextHeal: CONFIG.combo.healEvery,
+    t: 0, hp: CONFIG.player.maxHp, invuln: 0, blink: 0, kills: 0, combo: 0, comboT: 0, maxCombo: 0, nextHeal: CONFIG.combo.healEvery,
     milestoneIdx: 0, enemies: [], wave: null, waveIdx: -1, waveNo: 0, breakT: 0, belt: CONFIG.belt.base, beltScroll: 0,
     hitstop: 0, shakeAmp: 0, shakeT: 0, redFlash: 0, slowT: 0, spinCd: 0, swingT: 0,
     trails: [], parts: [], halves: [], texts: [], fx: [], banner: null, bounceToasts: 0, dmgNums: 0, hurtQ: [],
@@ -1065,7 +1067,7 @@ function stepHitbox(H) {   // 히트박스 안 적 전부 타격(스윙당 hits�
     const pw = hitOne(e, H.sk, H.W, H.m, H.cut, res, G.pl, H.auto); H.power = H.power || pw;
     H.hits++; if (!H.ids.includes(e.id)) H.ids.push(e.id);
   }
-  for (const a of G.proj) if (!a.dead && !a.reflected && a.cutBySkill && hitIn(H, a)) { a.dead = true; if (G.parry.pending && G.parry.pending.arrow === a) G.parry.pending = null; sparks(a.x, a.y, 8); emit('arrow:cut', a.id); }   // 스킬로 화살 베어냄
+  for (const a of G.proj) if (!a.dead && !a.reflected && !a.held && a.cutBySkill && hitIn(H, a)) { a.dead = true; if (G.parry.pending && G.parry.pending.arrow === a) G.parry.pending = null; sparks(a.x, a.y, 8); emit('arrow:cut', a.id); }   // 스킬로 화살 베어냄
   if (res.length) {
     feedback(res, Math.max(H.sk.hitstop, H.m.gr.hitstop), H.m.grade === 'S'); addShake(GD.combat.hitShake);
     if (!H.anyHit) { H.anyHit = true; SFX.whoosh(H.m.gi); }
@@ -1305,8 +1307,9 @@ function roomy(q) {   // 스킨 칸: 자리를 정하고 늦게 나오는 사이
   if (best) { q.x = best.x; q.y = best.y; }
 }
 function enemyAtk(e) { const A = GD.enemyAttack; return e.atkCfg || (e.atkCfg = Object.assign({}, A.default, A[e.type] || {})); }
+const frames = t => Math.round(t * 1200) / 1200;   // 더해 온 시간을 장(1/60초)에 맞춤: 30번 더하면 꼭 30장(느려짐 0.4·0.5배도 나누어떨어짐)
 function updateEnemyAtk(e, EA, d, reach, dt) {   // idle → windup(예고) → active(판정) → recover(후딜) → idle(cooldown)
-  const k = e.atk; k.t += dt; if (k.cd > 0) k.cd -= dt;
+  const k = e.atk; k.t = frames(k.t + dt); if (k.cd > 0) k.cd = frames(k.cd - dt);
   const busy = e.stun > 0 || (e.kb > 1 && e.kind !== 'boss') || e.z > 0;   // 보스는 밀려도 예고가 안 끊김(넉백 저항)
   if (EA.kind === 'projectile') { updateArcher(e, EA, k, d, reach, busy); return; }
   if (EA.kind === 'slam') { updateSlam(e, EA, k, d, reach); return; }
@@ -1351,17 +1354,23 @@ function updateArcher(e, EA, k, d, reach, busy) {   // idle → windup(조준선
     }
   } else if (k.st === 'recover' && k.t >= EA.recover - 1e-9) { k.st = 'idle'; k.t = 0; k.cd = EA.cooldown; if (e.kind === 'boss') bossNext(e); }
 }
+function arrowHit(a) { a.dead = true; a.held = false; if (G.invuln <= 0) { G.lastEnemyHit = { id: a.from.id, type: 'arrow', dmg: a.dmg, t: G.t }; hurt(a.dmg); } }
+function arrowLeft(a) { const P = G.pl; return a.held ? -a.touch : Math.max(0, Math.hypot(a.x - P.x, a.y - P.y) - a.r - GD.combat.playerRadius) / Math.hypot(a.vx, a.vy); }   // 화살이 몸에 닿기까지 남은 초(닿은 뒤에는 음수)
+function arrowOn(a) {   // 이대로 가면 맞을 화살인가(대장 화살 3발의 양옆처럼 비껴갈 화살은 하얘지지도 패링되지도 않음)
+  if (a.dead || a.reflected) return false; if (a.held) return true;
+  const dx = G.pl.x - a.x, dy = G.pl.y - a.y; return dx * a.vx + dy * a.vy > 0 && Math.abs(dx * a.vy - dy * a.vx) / Math.hypot(a.vx, a.vy) <= a.r + GD.combat.playerRadius;
+}
+const arrowWhite = a => arrowOn(a) && arrowLeft(a) <= GD.projectiles.arrowFlash + 1e-6;   // 맞기 직전의 화살: 지금 누르면 패링
 function updateProj(dt) {   // 화살: 캐릭터 몸에 닿으면 피해(패링 대기 중이면 보류), 반사 화살은 적을 맞힘
   const pr = GD.combat.playerRadius, P = G.pl;
   for (const a of G.proj) {
-    if (a.dead || a.held) continue;
+    if (a.dead) continue;
+    if (a.held) { a.touch = frames(a.touch + dt); if (a.touch >= GD.projectiles.arrowHold - 1e-9 && !(G.parry.pending && G.parry.pending.arrow === a)) arrowHit(a); if (app !== 'play') return; continue; }   // 닿은 뒤 잠깐은 아직 패링할 수 있음. 누르는 중이면 결과가 정해질 때까지 기다림
     a.x += a.vx * dt; a.y += a.vy * dt; a.life -= dt;
     if (a.life <= 0 || a.x < -200 || a.x > L.W + 200 || a.y < -300 || a.y > L.battleBottom + 200) { a.dead = true; continue; }
     if (!a.reflected) {
       if (Math.hypot(a.x - P.x, a.y - P.y) <= a.r + pr) {
-        const pp = G.parry.pending;
-        if (pp && pp.arrow === a && G.invuln <= 0) { a.held = true; pp.held += a.dmg; continue; }   // 패링 판정 대기 중: 그 자리에서 보류
-        a.dead = true; if (G.invuln <= 0) { G.lastEnemyHit = { id: a.from.id, type: 'arrow', dmg: a.dmg, t: G.t }; hurt(a.dmg); }
+        if (G.invuln > 0) a.dead = true; else { a.held = true; a.touch = 0; }
       }
     } else {
       for (const e of G.enemies) {
@@ -1386,38 +1395,40 @@ function parryCands(pt) {   // 누른 시각 pt에 창 안인 공격들: { e | a
     if (e.dead) continue; const k = e.atk, EA = enemyAtk(e);
     if (EA.kind === 'projectile' || EA.kind === 'slam' || (k.st !== 'windup' && k.st !== 'active')) continue;   // 내려찍기는 패링 불가
     const as = k.st === 'windup' ? G.t + (EA.windup - k.t) : G.t - k.t, ae = as + EA.active, rel = (pt - as) * 1000;
-    if (rel < -PC.pre * mul || pt > ae) continue;
-    out.push({ e, ang: Math.atan2(e.y - P.y, e.x - P.x), perfect: rel >= -PC.perfectPre * mul && rel <= PC.perfectPost * mul, dist: Math.hypot(e.x - P.x, e.y - P.y) });
+    if (rel < -PC.pre * mul - 1e-6 || pt > ae) continue;
+    out.push({ e, left: ae - G.t, ang: Math.atan2(e.y - P.y, e.x - P.x), perfect: rel >= -PC.perfectPre * mul - 1e-6 && rel <= PC.perfectPost * mul + 1e-6, dist: Math.hypot(e.x - P.x, e.y - P.y) });
   }
   for (const a of G.proj) {
-    if (a.dead || a.reflected) continue;
-    const d = Math.hypot(a.x - P.x, a.y - P.y), sp = Math.hypot(a.vx, a.vy), ti = a.held ? G.t : G.t + Math.max(0, d - a.r - GD.combat.playerRadius) / sp, rel = (ti - pt) * 1000;
-    if (rel < 0 && !a.held) continue;
-    if (rel > IP.arrowPre * mul) continue;
-    out.push({ arrow: a, e: a.from, ang: Math.atan2(a.y - P.y, a.x - P.x), perfect: rel <= IP.arrowPerfect * mul, dist: d });
+    if (!arrowOn(a)) continue;
+    const d = Math.hypot(a.x - P.x, a.y - P.y), ti = G.t + arrowLeft(a), rel = (ti - pt) * 1000, hold = GD.projectiles.arrowHold;
+    if (rel < -hold * 1000 || rel > IP.arrowPre * mul + 1e-6) continue;
+    out.push({ arrow: a, left: ti + hold - G.t, e: a.from, ang: Math.atan2(a.y - P.y, a.x - P.x), perfect: rel <= IP.arrowPerfect * mul + 1e-6, dist: d });
   }
   return out;
 }
 function telegraphing() {   // 지금 날 노리는 공격 예고가 있나(헛패링 판정용)
-  return G.enemies.some(e => !e.dead && (e.atk.st === 'windup' || e.atk.st === 'active')) || G.proj.some(a => !a.dead && !a.reflected);
+  return G.enemies.some(e => !e.dead && (e.atk.st === 'windup' || e.atk.st === 'active')) || G.proj.some(arrowOn);
 }
-function parryPress(x, y) {
-  const Q = G.parry, IP = GD.input.parry; Q.press = { t: G.t, x, y }; Q.pending = null;
+function pressAt(t) {   // 누른 시각(밀리초)을 게임 시각으로: 마지막 계산 뒤로 흐른 만큼 더함. 멈춤이 남았으면 그만큼 빼고, 느려짐이면 배율을 곱함
+  let d = clamp((t - lastT) / 1000 + acc, -0.1, 0.1); if (d > 0) d = Math.max(0, d - G.hitstop / 1000) * (G.slowT > 0 ? G.slowScale || CONFIG.waves.clearSlowScale : 1); return G.t + d;
+}
+function parryPress(x, y, t) {   // t: 터치가 생긴 시각(밀리초)
+  const Q = G.parry, IP = GD.input.parry; Q.press = { t, x, y }; Q.pending = null;
   if (Q.lock > 0) return;
-  const pt = G.t - IP.latencyMs / 1000, cands = parryCands(pt); if (!cands.length) return;
+  const pt = pressAt(t) - IP.latencyMs / 1000, cands = parryCands(pt); if (!cands.length) return;
   const PCn = padCenter(), R = L.padRect, ox = x - PCn.x, oy = y - PCn.y, relR = Math.hypot(ox, oy) / Math.min((R.x1 - R.x0) / 2, (R.y1 - R.y0 - 10) / 2);
   let best = null;
   if (relR < GD.input.cast.deadzone) { best = cands.reduce((a, b) => a.dist <= b.dist ? a : b); best = Object.assign({}, best, { perfect: false }); }   // 흰 점 근처: 방향 없이 가장 가까운 공격, 퍼펙트 불가
   else {
     const ta = Math.atan2(oy, ox), df = c => { let v = Math.abs(c.ang - ta) % (Math.PI * 2); return v > Math.PI ? Math.PI * 2 - v : v; };
-    best = cands.reduce((a, b) => df(a) <= df(b) ? a : b);
+    best = cands.reduce((a, b) => { const v = df(a) - df(b); return Math.abs(v) < 1e-6 ? (a.left <= b.left ? a : b) : v < 0 ? a : b; });   // 각도가 같으면 먼저 맞을 공격
     if (df(best) * 180 / Math.PI > parryCfg().dirTol) best = null;   // 방향 불일치 → 탭으로 끝나면 헛패링
   }
-  if (best) Q.pending = Object.assign(best, { pressT: G.t, held: 0 });
+  if (best) Q.pending = Object.assign(best, { held: 0 });
 }
-function parryRelease(x, y) {   // 탭으로 끝났을 때만 패링/헛패링
+function parryRelease(x, y, t) {   // 탭으로 끝났을 때만 패링/헛패링
   const Q = G.parry, T = GD.input.tap; if (!Q.press) return;
-  const tap = G.t - Q.press.t <= T.maxMs / 1000 + 1e-9 && Math.hypot(x - Q.press.x, y - Q.press.y) <= T.maxMove;
+  const tap = t - Q.press.t <= T.maxMs + 1e-6 && Math.hypot(x - Q.press.x, y - Q.press.y) <= T.maxMove;
   Q.press = null;
   if (!tap) { parryExpire(); return; }
   if (Q.pending) { parrySuccess(Q.pending); Q.pending = null; return; }
@@ -1425,8 +1436,8 @@ function parryRelease(x, y) {   // 탭으로 끝났을 때만 패링/헛패링
 }
 function parryExpire() {   // 제스처·홀드로 이어짐: 보류한 피해 그대로 적용
   const Q = G.parry, p = Q.pending; Q.press = null; if (!p) return; Q.pending = null;   // 탭이 아님: 이 터치로는 헛패링도 없음
-  if (p.arrow && p.arrow.held) { p.arrow.dead = true; p.arrow.held = false; }
-  if (p.held > 0 && G.invuln <= 0) { G.lastEnemyHit = { id: p.e ? p.e.id : 0, type: p.arrow ? 'arrow' : p.e.type, dmg: p.held, t: G.t }; hurt(p.held); }
+  if (p.arrow) { if (p.arrow.held && !p.arrow.dead) arrowHit(p.arrow); return; }   // 이미 닿은 화살: 피해가 사라지지 않게 바로 넣음
+  if (p.held > 0 && G.invuln <= 0) { G.lastEnemyHit = { id: p.e ? p.e.id : 0, type: p.e.type, dmg: p.held, t: G.t }; hurt(p.held); }
 }
 function parryWhiff() {
   const Q = G.parry; Q.lock = GD.input.parry.lockout; Q.last = { result: 'whiff', t: G.t }; Q.whiffs++;
@@ -1447,6 +1458,7 @@ function parrySuccess(p) {
   if (e && !e.dead) { e.counterT = V.counterTime; e.counterMul = V.counterMul; P.face = Math.atan2(e.y - P.y, e.x - P.x); }   // 좌표는 고정, 방향만
   const ang = p.ang, cx = P.x + Math.cos(ang) * 70, cy = P.y + Math.sin(ang) * 70;
   G.fx.push({ kind: 'parry', x: cx, y: cy, t: 0, life: 0.3, perfect: pf }); sparks(cx, cy, pf ? 22 : 14);
+  G.invuln = Math.max(G.invuln, CONFIG.player.invuln);   // 받아친 뒤 무적(맞았을 때와 같은 길이). 깜빡임(G.blink)은 맞았을 때만
   addHitstop(pf ? IP.perfectHitstop : IP.hitstop, true);
   if (pf) { G.slowT = IP.perfectSlow.time; G.slowScale = IP.perfectSlow.scale; }
   addShake(IP.shake); vib(pf ? IP.perfectVib : IP.vib); SFX.parry(pf);
@@ -1455,17 +1467,17 @@ function parrySuccess(p) {
 }
 function drawProj() {
   for (const a of G.proj) {
-    const an = Math.atan2(a.vy, a.vx), L2 = 46, c = a.reflected ? '#7fd8ff' : '#ffb060';
+    const an = Math.atan2(a.vy, a.vx), L2 = 46, c = a.reflected ? '#7fd8ff' : arrowWhite(a) ? '#ffffff' : '#ffb060';
     ctx.save(); ctx.strokeStyle = c; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.shadowColor = c; ctx.shadowBlur = a.reflected ? 16 : 6;
     ctx.beginPath(); ctx.moveTo(a.x - Math.cos(an) * L2, a.y - Math.sin(an) * L2); ctx.lineTo(a.x, a.y); ctx.stroke();
     ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(a.x + Math.cos(an) * 16, a.y + Math.sin(an) * 16);
     ctx.lineTo(a.x + Math.cos(an + 2.5) * 14, a.y + Math.sin(an + 2.5) * 14); ctx.lineTo(a.x + Math.cos(an - 2.5) * 14, a.y + Math.sin(an - 2.5) * 14); ctx.closePath(); ctx.fill(); ctx.restore();
   }
 }
-function attackColor(e) {   // 예고 색: 마지막 telegraphFlash초는 흰색(곧 친다)
+function attackColor(e) {   // 예고 색: 근접은 마지막 telegraphFlash초가 흰색(지금부터 패링). 궁수의 조준과 내려찍기는 끝까지 빨강
   const k = e.atk, EA = enemyAtk(e);
-  if (k.st === 'active') return '#ff463c';
-  return k.st === 'windup' && EA.windup - k.t <= GD.projectiles.telegraphFlash ? '#ffffff' : '#ff463c';
+  if (EA.kind === 'projectile' || EA.kind === 'slam') return '#ff463c';
+  return k.st === 'windup' && EA.windup - k.t <= GD.projectiles.telegraphFlash + 1e-6 ? '#ffffff' : '#ff463c';
 }
 function drawSlamFloor(e) {   // 내려찍기 바닥 타원: 발밑 표시라 주인공 아래에 그린다
   const k = e.atk, EA = enemyAtk(e); if (EA.kind !== 'slam' || k.st !== 'windup') return; const P = G.pl, p = clamp(k.t / EA.windup, 0, 1);
@@ -1729,7 +1741,7 @@ function arrive() {   // 끝점 도달: 클리어 기록 저장 + 클리어 화�
 /* ============================== 저장 (localStorage) ============================== */
 const FIRST_STAGE = window.GAME_MAP_ORDER[0] + ':1';
 function loadSave() {   // v3: 진행(cleared 'map01:n')·재화(cur: 다이아는 유상·무상 따로)·뽑기 천장·자동 스킬. v1은 장비·골드·강철만 옮김
-  const def = { v: 4, char: 'heroine', charSkin: {}, locked: [], fresh: [], gearSort: 'rarity', cleared: {}, autoOn: false, speed2: false, autoSkills: GP.auto.defaultSkills.slice(), inv: GD.ui.startInv.slice(), equip: Object.assign({}, GD.ui.startEquip), skin: 'default',
+  const def = { v: 4, char: 'heroine', charSkin: {}, locked: [], fresh: [], gearSort: 'rarity', cleared: {}, autoOn: false, speed2: false, psAuto: true, psSeen: false, autoSkills: GP.auto.defaultSkills.slice(), inv: GD.ui.startInv.slice(), equip: Object.assign({}, GD.ui.startEquip), skin: 'default',
     lv: {}, cur: { gold: 0, steel: 0, seal: 0, diaPaid: 0, diaFree: 0 }, gacha: { pity: 0, tickets: 0, midKills: 0, total: 0 }, sealDay: { d: '', n: 0 }, last: FIRST_STAGE };
   try {
     const d = JSON.parse(localStorage.getItem(GD.save.key) || 'null');
@@ -1750,7 +1762,7 @@ function migrate4(S) {
   }
   return S;
 }
-const TRY_F = /(^|,)forest(,|$)/.test(new URLSearchParams(location.search).get('skin') || ''), TRY_1 = /^(canal|yukaku)(,|$)/.test(new URLSearchParams(location.search).get('skin') || ''), TRY = TRY_1 || TRY_F;   // TRY_F: 숲 101~200칸(둘째 맵을 모두 연다)
+const TRY_F = /(^|,)forest(,|$)/.test(new URLSearchParams(location.search).get('skin') || ''), TRY_1 = /^(canal|yukaku)(,|$)/.test(new URLSearchParams(location.search).get('skin') || ''), TRY = TRY_1 || TRY_F;   // TRY_F: 숲을 미리 보는 시험용 주소(둘째 맵을 모두 열고 저장하지 않는다)
 // TRY_1:   // 26~75칸 시험용 주소: 첫 맵 75칸까지 열고, 저장은 읽기만 한다(저장은 아래 writeSave 한 곳뿐)
 function writeSave() { if (window.TILE_TEST || TRY) return; try { localStorage.setItem(GD.save.key, JSON.stringify(SAVE, (k, v) => !TESTER_ITEMS.length ? v : Array.isArray(v) && /^(inv|fresh|locked)$/.test(k) ? v.filter(x => !TESTER_ITEMS.includes(x)) : (k === 'weapon' && TESTER_ITEMS.includes(v) ? TESTER_PREV : (k === 'lv' && v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([x]) => !TESTER_ITEMS.includes(x))) : v)))); } catch (e) { console.warn('save write failed', e.message); } }
 let SAVE = loadSave();
@@ -1771,9 +1783,9 @@ const oneGoalShut = () => (ONE.on || ONE.auto) && (G.enemies.some(e => !e.dead) 
 const oneArrow = () => { const I = G.input; return I.state === 'STICK' && I.dir != null ? I.dir : (G.lockT > 0 ? G.lockAng : null); };
 function inputDown(x, y, id, t) {
   const I = G.input; speedTouch();
-  if (ONE.on) { Object.assign(I, { state: 'PENDING', id, x0: x, y0: y, x, y, cx: x, cy: y, holdT: 0, moved: false, dir: null, hist: [], lockUse: G.lockT > 0 ? G.lockAng : null }); parryPress(x, y); return; }   // 손 댄 순간 살아 있던 고정은 긋는 도중 끝나도 그대로 씀
+  if (ONE.on) { Object.assign(I, { state: 'PENDING', id, x0: x, y0: y, x, y, cx: x, cy: y, holdT: 0, moved: false, dir: null, hist: [], lockUse: G.lockT > 0 ? G.lockAng : null }); parryPress(x, y, t); return; }   // 손 댄 순간 살아 있던 고정은 긋는 도중 끝나도 그대로 씀
   Object.assign(I, { state: 'GESTURE', id, x0: x, y0: y, x, y, holdT: 0, moved: false });
-  parryPress(x, y);
+  parryPress(x, y, t);
   beginStroke(id, { x, y }, t);
 }
 function inputMove(x, y, t) {
@@ -1794,7 +1806,7 @@ function inputMove(x, y, t) {
 }
 function inputUp(x, y, t, cancelled) {
   const I = G.input;
-  if (cancelled) parryExpire(); else parryRelease(x, y);
+  if (cancelled) parryExpire(); else parryRelease(x, y, t);
   if (ONE.on && I.state === 'STICK') {   // 떼기: 멈추고, 떼기 releaseBack초 전 방향을 고정(떼면서 밀린 끝은 버림)
     const O = GD.input.one, tt = t / 1000 - O.releaseBack;
     if (!cancelled && I.hist.length) { let a = I.hist[0].a; for (const h of I.hist) if (h.t <= tt) a = h.a; G.lockAng = a; G.lockT = O.lockTime; }
@@ -1820,7 +1832,7 @@ function updateInput(dt) {   // 홀드 시간은 게임 루프에서 쌓는다(�
   if (I.flashT > 0) I.flashT -= dt;
   if (I.ringT > 0) I.ringT -= dt;
   const Q = G.parry; if (Q.lock > 0) Q.lock -= dt;
-  if (Q.pending && (G.t - Q.pending.pressT > GD.input.tap.maxMs / 1000 + 1e-9 || (Q.press && Math.hypot(I.x - Q.press.x, I.y - Q.press.y) > GD.input.tap.maxMove) || I.state === 'AIM')) parryExpire();   // 탭이 아님 → 보류 피해 적용
+  if (Q.pending && ((Q.press && lastT - Q.press.t > GD.input.tap.maxMs + 1e-6) || (Q.press && Math.hypot(I.x - Q.press.x, I.y - Q.press.y) > GD.input.tap.maxMove) || I.state === 'AIM')) parryExpire();   // 탭이 아님 → 보류 피해 적용
   if (G.lockT > 0) G.lockT -= dt;   // 게임이 멈춘 동안은 안 줄어듦(이 함수가 안 불림)
   if (ONE.on) {
     if (I.state === 'PENDING' && (I.holdT += dt) >= oneHoldT()) {   // 꾹: 제스처 시작(분홍 테두리 + 진동)
@@ -2418,14 +2430,13 @@ function drawFG() {   // 6층 전경: 화면 위 140~400 띠와 좌우 가장자
   }
   ctx.restore();
 }
-function drawOffArchers() {   // 화면 밖에서 조준을 시작한 궁수: 가장자리에 빨간 화살촉, 예고 마지막 0.15초는 흰색 깜빡임
+function drawOffArchers() {   // 화면 밖에서 조준을 시작한 궁수: 가장자리에 빨간 화살촉(조준은 끝까지 빨강, 하얘지는 것은 날아온 화살)
   for (const e of G.enemies) {
     if (e.dead || e.atk.st !== 'windup') continue;
     const EA = enemyAtk(e); if (EA.kind !== 'projectile') continue;
     if (e.x > 20 && e.x < L.W - 20 && e.y > L.hudH + 20 && e.y < L.battleBottom - 20) continue;
     const m = 46, x = clamp(e.x, m, L.W - m), y = clamp(e.y, L.hudH + m + 40, L.slotBar.y - m), an = Math.atan2(e.y - G.pl.y, e.x - G.pl.x);
-    const wh = e.atk.t >= EA.windup - 0.15 && Math.floor(G.t * 30) % 2 === 0;
-    ctx.save(); ctx.translate(x, y); ctx.rotate(an); ctx.fillStyle = wh ? '#ffffff' : '#ff3a2a'; ctx.shadowColor = '#ff3a2a'; ctx.shadowBlur = 18;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(an); ctx.fillStyle = ctx.shadowColor = '#ff3a2a'; ctx.shadowBlur = 18;
     ctx.beginPath(); ctx.moveTo(30, 0); ctx.lineTo(-18, -24); ctx.lineTo(-8, 0); ctx.lineTo(-18, 24); ctx.closePath(); ctx.fill(); ctx.restore();
   }
 }
@@ -2452,11 +2463,14 @@ function drawGestureFb() {   // 패드 위 피드백: 그리는 중 추정 + 손
 function onDown(e) {
   e.preventDefault(); ensureAudio();
   const p = toLogical(e.clientX, e.clientY);
+  PS.idle = 0; if (PS.on) { psDown(p, e); return; }
   if (app === 'title') { Object.assign(BTN, TITLE_BTN); if (inButton(p)) { buildIdx = (buildIdx + 1) % GD.builds.length; return; } if (window.TILE_TEST) sortie('tiletest'); else goScreen('lobby'); return; }   // 빌드 버튼은 디버그용
   if (PREP.on && !btnAt(p)) return;   // 준비 화면에서는 뒤로 버튼만
   if (app !== 'play') { if (app === 'over' || app === 'clear') { if (overT <= 0.4) return; if (!btnAt(p) && inButton(p)) { resultPrimary(); return; } uiDown(p, e); return; } uiDown(p, e); return; }
+  if (PS.card && inRect(p, PSC.card)) { PS.card = null; return; }
   if (p.y < L.hudH) { hudTap(p); return; }
   if (hudAutoVisible() && inRect(p, HUD_BTN.speed.hit)) { speedTap(); return; }
+  if (hudAutoVisible() && inRect(p, HUD_BTN.save.hit)) { saveTap(); return; }
   if (app === 'play' && GP.slots.potionBtn && inRect(p, GP.slots.potionBtn)) { speedTouch(); itemTap(GP.slots.potionBtn.id); return; }   // 회복약 작은 버튼
   const si = slotAt(p); if (si >= 0) { speedTouch(); slotTap(si); return; }   // 슬롯은 제스처·조준을 시작하지 않음
   const I = G.input;
@@ -2465,6 +2479,7 @@ function onDown(e) {
   inputDown(p.x, p.y, e.pointerId, e.timeStamp || performance.now());
 }
 function onMove(e) {
+  PS.idle = 0; if (PS.on) { psMove(toLogical(e.clientX, e.clientY), e); return; }
   if (UI.pd && app !== 'play') { const p = toLogical(e.clientX, e.clientY); uiMove(p); return; }
   const I = G && G.input;
   if (!I || I.state === 'IDLE' || e.pointerId !== I.id) return;
@@ -2474,6 +2489,7 @@ function onMove(e) {
   for (const ev of evs) { const p = toLogical(ev.clientX, ev.clientY); inputMove(p.x, p.y, ev.timeStamp || e.timeStamp || performance.now()); }
 }
 function onUp(e, cancelled) {
+  if (PS.on) { psUp(e); return; }
   if (UI.pd && app !== 'play') { const p = toLogical(e.clientX, e.clientY); uiUp(p, cancelled); return; }
   const I = G && G.input;
   if (!I || I.state === 'IDLE' || e.pointerId !== I.id) return;
@@ -2486,6 +2502,7 @@ cv.addEventListener('pointerup', e => onUp(e, false));
 cv.addEventListener('pointercancel', e => onUp(e, true));
 cv.addEventListener('contextmenu', e => e.preventDefault());
 window.addEventListener('keydown', e => {
+  PS.idle = 0; if (PS.on) return;   // 절전은 막대를 밀어야만 풀린다
   if (e.code === 'KeyD') debug = !debug;
   if (e.code === 'KeyH') showHitbox = !showHitbox;
   if (e.code === 'KeyB' && app === 'title') buildIdx = (buildIdx + 1) % GD.builds.length;
@@ -2499,7 +2516,7 @@ function update(dt) {
   G.t += dt;
   updateInput(dt); updateMove(dt); if (app !== 'play') return;
   if (arrivalOn()) { arrivalTick(dt); if (app !== 'play') return; }
-  if (G.invuln > 0) G.invuln -= dt;
+  if (G.invuln > 0) G.invuln -= dt; if (G.blink > 0) G.blink -= dt;
   if (G.invuln <= 0 && G.hurtQ.length) { hurt(G.hurtQ.shift()); if (app !== 'play') return; }
   if (G.spinCd > 0) G.spinCd -= dt;
   for (const k in G.cd) if (G.cd[k] > 0) G.cd[k] -= dt;
@@ -2549,7 +2566,7 @@ function update(dt) {
 function hurt(dmg) {
   if (G.end.openT != null) return; G.end.quiet = 0;   // 다 잡은 뒤 도착까지는 피해 없음
   if (dmgOn()) { dmg = taken(dmg); if (G.lastEnemyHit) G.lastEnemyHit.dmg = dmg; }
-  G.hp -= dmg; G.invuln = CONFIG.player.invuln;
+  G.hp -= dmg; G.invuln = G.blink = CONFIG.player.invuln;
   G.redFlash = CONFIG.flash.hurtTime;
   addHitstop(CONFIG.hitstop.hurt); addShake(CONFIG.shake.hurt);
   SFX.hurt(); vib(CONFIG.vibrate.hurt);
@@ -2730,7 +2747,7 @@ function drawPlayer() {   // 고정 위치 캐릭터: 달리기 모션 + 바라�
     if (z === 'ring') dy -= Math.sin(Math.PI * k) * 50;   // 올려베기: 제자리 뛰어오름
     rot += (1 - k) * 0.4 * (z === 'arc' ? 1 : -1) * (Math.cos(P.face) >= 0 ? 1 : -1);
   }
-  ctx.globalAlpha = (G.invuln > 0 && Math.floor(G.invuln * 20) % 2 === 0) ? 0.45 : 1;
+  ctx.globalAlpha = (G.blink > 0 && Math.floor(G.blink * 20) % 2 === 0) ? 0.45 : 1;
   if (R180.on) { const d8 = DIR8[((Math.round(P.face / (Math.PI / 4)) % 8) + 8) % 8]; need(R180.rec[d8] || R180.rec[MIRROR[d8]]); R180.run = (G.runT || 0) !== R180.lastRunT && P.state !== 'strike'; R180.lastRunT = G.runT || 0; const q = R180.run && r180Pick(P.face);   // 달리는 중(재생 시간이 흐름)이고 베는 중이 아닐 때만
     if (q) { const C = GD.heroRun180, k = C.scale, w = q.im.naturalWidth * k, h = q.im.naturalHeight * k; G.heroFrame = { dir: q.dir, flip: q.flip, r180: true };
       ctx.save(); ctx.translate(Math.round(P.x), Math.round(P.y + C.feetAt + dy)); if (q.flip) ctx.scale(-1, 1); if (filt !== 'none') ctx.filter = filt;
@@ -2887,7 +2904,7 @@ function drawInputUI() {   // 제스처(분홍) / 조준(노랑) 테두리 + 홀
       const a = Math.atan2(e.y - G.pl.y, e.x - G.pl.x); ctx.strokeStyle = attackColor(e); ctx.lineWidth = 8; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.arc(PC.x, PC.y, 44, a - 0.3, a + 0.3); ctx.stroke();
     }
-    for (const a0 of G.proj) if (!a0.dead && !a0.reflected) { const a = Math.atan2(a0.y - G.pl.y, a0.x - G.pl.x); ctx.strokeStyle = '#ffb060'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(PC.x, PC.y, 44, a - 0.22, a + 0.22); ctx.stroke(); }
+    for (const a0 of G.proj) if (!a0.dead && !a0.reflected) { const a = Math.atan2(a0.y - G.pl.y, a0.x - G.pl.x); ctx.strokeStyle = arrowWhite(a0) ? '#ffffff' : '#ffb060'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(PC.x, PC.y, 44, a - 0.22, a + 0.22); ctx.stroke(); }
     const warn = G.enemies.some(e => !e.dead && (e.atk.st === 'windup' || e.atk.st === 'active')) || G.proj.some(a => !a.dead && !a.reflected);
     ctx.globalAlpha = I.state !== 'IDLE' || warn ? 1 : GP.slots.dotIdleAlpha;
     ctx.fillStyle = lk ? '#6a7080' : '#ffffff'; ctx.shadowColor = lk ? '#6a7080' : '#ffffff'; ctx.shadowBlur = 10; ctx.beginPath(); ctx.arc(PC.x, PC.y, 8, 0, Math.PI * 2); ctx.fill();
@@ -4268,7 +4285,7 @@ function hudPauseTop() {   // 판 + 제목 판 + 전투 정보
   [[G.stage ? G.stage.name : '', '스테이지'], [fmtTime(G.t), '시간'], ['' + G.kills, '처치']].forEach(([v, k], i) => { const x = [280, 620, 860][i], mw = i ? 220 : 400; let fs = 44; for (; fs > 30; fs--) { ctx.font = 'bold ' + fs + 'px ' + FONT; if (ctx.measureText(v).width <= mw) break; } uiText(k, x, 1310, 30, '#a9b4cc', 'center', true); uiText(v, x, 1372, fs, '#fff', 'center', true, mw); });
   ctx.fillStyle = 'rgba(232,199,122,.35)'; ctx.fillRect(80, 1430, 920, 2);
 }
-const HUD_BTN = { pause: { x: 20, y: 15, w: 130, h: 110 }, auto: { x: 920, y: 15, w: 140, h: 110 }, speed: { x: 920, y: 156, w: 140, h: 110, hit: { x: 900, y: 146, w: 170, h: 134 } } };   // hit: 눌리는 곳(그림보다 넓게)
+const HUD_BTN = { pause: { x: 20, y: 15, w: 130, h: 110 }, auto: { x: 920, y: 15, w: 140, h: 110 }, speed: { x: 920, y: 156, w: 140, h: 110, hit: { x: 900, y: 146, w: 170, h: 134 } }, save: { x: 20, y: 156, w: 130, h: 110, hit: { x: 10, y: 146, w: 170, h: 134 } } };   // hit: 눌리는 곳(그림보다 넓게)
 function hudAutoVisible() { return !!(G.stage && autoOk(G.stage.id)); }
 function autoOk(id) { return !!SAVE.cleared[id] || TRY && stageOpen(id); }   // AUTO를 쓸 수 있는 칸: 깬 칸. 시험용 주소에서는 열린 칸 모두
 function hudTap(p) {
@@ -4285,7 +4302,7 @@ function drawSpeedBtn() {   // AUTO 바로 아래. 첫 줄은 이름, 둘째 줄
   if (pbOk()) withPaint(() => nine(im, B.x, B.y, B.w, B.h)); else uiBox(B.x, B.y, B.w, B.h, bg, c, 20);
   uiText('2배속', B.x + B.w / 2, B.y + 52, 32, c, 'center', true); uiText(st, B.x + B.w / 2, B.y + 92, 26, c, 'center', true);
 }
-function pauseGame() { if (G.input.state !== 'IDLE') inputUp(G.input.x || 540, G.input.y || 1950, performance.now(), true); app = 'pause'; UI.confirm = null; }
+function pauseGame() { if (G.input.state !== 'IDLE') inputUp(G.input.x || 540, G.input.y || 1950, performance.now(), true); app = 'pause'; UI.confirm = null; UI.psAsk = false; }
 function drawHUD2() {
   hudTop();
   const B = HUD_BTN.pause, PI = PT.img;
@@ -4304,14 +4321,16 @@ function drawHUD2() {
   if (PI.hud_track) withPaint(() => nine('hud_track', 168, 82, 334, 22)); else { ctx.fillStyle = 'rgba(255,255,255,0.18)'; roundRect(170, 84, 330, 18, 9); ctx.fill(); } ctx.fillStyle = '#7fd8ff'; roundRect(170, 84, Math.max(18, 330 * pk), 18, 9); ctx.fill();
   uiText(Math.max(1, G.waveNo) + '장 · ' + fmtTime(G.t), 170, 130, 24, '#a8a2b2', 'left');
   hudCombo();
-  if (hudAutoVisible()) { const A = HUD_BTN.auto, on = !!G.autoSkill; if (pbOk()) withPaint(() => nine(on ? 'btn_teal' : 'btn_small_navy', A.x, A.y, A.w, A.h)); else uiBox(A.x, A.y, A.w, A.h, on ? '#1f3a2c' : '#2f2b3a', on ? '#4ee06a' : '#6a6478', 20); uiText('AUTO', A.x + A.w / 2, A.y + 52, 32, on ? '#8ff0a6' : '#a8a2b2', 'center', true); uiText(on ? 'ON' : 'OFF', A.x + A.w / 2, A.y + 92, 26, on ? '#8ff0a6' : '#77727f', 'center', true);   drawSpeedBtn(); }
+  if (hudAutoVisible()) { const A = HUD_BTN.auto, on = !!G.autoSkill; if (pbOk()) withPaint(() => nine(on ? 'btn_teal' : 'btn_small_navy', A.x, A.y, A.w, A.h)); else uiBox(A.x, A.y, A.w, A.h, on ? '#1f3a2c' : '#2f2b3a', on ? '#4ee06a' : '#6a6478', 20); uiText('AUTO', A.x + A.w / 2, A.y + 52, 32, on ? '#8ff0a6' : '#a8a2b2', 'center', true); uiText(on ? 'ON' : 'OFF', A.x + A.w / 2, A.y + 92, 26, on ? '#8ff0a6' : '#77727f', 'center', true);   drawSpeedBtn(); drawSaveBtn(); }
 }
 function drawPause() {
+  if (UI.psAsk) { drawSaveAsk(); return; }
   UI.paint = true; UI.pbtn = pbOk();
   ctx.fillStyle = 'rgba(8,8,14,0.78)'; ctx.fillRect(0, 0, L.W, L.H);
   hudPauseTop();
   { const LV = (GD.camKick && GD.camKick.levels) || [1, 0.5, 0], cur = SAVE.camFx ?? 1, nm = v => v >= 1 ? '100%' : v > 0 ? Math.round(v * 100) + '%' : '끔';
-    uiBtn('camFx', 60, 1530, 960, 140, '타격 카메라 연출  ' + nm(cur), 'sub', () => { SAVE.camFx = LV[(LV.indexOf(cur) + 1) % LV.length]; writeSave(); kickReset(); }); }
+    uiBtn('camFx', 60, 1530, 470, 140, '타격 카메라  ' + nm(cur), 'sub', () => { SAVE.camFx = LV[(LV.indexOf(cur) + 1) % LV.length]; writeSave(); kickReset(); }); }
+  uiBtn('psAuto', 550, 1530, 470, 140, '저절로 절전  ' + (SAVE.psAuto === false ? '끔' : Math.round(GP.auto.save.idle / 60) + '분'), 'sub', () => { SAVE.psAuto = SAVE.psAuto === false; writeSave(); });
   uiBtn('resume', 60, 1700, 960, 200, '계속', 'main', () => { app = 'play'; });
   uiBtn('restart', 60, 1930, 460, 150, '재시작', 'sub', () => restart());
   uiBtn('quit', 560, 1930, 460, 150, UI.confirm === 'quit' ? '한 번 더 = 포기' : '포기하고 로비', UI.confirm === 'quit' ? 'main' : 'sub', () => { if (UI.confirm !== 'quit') { UI.confirm = 'quit'; return; } if (!uiRun) return goScreen('lobby'); runAdd(null); app = 'clear'; overT = 0; G.reward = null; runEnd('quit'); });
@@ -4403,7 +4422,7 @@ function render() {
   ctx.restore();
   drawPad(); drawInputUI();
   drawHUD();
-  drawTexts();
+  drawTexts(); if (PS.card && app === 'play') drawSaveCard();
   if (G.redFlash > 0) {
     const a = G.redFlash / CONFIG.flash.hurtTime;
     const g = ctx.createRadialGradient(540, 720, 300, 540, 720, 1100);
@@ -4420,18 +4439,127 @@ function render() {
   ctx.restore();
 }
 
+/* ============================== 절전 ============================== */
+/* docs/handoff/plans/auto-speed-2x.md 7장, 11-4~11-6. 검은 화면에서 전투 계산만 1초에 10번 몰아서 한다. 막대를 끝까지 밀어야 풀린다 */
+const PSC = { card: { x: 140, y: 560, w: 800, h: 560 }, ask: { x: 90, y: 700, w: 900, h: 900 }, bar: { x: 190, y: 1760, w: 700, h: 120, knob: 96 } };
+function psStart() {
+  if (PS.on || app !== 'play' || !G.autoSkill) return;
+  if (G.input.state !== 'IDLE') inputUp(G.input.x || 540, G.input.y || 1950, performance.now(), true);
+  Object.assign(PS, { on: true, t: 0, tot: { gold: RUN.tot.gold, steel: RUN.tot.steel, gear: RUN.tot.gear }, clears: 0, falls: 0, rowId: '', row: 0, halt: null, knob: 0, grab: null, nextDraw: 0, card: null, idle: 0 });
+  PREP.on = false; kickReset(); UI.toast = UI.pd = UI.hold = null; SPD.t = 0; if (AC && AC.state === 'running') AC.suspend();
+}
+function psEnd() {
+  if (!PS.on) return; PS.on = false; PS.grab = null; PS.idle = 0; PREP.snd = false; ensureAudio(); UI.toast = null;
+  if (PS.t >= GP.auto.save.cardMin && app === 'play') PS.card = { t: GP.auto.save.cardTime, g: psGain() };
+}
+function psGain() { const T = RUN.tot, z = PS.tot; return { gold: T.gold - z.gold, steel: T.steel - z.steel, gear: T.gear - z.gear }; }
+function psTime(t) { const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60; return t < 60 ? Math.floor(t) + '초' : (h ? h + '시간' : '') + (h && m ? ' ' : '') + (m || !h ? m + '분' : ''); }
+function psFrame(now) {
+  const C = GP.auto.save, gap = Math.max(0, (now - lastT) / 1000), rdt = Math.min(C.maxStep, gap), st = CONFIG.sim.step; lastT = now;
+  if (gap >= C.haltMin) PS.halt = { gap, until: PS.t + 60 };   // 가려졌다가 돌아옴: 지난 시간은 계산하지 않고 알리기만 한다
+  PS.t += rdt; UI.t += rdt; UI.toast = null; wakeTick();
+  const sp = SAVE.speed2 ? GP.auto.speed.mul : 1; acc = Math.min(C.maxStep * sp + st, acc + rdt * sp); KICK.now += rdt * sp;
+  while (acc >= st) {
+    if (RUN.pend) { runPend(); kickReset(); }
+    if (app !== 'play') break;
+    acc -= st; if (G.end.openT > 0) G.end.openT -= st;
+    if (G.hitstop > 0) { G.hitstop = Math.max(0, G.hitstop - st * 1000); G.hsGap = 0; }
+    else { G.hsGap += st; let ts = 1; if (G.slowT > 0) { ts = G.slowScale || CONFIG.waves.clearSlowScale; G.slowT -= st; if (G.slowT <= 0) G.slowScale = 0; } update(st * ts); }
+    if (app === 'clear') { PS.clears++; if (PS.rowId === G.stage.id) PS.row = 0; }
+    else if (app === 'over') { PS.falls++; PS.row = PS.rowId === G.stage.id ? PS.row + 1 : 1; PS.rowId = G.stage.id; }
+  }
+  G.parts = []; G.halves = []; G.trails = []; G.texts = []; G.dust = []; G.basicFx = []; whiteFrames = 0; KICK.ph = ''; updateFx(rdt * sp, rdt);
+  if (app !== 'play' && !RUN.pend) { psEnd(); requestAnimationFrame(frame); return; }   // 이어갈 판이 없음: 결과를 보여 준다
+  if (PS.t >= PS.nextDraw) { PS.nextDraw = PS.t + 1; psDraw(); }
+  setTimeout(() => requestAnimationFrame(frame), C.wait);   // 화면이 가려지면 requestAnimationFrame이 멈추므로 전투도 멈춘다
+}
+function psShift() { const m = Math.floor(PS.t / 60), D = [[0, 0], [28, -24], [-32, 18], [14, 36], [-22, -36], [38, 10], [-40, -8], [6, -40]]; return D[m % D.length]; }   // 화면이 타지 않게 1분마다 최대 40px
+function psNotes() {
+  if (PS.halt && PS.t < PS.halt.until) return [psTime(PS.halt.gap) + ' 동안 멈춰 있었어요', '화면이 가려지면 멈춰요'];
+  if (PS.row >= GP.auto.save.fallMax) return ['이 칸에서 계속 쓰러져요'];
+  if (WAKE.deny && matchMedia('(pointer: coarse)').matches) return ['휴대폰이 잠기면 게임이 멈춰요'];
+  return null;
+}
+function psDraw() {
+  const k = view.scale * view.dpr, [dx, dy] = psShift(), g = psGain(), B = PSC.bar, mid = B.y + B.h / 2, kx = B.x + 12 + B.knob / 2 + PS.knob, N = psNotes(), [c, n] = String(G.stage.code || G.stage.id).split('-');
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.setTransform(k, 0, 0, k, (view.ox + dx * view.scale) * view.dpr, (view.oy + dy * view.scale) * view.dpr);
+  uiText((c === '1' && n ? n : G.stage.code) + '칸 · AUTO' + (SAVE.speed2 ? ' 2배속' : ''), 540, 860, 60, '#8d877a', 'center', true);
+  uiText('절전 ' + psTime(PS.t), 540, 950, 42, '#6f6a60', 'center', true);
+  uiText('골드 +' + g.gold.toLocaleString(), 540, 1060, 46, '#8d877a', 'center', true);
+  uiText('강철 +' + g.steel.toLocaleString() + '   ·   장비 +' + g.gear.toLocaleString(), 540, 1130, 42, '#8d877a', 'center', true);
+  uiText('쓰러짐 ' + PS.falls + '번', 540, 1210, 38, '#6f6a60', 'center', true);
+  if (N) { const h = 50 + N.length * 60; uiBox(190, 1300, 700, h, null, '#b79a56', 24); N.forEach((t, i) => uiText(t, 540, 1370 + i * 62, 42, '#b79a56', 'center', true)); }
+  uiBox(B.x, B.y, B.w, B.h, null, '#5a564d', B.h / 2); uiText('밀어서 돌아가기', 590, mid + 14, 40, '#8d877a', 'center', true);
+  ctx.fillStyle = '#8d877a'; ctx.beginPath(); ctx.arc(kx, mid, B.knob / 2, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#000'; ctx.lineWidth = 8; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(kx - 10, mid - 20); ctx.lineTo(kx + 12, mid); ctx.lineTo(kx - 10, mid + 20); ctx.stroke(); ctx.restore();
+}
+function psDown(p, e) {   // 동그라미를 잡아야 밀린다
+  if (PS.grab) return; const B = PSC.bar, [dx, dy] = psShift(), x = p.x - dx, y = p.y - dy;
+  if (Math.hypot(x - (B.x + 12 + B.knob / 2), y - (B.y + B.h / 2)) > B.knob / 2 + 20) return;
+  PS.grab = { id: e.pointerId, x: p.x }; try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+}
+function psMove(p, e) {
+  if (!PS.grab || PS.grab.id !== e.pointerId) return; const B = PSC.bar, end = B.w - B.knob - 24;
+  PS.knob = clamp(p.x - PS.grab.x, 0, end); if (PS.knob >= end) psEnd(); else psDraw();
+}
+function psUp(e) { if (!PS.grab || PS.grab.id !== e.pointerId) return; PS.grab = null; PS.knob = 0; psDraw(); }
+function saveTap() {
+  if (!G.autoSkill) { toast('AUTO를 켜면 쓸 수 있어요'); return; }
+  if (SAVE.psSeen) { psStart(); return; }
+  SAVE.psSeen = true; writeSave(); pauseGame(); UI.psAsk = true; UI.toast = null;   // 처음 한 번만 안내
+}
+function drawSaveBtn() {
+  const B = HUD_BTN.save, on = !!G.autoSkill, c = on ? '#d8e0ee' : '#8d90a0';
+  if (pbOk()) withPaint(() => nine(on ? 'btn_small_navy' : 'btn_disabled', B.x, B.y, B.w, B.h)); else uiBox(B.x, B.y, B.w, B.h, on ? '#2f2b3a' : '#2a2833', c, 20);
+  uiText('절전', B.x + B.w / 2, B.y + 52, 32, c, 'center', true); uiText(on ? '시작' : '잠김', B.x + B.w / 2, B.y + 92, 26, c, 'center', true);
+}
+function psPanel(R) { let ok = false; withPaint(() => { ok = !waiting(PT.rec.panel_popup) && ppBox(R.x, R.y, R.w, R.h); }); if (ok) return; uiBox(R.x, R.y, R.w, R.h, '#141a2c', '#b98a45', 24); }
+function drawSaveAsk() {
+  UI.paint = true; UI.pbtn = pbOk(); ctx.fillStyle = 'rgba(8,8,14,0.78)'; ctx.fillRect(0, 0, L.W, L.H); psPanel(PSC.ask);
+  withPaint(() => nine('btn_small_navy', 270, 745, 540, 106)); uiText('절전 모드', 540, 820, 58, HUD_GOLD, 'center', true);
+  [['화면을 검게 하고 AUTO는 계속 싸워요', '#e8edf6'], ['소리와 진동도 꺼져요', '#e8edf6'], ['휴대폰 화면을 끄면 게임이 멈춰요', '#ffd24a'], ['아래 막대를 끝까지 밀면 돌아와요', '#e8edf6']].forEach(([t, c], i) => uiText(t, 540, 960 + i * 84, 42, c, 'center', true));
+  uiBtn('psNo', 132, 1376, 380, 150, '취소', 'sub', () => { UI.psAsk = false; app = 'play'; }); uiBtn('psYes', 568, 1376, 380, 150, '시작', 'on', () => { UI.psAsk = false; app = 'play'; psStart(); });
+}
+function drawSaveCard() {   // 절전 동안 얻은 것
+  const g = PS.card.g; psPanel(PSC.card); uiText('절전 ' + psTime(PS.t) + ' 동안', 540, 666, 48, HUD_GOLD, 'center', true);
+  [['골드', g.gold, '#ffd24a', 300], ['강철', g.steel, '#c9d4e8', 540], ['장비', g.gear, '#c79bff', 778]].forEach(([n, v, c, x]) => { uiText(n, x, 770, 32, '#a9b4cc', 'center', true); uiText('+' + v.toLocaleString(), x, 828, 50, c, 'center', true, 230); });
+  uiText('깬 횟수 ' + PS.clears.toLocaleString() + '번   ·   쓰러짐 ' + PS.falls + '번', 540, 926, 38, '#e8edf6', 'center', true); uiText('누르면 닫혀요 (5초 뒤 저절로)', 540, 1040, 32, '#8d98b0', 'center', false);
+}
+
 /* ============================== 루프 ============================== */
 let lastT = performance.now(), acc = 0;
 // 2배속: AUTO가 켜져 있고 단추가 ON이면 전투 계산과 효과를 두 배로 돌린다. 손을 대면 1배, 떼고 back초 뒤 다시 2배
 const SPD = { t: 0 };
 function speedTouch() { SPD.t = GP.auto.speed.back; }
 function speedNow() { return app === 'play' && G.autoSkill && SAVE.speed2 && !(SPD.t > 0) ? GP.auto.speed.mul : 1; }
+// 잠금 막기: AUTO 전투 동안 휴대폰이 저절로 잠기지 않게 한다. 가려지면 브라우저가 스스로 풀고, 돌아오면 여기서 다시 켠다
+const WAKE = { deny: false, lock: null, busy: false, next: 0, told: false };
+function wakeFail() {
+  WAKE.next = UI.t + GP.auto.wake.retry; WAKE.deny = true;
+  if (!WAKE.told && matchMedia('(pointer: coarse)').matches) { WAKE.told = true; toast('휴대폰이 잠기면 게임이 멈춰요'); }
+}
+function wakeTick() {
+  const want = () => app === 'play' && !!G.autoSkill && !document.hidden;
+  if (WAKE.lock) { if (!want()) { const l = WAKE.lock; WAKE.lock = null; WAKE.next = 0; l.release().catch(() => {}); } return; }
+  if (!want()) { if (!WAKE.busy) WAKE.next = 0; return; }
+  if (WAKE.busy || UI.t < WAKE.next) return;
+  if (!navigator.wakeLock) { wakeFail(); return; }
+  WAKE.busy = true; WAKE.next = UI.t + GP.auto.wake.gap;
+  navigator.wakeLock.request('screen').then(l => {
+    WAKE.busy = false; if (!want()) { l.release().catch(() => {}); return; }
+    WAKE.lock = l; WAKE.deny = false; l.addEventListener('release', () => { if (WAKE.lock === l) WAKE.lock = null; });
+  }, () => { WAKE.busy = false; if (want()) wakeFail(); });
+}
 function frame(now) {
+  if (PS.on) { psFrame(now); return; }
   if (RUN.pend) runPend();
+  wakeTick();
   const rdt = Math.min(CONFIG.sim.maxFrameDt, Math.max(0, (now - lastT) / 1000)); lastT = now;
   fpsAcc += rdt; fpsN++; if (fpsAcc >= 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
   if (prepHold()) { PREP.t += rdt; PREP.idle += rdt; UI.t += rdt; render(); requestAnimationFrame(frame); return; }   // 준비 동안 전투·결과·알림·배너 시간은 모두 멈춤
   const sp = speedNow(), gdt = rdt * sp;   // rdt: 실제 시간(글자, 알림, 손 입력), gdt: 전투와 효과의 시간
+  if (PS.card && app !== 'pause' && (app !== 'play' || (PS.card.t -= rdt) <= 0)) PS.card = null;
+  if (app !== 'play' || !G.autoSkill || G.input.state !== 'IDLE') PS.idle = 0; else if (SAVE.psAuto !== false && (PS.idle += rdt) >= GP.auto.save.idle) { psStart(); requestAnimationFrame(frame); return; }   // AUTO 중 오래 만지지 않음
   if (app === 'play') {
     if (G.input.state !== 'IDLE') speedTouch(); else if (SPD.t > 0) SPD.t -= rdt;
     kickTick(gdt);

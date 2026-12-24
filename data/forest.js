@@ -1,4 +1,4 @@
-// 숲(둘째 맵 101~200칸, 기획: forest-map-101-200.md). 주소에 ?skin=forest가 있을 때만 읽는다. 읽지 않으면 산길 그대로다
+// 숲(둘째 맵 101~200칸, 기획: forest-map-101-200.md). 늘 읽는다. 주소가 ?skin=old면 읽지 않아 산길 그대로다
 // 바꾸는 것은 구역의 이름·색·폭·끝 소품, 맵 이름, 방패 규칙, 적 겉모습뿐이다. pieces·bridge·waveTables·25칸 경계·map01이라는 이름은 적 떼와 저장 기록이 달라지므로 그대로 둔다
 { const D = window.GAME_DATA, M = window.GAME_MAPS.map01, S = D.street, dir = 'assets/bg/forest/';
   // ---------- 맵: 구역 순서와 이름 ----------

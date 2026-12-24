@@ -38,10 +38,10 @@ window.GAME_PROG = {
   boss: { phase2At: 0.5, summon: { type: 'grunt', count: 6, from: 'sides' },   // 체력 50%에서 2단계: 졸개 소환 + 패턴 1개 추가
     order: { p1: ['slash', 'slam'], p2: ['slash', 'volley', 'slam'] },        // 패턴 순환(1단계 / 2단계)
     attacks: {   // 모두 예고가 있음. enemyAttack.default 위에 덮어씀
-      slash:  { range: 70, hitTol: 40, windup: 0.9, active: 0.15, recover: 0.7, cooldown: 0.6, damage: 9 },   // 패링 가능: 큰 베기(붉은 호 예고)
-      volley: { kind: 'projectile', hold: 640, windup: 0.9, recover: 0.9, cooldown: 0.6, damage: 6, count: 3, spread: 16,   // 패링 가능: 화살 3발 부채꼴(반사됨)
+      slash:  { range: 70, hitTol: 40, windup: 54 / 60, active: 12 / 60, recover: 39 / 60, cooldown: 36 / 60, damage: 9 },   // 패링 가능: 큰 베기(붉은 호 예고)
+      volley: { kind: 'projectile', hold: 640, windup: 54 / 60, recover: 54 / 60, cooldown: 36 / 60, damage: 6, count: 3, spread: 16,   // 패링 가능: 화살 3발 부채꼴(반사됨)
                 projectile: { speed: 700, radius: 18, life: 2.2, cutBySkill: true, cutByBasic: false } },
-      slam:   { kind: 'slam', range: 160, windup: 1.4, recover: 1.0, cooldown: 0.8, damage: 16, radius: 230, breakPct: 0.05 }   // 패링 불가: 캐릭터 자리 범위 내려찍기. 예고 중 최대 체력 5% 피해·띄우기·경직이면 끊김
+      slam:   { kind: 'slam', range: 160, windup: 84 / 60, recover: 60 / 60, cooldown: 48 / 60, damage: 16, radius: 230, breakPct: 0.05 }   // 패링 불가: 캐릭터 자리 범위 내려찍기. 예고 중 최대 체력 5% 피해·띄우기·경직이면 끊김
     } },
   rewards: {  // gold는 G(N) 배수. steel: p 확률로 min~max / add: STEEL(N)+add 확정 / fixed: 고정. gear.rare: 희귀 이상 확률
     normal:     { gold: 1,   steel: { p: 0.2, min: 1, max: 2 }, gear: { p: 0.1, rare: 0 } },
@@ -60,7 +60,9 @@ window.GAME_PROG = {
     dotIdleAlpha: 0.25,       // 기준점(흰 점): 손을 떼고 공격 예고도 없을 때 투명도
     items: { potion: { name: '회복약', sym: '+', heal: 0.3, cooldown: 8, perRun: 2 } }   // 출격마다 perRun개
   },
-  auto: { maxSkills: 2, grade: 'C', defaultSkills: ['LINE', 'CIRCLE'], interval: 0.8, nextDelay: 1.5, speed: { mul: 2, back: 1.5 } },   // speed: 2배속 배율과, 손을 뗀 뒤 다시 2배가 되기까지의 초 /   // interval: 자동 시전 사이 최소 초(스킬 쿨타임이 0.1초라 연타 방지) / 자동: 캐릭터 창에서 고른 제스처 2칸만, 등급 C. 패링은 수동
+  auto: { maxSkills: 2, grade: 'C', defaultSkills: ['LINE', 'CIRCLE'], interval: 0.8, nextDelay: 1.5, speed: { mul: 2, back: 1.5 }, wake: { retry: 30, gap: 5 },
+    save: { idle: 180, wait: 84, maxStep: 0.5, haltMin: 10, fallMax: 5, cardMin: 60, cardTime: 5 } },   // 절전: 저절로 켜지는 초, 계산 사이 쉬는 밀리초(그리는 신호까지 더해 1초에 약 10번), 한 번에 넘기는 최대 초, 멈춤으로 보는 초, 같은 칸 연속 쓰러짐 알림, 얻은 것 판을 띄우는 최소 초와 떠 있는 초
+  // speed: 2배속 배율과, 손을 뗀 뒤 다시 2배가 되기까지의 초 / wake: 잠금 막기가 거절된 뒤 다시 청하는 초, 청하는 최소 간격 / interval: 자동 시전 사이 최소 초(스킬 쿨타임이 0.1초라 연타 방지) / 자동: 캐릭터 창에서 고른 제스처 2칸만, 등급 C. 패링은 수동
   atkBase: 10,  // 장비 공격력 합 ÷ 10 = 플레이어 위력 배율(시작 장비 = ×1)
   upgrade: {    // 장비 강화: 골드(주 소모처). +5·+10에서 다음 단계로 갈 때 강철 조각 돌파(× 등급). 단계마다 공격력·HP +10%
     max: 15, statPer: 0.1, goldBase: 60, goldRate: 1.22, breaks: { 5: 10, 10: 30 },
