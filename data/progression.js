@@ -60,7 +60,7 @@ window.GAME_PROG = {
     dotIdleAlpha: 0.25,       // 기준점(흰 점): 손을 떼고 공격 예고도 없을 때 투명도
     items: { potion: { name: '회복약', sym: '+', heal: 0.3, cooldown: 8, perRun: 2 } }   // 출격마다 perRun개
   },
-  auto: { maxSkills: 2, grade: 'C', defaultSkills: ['LINE', 'CIRCLE'], interval: 0.8, nextDelay: 1.5 },   // interval: 자동 시전 사이 최소 초(스킬 쿨타임이 0.1초라 연타 방지) / 자동: 캐릭터 창에서 고른 제스처 2칸만, 등급 C. 패링은 수동
+  auto: { maxSkills: 2, grade: 'C', defaultSkills: ['LINE', 'CIRCLE'], interval: 0.8, nextDelay: 1.5, speed: { mul: 2, back: 1.5 } },   // speed: 2배속 배율과, 손을 뗀 뒤 다시 2배가 되기까지의 초 /   // interval: 자동 시전 사이 최소 초(스킬 쿨타임이 0.1초라 연타 방지) / 자동: 캐릭터 창에서 고른 제스처 2칸만, 등급 C. 패링은 수동
   atkBase: 10,  // 장비 공격력 합 ÷ 10 = 플레이어 위력 배율(시작 장비 = ×1)
   upgrade: {    // 장비 강화: 골드(주 소모처). +5·+10에서 다음 단계로 갈 때 강철 조각 돌파(× 등급). 단계마다 공격력·HP +10%
     max: 15, statPer: 0.1, goldBase: 60, goldRate: 1.22, breaks: { 5: 10, 10: 30 },

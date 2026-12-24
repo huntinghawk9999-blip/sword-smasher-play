@@ -15,9 +15,9 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<script src="data/asset-ver.js?v=92cda924"></script>
+<script src="data/asset-ver.js?v=5c8f2747"></script>
 <script src="data/gameplay.js?v=04db4d51"></script>
-<script src="data/progression.js?v=8c58acb3"></script>
+<script src="data/progression.js?v=792d9b5b"></script>
 <script src="data/segments.js?v=78255d99"></script>
 <script src="data/maps/index.js?v=d7645d22"></script>
 <script src="data/gacha.js?v=55e31bdd"></script>
@@ -1729,7 +1729,7 @@ function arrive() {   // 끝점 도달: 클리어 기록 저장 + 클리어 화�
 /* ============================== 저장 (localStorage) ============================== */
 const FIRST_STAGE = window.GAME_MAP_ORDER[0] + ':1';
 function loadSave() {   // v3: 진행(cleared 'map01:n')·재화(cur: 다이아는 유상·무상 따로)·뽑기 천장·자동 스킬. v1은 장비·골드·강철만 옮김
-  const def = { v: 4, char: 'heroine', charSkin: {}, locked: [], fresh: [], gearSort: 'rarity', cleared: {}, autoOn: false, autoSkills: GP.auto.defaultSkills.slice(), inv: GD.ui.startInv.slice(), equip: Object.assign({}, GD.ui.startEquip), skin: 'default',
+  const def = { v: 4, char: 'heroine', charSkin: {}, locked: [], fresh: [], gearSort: 'rarity', cleared: {}, autoOn: false, speed2: false, autoSkills: GP.auto.defaultSkills.slice(), inv: GD.ui.startInv.slice(), equip: Object.assign({}, GD.ui.startEquip), skin: 'default',
     lv: {}, cur: { gold: 0, steel: 0, seal: 0, diaPaid: 0, diaFree: 0 }, gacha: { pity: 0, tickets: 0, midKills: 0, total: 0 }, sealDay: { d: '', n: 0 }, last: FIRST_STAGE };
   try {
     const d = JSON.parse(localStorage.getItem(GD.save.key) || 'null');
@@ -1770,7 +1770,7 @@ const oneHoldT = () => ONE.hold || GD.input.one.holdTime;
 const oneGoalShut = () => (ONE.on || ONE.auto) && (G.enemies.some(e => !e.dead) || G.spawnQ.length > 0);   // 도착점: 남은 적을 다 잡아야 열림
 const oneArrow = () => { const I = G.input; return I.state === 'STICK' && I.dir != null ? I.dir : (G.lockT > 0 ? G.lockAng : null); };
 function inputDown(x, y, id, t) {
-  const I = G.input;
+  const I = G.input; speedTouch();
   if (ONE.on) { Object.assign(I, { state: 'PENDING', id, x0: x, y0: y, x, y, cx: x, cy: y, holdT: 0, moved: false, dir: null, hist: [], lockUse: G.lockT > 0 ? G.lockAng : null }); parryPress(x, y); return; }   // 손 댄 순간 살아 있던 고정은 긋는 도중 끝나도 그대로 씀
   Object.assign(I, { state: 'GESTURE', id, x0: x, y0: y, x, y, holdT: 0, moved: false });
   parryPress(x, y);
@@ -2456,8 +2456,9 @@ function onDown(e) {
   if (PREP.on && !btnAt(p)) return;   // 준비 화면에서는 뒤로 버튼만
   if (app !== 'play') { if (app === 'over' || app === 'clear') { if (overT <= 0.4) return; if (!btnAt(p) && inButton(p)) { resultPrimary(); return; } uiDown(p, e); return; } uiDown(p, e); return; }
   if (p.y < L.hudH) { hudTap(p); return; }
-  if (app === 'play' && GP.slots.potionBtn && inRect(p, GP.slots.potionBtn)) { itemTap(GP.slots.potionBtn.id); return; }   // 회복약 작은 버튼
-  const si = slotAt(p); if (si >= 0) { slotTap(si); return; }   // 슬롯은 제스처·조준을 시작하지 않음
+  if (hudAutoVisible() && inRect(p, HUD_BTN.speed.hit)) { speedTap(); return; }
+  if (app === 'play' && GP.slots.potionBtn && inRect(p, GP.slots.potionBtn)) { speedTouch(); itemTap(GP.slots.potionBtn.id); return; }   // 회복약 작은 버튼
+  const si = slotAt(p); if (si >= 0) { speedTouch(); slotTap(si); return; }   // 슬롯은 제스처·조준을 시작하지 않음
   const I = G.input;
   if (I.state !== 'IDLE' || !inPad(p)) return;   // 첫 손가락만, 패드에서 시작한 터치만 유효
   try { cv.setPointerCapture(e.pointerId); } catch (_) {}
@@ -2556,7 +2557,7 @@ function hurt(dmg) {
   if (G.hp <= 0) { G.hp = 0; app = 'over'; overT = 0; stroke = null; Object.assign(BTN, RESULT_BTN);
     if (uiRun) { runAdd(null); if (G.autoSkill) { const id = autoNextId(false); RUN.pend = { id, msg: 'AUTO · ' + stageInfo(id).code + ' 자동 재시작' }; } else runEnd('fail'); } }
 }
-function updateFx(dt) {
+function updateFx(dt, real = dt) {   // real: 읽어야 하는 글자(피해 숫자, 큰 글자 띠)의 시간. 2배속에서도 1배
   if (!G) return;
   if (G.shakeT > 0) G.shakeT -= dt;
   if (G.redFlash > 0) G.redFlash -= dt;
@@ -2577,10 +2578,10 @@ function updateFx(dt) {
   for (const d of G.dust) { d.t += dt; d.x += d.vx * dt; d.y += d.vy * dt; }
   G.dust = G.dust.filter(d => d.t < d.life);
   G.dmgNums = 0;
-  for (const tx of G.texts) { tx.t += dt; tx.y -= (tx.num ? 120 : 60) * dt; if (tx.num) G.dmgNums++; }
+  for (const tx of G.texts) { tx.t += real; tx.y -= (tx.num ? 120 : 60) * real; if (tx.num) G.dmgNums++; }
   G.texts = G.texts.filter(t => t.t < t.life);
   for (const [k, cap] of [['halves', 240], ['trails', 32], ['fx', 64], ['texts', 60]]) if (G[k].length > cap) G[k].splice(0, G[k].length - cap);   // 배열 상한(오래된 것부터 버림)
-  if (G.banner) { G.banner.t += dt; if (G.banner.t > G.banner.life) G.banner = null; }
+  if (G.banner) { G.banner.t += real; if (G.banner.t > G.banner.life) G.banner = null; }
 }
 function addText(text, x, y, color, size, life, num) { G.texts.push({ text, x, y, color, size, t: 0, life: life || 0.6, num: !!num }); }
 function showBanner(text, sub, color, life) { G.banner = { text, sub, color, t: 0, life: life || 1.2 }; }
@@ -4234,8 +4235,12 @@ function hudBanner(b) {   // 알림 띠: (0,0) = 화면 540,640. 궁수의 공�
   if (HUD_BAND[h]) ctx.drawImage(HUD_BAND[h], -w / 2, y); else { ctx.fillStyle = 'rgba(0,0,0,0.5)'; roundRect(-w / 2, y, w, h, 34); ctx.fill(); }
   uiTextO(b.text, 0, b.sub ? 4 : 28, 92, b.color, 'center', 12, HUD_INK); if (b.sub) uiText(b.sub, 0, 60, 34, '#e8edf6', 'center', true, 760);
 }
+function bannerOver(x, y, w, h) {   // 큰 글자 띠와 겹치는가(가운데 540, 430 · 반너비 450 · 반높이 75, 작은 글자가 있으면 95)
+  const b = G.banner; if (!b) return false; const r = b.sub ? 95 : 75; return x < 990 && x + w > 90 && y < 430 + r && y + h > 430 - r;
+}
 function hudBoss(e, w, y) {   // 대장·보스 머리 위: HP와 같은 틀(대장 주황, 보스 분홍). 화면 끝에서 10 안쪽에 머문다
   const W = Math.max(300, w), x = clamp(e.x - W / 2, 10, L.W - 10 - W), k = clamp(e.hp / e.maxHp, 0, 1), c = e.kind === 'boss' ? ['#ff9af6', '#d022c4'] : ['#ffd08a', '#d9801c']; y -= 14;
+  if (bannerOver(x, y - 48, W, 92)) return;   // 띠가 뜬 동안만 이름표와 체력 줄을 숨긴다(오너 확정)
   if (PT.img.hud_hp_frame) withPaint(() => nine('hud_hp_frame', x, y, W, 44)); else { ctx.fillStyle = 'rgba(0,0,0,0.65)'; roundRect(x + 10, y + 6, W - 20, 32, 10); ctx.fill(); }
   if (k > 0) { ctx.save(); ctx.beginPath(); ctx.rect(x + 14, y + 10, (W - 28) * k, 24); ctx.clip(); const g = ctx.createLinearGradient(0, y + 10, 0, y + 34); g.addColorStop(0, c[0]); g.addColorStop(1, c[1]); ctx.fillStyle = g; roundRect(x + 14, y + 10, W - 28, 24, 8); ctx.fill(); ctx.restore(); }
   uiTextO(e.name || '', x + W / 2, y - 12, 36, '#fff', 'center', 8, HUD_INK);
@@ -4263,13 +4268,22 @@ function hudPauseTop() {   // 판 + 제목 판 + 전투 정보
   [[G.stage ? G.stage.name : '', '스테이지'], [fmtTime(G.t), '시간'], ['' + G.kills, '처치']].forEach(([v, k], i) => { const x = [280, 620, 860][i], mw = i ? 220 : 400; let fs = 44; for (; fs > 30; fs--) { ctx.font = 'bold ' + fs + 'px ' + FONT; if (ctx.measureText(v).width <= mw) break; } uiText(k, x, 1310, 30, '#a9b4cc', 'center', true); uiText(v, x, 1372, fs, '#fff', 'center', true, mw); });
   ctx.fillStyle = 'rgba(232,199,122,.35)'; ctx.fillRect(80, 1430, 920, 2);
 }
-const HUD_BTN = { pause: { x: 20, y: 15, w: 130, h: 110 }, auto: { x: 920, y: 15, w: 140, h: 110 } };
+const HUD_BTN = { pause: { x: 20, y: 15, w: 130, h: 110 }, auto: { x: 920, y: 15, w: 140, h: 110 }, speed: { x: 920, y: 156, w: 140, h: 110, hit: { x: 900, y: 146, w: 170, h: 134 } } };   // hit: 눌리는 곳(그림보다 넓게)
 function hudAutoVisible() { return !!(G.stage && autoOk(G.stage.id)); }
 function autoOk(id) { return !!SAVE.cleared[id] || TRY && stageOpen(id); }   // AUTO를 쓸 수 있는 칸: 깬 칸. 시험용 주소에서는 열린 칸 모두
 function hudTap(p) {
   const inR = r => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
   if (inR(HUD_BTN.pause)) pauseGame();
   else if (hudAutoVisible() && inR(HUD_BTN.auto)) { G.autoSkill = !G.autoSkill; SAVE.autoOn = G.autoSkill; writeSave(); toast('AUTO ' + (G.autoSkill ? 'ON' : 'OFF') + ' · 고른 스킬 2개 자동 시전(C 등급)'); }
+}
+function speedTap() {
+  if (!G.autoSkill) { toast('AUTO를 켜면 쓸 수 있어요'); return; }
+  SAVE.speed2 = !SAVE.speed2; writeSave(); toast('2배속 ' + (SAVE.speed2 ? 'ON' : 'OFF'));
+}
+function drawSpeedBtn() {   // AUTO 바로 아래. 첫 줄은 이름, 둘째 줄은 지금 상태
+  const B = HUD_BTN.speed, [st, im, c, bg] = !G.autoSkill ? ['잠김', 'btn_disabled', '#8d90a0', '#2a2833'] : !SAVE.speed2 ? ['OFF', 'btn_small_navy', '#d8e0ee', '#2f2b3a'] : SPD.t > 0 ? ['잠시 1배', 'btn_small_navy', '#ffe9a8', '#2f2b3a'] : ['ON', 'btn_teal', '#8ff0a6', '#1f3a2c'];
+  if (pbOk()) withPaint(() => nine(im, B.x, B.y, B.w, B.h)); else uiBox(B.x, B.y, B.w, B.h, bg, c, 20);
+  uiText('2배속', B.x + B.w / 2, B.y + 52, 32, c, 'center', true); uiText(st, B.x + B.w / 2, B.y + 92, 26, c, 'center', true);
 }
 function pauseGame() { if (G.input.state !== 'IDLE') inputUp(G.input.x || 540, G.input.y || 1950, performance.now(), true); app = 'pause'; UI.confirm = null; }
 function drawHUD2() {
@@ -4290,7 +4304,7 @@ function drawHUD2() {
   if (PI.hud_track) withPaint(() => nine('hud_track', 168, 82, 334, 22)); else { ctx.fillStyle = 'rgba(255,255,255,0.18)'; roundRect(170, 84, 330, 18, 9); ctx.fill(); } ctx.fillStyle = '#7fd8ff'; roundRect(170, 84, Math.max(18, 330 * pk), 18, 9); ctx.fill();
   uiText(Math.max(1, G.waveNo) + '장 · ' + fmtTime(G.t), 170, 130, 24, '#a8a2b2', 'left');
   hudCombo();
-  if (hudAutoVisible()) { const A = HUD_BTN.auto, on = !!G.autoSkill; if (pbOk()) withPaint(() => nine(on ? 'btn_teal' : 'btn_small_navy', A.x, A.y, A.w, A.h)); else uiBox(A.x, A.y, A.w, A.h, on ? '#1f3a2c' : '#2f2b3a', on ? '#4ee06a' : '#6a6478', 20); uiText('AUTO', A.x + A.w / 2, A.y + 52, 32, on ? '#8ff0a6' : '#a8a2b2', 'center', true); uiText(on ? 'ON' : 'OFF', A.x + A.w / 2, A.y + 92, 26, on ? '#8ff0a6' : '#77727f', 'center', true); }
+  if (hudAutoVisible()) { const A = HUD_BTN.auto, on = !!G.autoSkill; if (pbOk()) withPaint(() => nine(on ? 'btn_teal' : 'btn_small_navy', A.x, A.y, A.w, A.h)); else uiBox(A.x, A.y, A.w, A.h, on ? '#1f3a2c' : '#2f2b3a', on ? '#4ee06a' : '#6a6478', 20); uiText('AUTO', A.x + A.w / 2, A.y + 52, 32, on ? '#8ff0a6' : '#a8a2b2', 'center', true); uiText(on ? 'ON' : 'OFF', A.x + A.w / 2, A.y + 92, 26, on ? '#8ff0a6' : '#77727f', 'center', true);   drawSpeedBtn(); }
 }
 function drawPause() {
   UI.paint = true; UI.pbtn = pbOk();
@@ -4319,14 +4333,14 @@ function drawDebug() {
   ctx.fillStyle = '#9f9'; lines.forEach((l, i) => ctx.fillText(l, 12, 178 + i * 30));
 }
 /* 기본공격 카메라 밀기: 그리기 단계만(적 거리·판정·조준 불변). 히트스톱 중에도 실제 시간으로 움직임 */
-const KICK = { ph: '', t: 0, dur: 1, a: 0, b: 0, za: 1, zb: 1, dir: 0, i: 0, hit: false, k: 1, last: {}, off: 0, z: 1 };
+const KICK = { now: 0, ph: '', t: 0, dur: 1, a: 0, b: 0, za: 1, zb: 1, dir: 0, i: 0, hit: false, k: 1, last: {}, off: 0, z: 1 };
 let BASE_T = null;   // 카메라·흔들림 전 화면 변환(전투 영역 자르기·진행도 막대 고정용)
 function kickSet(ph, dur, b, zb) { Object.assign(KICK, { ph, t: 0, dur: Math.max(1e-3, dur), a: KICK.off, za: KICK.z, b, zb }); }
 function kickReset() { Object.assign(KICK, { ph: '', off: 0, z: 1, last: {} }); }
 onHook('basic:windupStart', (n, face) => {
   const CK = GD.camKick, lv = SAVE.camFx ?? 1; if (!CK || !(lv > 0)) { KICK.ph = ''; KICK.off = 0; KICK.z = 1; return; }
   const i = Math.min(n, CK.hits.length) - 1, H = CK.hits[i];
-  KICK.k = lv * (G.autoSkill ? CK.autoMul : 1) * (UI.t - (KICK.last[i] ?? -9) < CK.repeatWin ? CK.repeatMul : 1); KICK.last[i] = UI.t;   // 같은 타를 0.8초 안에 다시 쓰면 절반, 자동 진행 60%
+  KICK.k = lv * (G.autoSkill ? CK.autoMul : 1) * (KICK.now - (KICK.last[i] ?? -9) < CK.repeatWin ? CK.repeatMul : 1); KICK.last[i] = KICK.now;   // 같은 타를 0.8초 안에 다시 쓰면 절반, 자동 진행 60%
   Object.assign(KICK, { dir: face, i, H, hit: false }); kickSet('pull', Math.max(0, comboHit().timing.windup - CK.lead), H.pull * KICK.k, KICK.z);   // 판정 0.04초 전에 밀기 시작
 });
 onHook('basic:hit', (e, n) => {   // 적중이면 더 깊게: 밀기 중이든 복귀 중이든 적중 목표로 다시 밀었다 적중 복귀 시간으로 돌아옴
@@ -4335,7 +4349,7 @@ onHook('basic:hit', (e, n) => {   // 적중이면 더 깊게: 밀기 중이든 �
 function kickDeep() { const H = KICK.H; kickSet('push', GD.camKick.pushTime, H.push[1] * KICK.k, 1 + (H.zoom[1] - 1) * KICK.k); }
 function kickThrust(face, pullTime) {   // 발도 후 찌르기: 발도 동안 당겼다(판정 0.04초 전부터) 찌르기에 밀기, 적중이면 더 깊게
   const CK = GD.camKick, lv = SAVE.camFx ?? 1, H = CK && CK.thrust; if (!H || !(lv > 0)) return;
-  KICK.k = lv * (G.autoSkill ? CK.autoMul : 1) * (UI.t - (KICK.last.thrust ?? -9) < CK.repeatWin ? CK.repeatMul : 1); KICK.last.thrust = UI.t;
+  KICK.k = lv * (G.autoSkill ? CK.autoMul : 1) * (KICK.now - (KICK.last.thrust ?? -9) < CK.repeatWin ? CK.repeatMul : 1); KICK.last.thrust = KICK.now;
   Object.assign(KICK, { dir: face, i: -1, H, hit: false }); kickSet('pull', Math.max(0, pullTime - CK.lead), H.pull * KICK.k, KICK.z);
 }
 function kickThrustHit() { if (KICK.H !== GD.camKick.thrust || !KICK.ph || KICK.hit) return; KICK.hit = true; if (KICK.ph !== 'pull') kickDeep(); }
@@ -4408,17 +4422,23 @@ function render() {
 
 /* ============================== 루프 ============================== */
 let lastT = performance.now(), acc = 0;
+// 2배속: AUTO가 켜져 있고 단추가 ON이면 전투 계산과 효과를 두 배로 돌린다. 손을 대면 1배, 떼고 back초 뒤 다시 2배
+const SPD = { t: 0 };
+function speedTouch() { SPD.t = GP.auto.speed.back; }
+function speedNow() { return app === 'play' && G.autoSkill && SAVE.speed2 && !(SPD.t > 0) ? GP.auto.speed.mul : 1; }
 function frame(now) {
   if (RUN.pend) runPend();
   const rdt = Math.min(CONFIG.sim.maxFrameDt, Math.max(0, (now - lastT) / 1000)); lastT = now;
   fpsAcc += rdt; fpsN++; if (fpsAcc >= 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
   if (prepHold()) { PREP.t += rdt; PREP.idle += rdt; UI.t += rdt; render(); requestAnimationFrame(frame); return; }   // 준비 동안 전투·결과·알림·배너 시간은 모두 멈춤
+  const sp = speedNow(), gdt = rdt * sp;   // rdt: 실제 시간(글자, 알림, 손 입력), gdt: 전투와 효과의 시간
   if (app === 'play') {
-    kickTick(rdt);
+    if (G.input.state !== 'IDLE') speedTouch(); else if (SPD.t > 0) SPD.t -= rdt;
+    kickTick(gdt);
     updateCharge(stroke, now);
     processStroke();
     const st = CONFIG.sim.step;
-    acc = Math.min(CONFIG.sim.maxAccum, acc + rdt);
+    acc = Math.min(CONFIG.sim.maxAccum * sp, acc + gdt);
     while (acc >= st && app === 'play') {
       acc -= st; if (G.end.openT > 0) G.end.openT -= st;
       if (G.hitstop > 0) { G.hitstop = Math.max(0, G.hitstop - st * 1000); G.hsGap = 0; }
@@ -4430,10 +4450,10 @@ function frame(now) {
     }
   } else if (app === 'over' || app === 'clear') { overT += rdt; }   // AUTO 이어가기는 도착·쓰러짐 순간에 처리(결과창은 출격 끝에만)
   if (UI.hold && UI.t >= UI.hold.next) { UI.hold.next = UI.t + GD.ui.holdRepeat.every; if (UI.hold.fn() === false) UI.hold = null; }
-  UI.t += rdt; if (UI.toast) { UI.toast.t -= rdt; if (UI.toast.t <= 0) UI.toast = null; } if (UI.shakeT > 0) UI.shakeT -= rdt;
+  UI.t += rdt; KICK.now += gdt; if (UI.toast) { UI.toast.t -= rdt; if (UI.toast.t <= 0) UI.toast = null; } if (UI.shakeT > 0) UI.shakeT -= rdt;
   if (titleShakeT > 0) titleShakeT -= rdt;
-  if (G && G.basicFx) { for (const f of G.basicFx) f.t += rdt; G.basicFx = G.basicFx.filter(f => f.t < f.life); }
-  updateFx(rdt);
+  if (G && G.basicFx) { for (const f of G.basicFx) f.t += gdt; G.basicFx = G.basicFx.filter(f => f.t < f.life); }
+  updateFx(gdt, rdt);
   render();
   requestAnimationFrame(frame);
 }

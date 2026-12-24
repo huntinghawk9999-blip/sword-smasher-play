@@ -381,7 +381,7 @@ window.ASSET_VER = {
   'data/maps/index.js': 'd7645d22',
   'data/maps/map01.js': 'ac5c82bb',
   'data/maps/map02.js': '2005a73a',
-  'data/progression.js': '8c58acb3',
+  'data/progression.js': '792d9b5b',
   'data/roof-map02.js': 'c868d194',
   'data/segments.js': '78255d99',
   'data/street-map01-b-f_bamboo.js': '9686e283',
