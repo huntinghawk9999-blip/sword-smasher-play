@@ -14,9 +14,9 @@ const STREET = (() => {
   let CZ = '', CC = null; const COL = () => { const z = (G.stage && G.stage.zone) || ''; if (!CC || CZ !== z) { CZ = z; CC = Object.assign({}, R().color, R().zone[z]); } return CC; };   // 지금 구역의 색
   // 스킨(칸 데이터의 skin → GD.street.skins): 적은 것만 바꾸고 나머지는 상점가 것을 그대로 쓴다. 블록의 자리와 규칙은 건드리지 않는다
   const NOSKIN = {}, skin = (n = G.stage && G.stage.id) => R().skins[(R().stages[n] || NOSKIN).skin] || NOSKIN, gateId = (im, n) => skin(n).gate || 'b_' + im, same = (id, n) => 'b_' + ((skin(n).same || NOSKIN)[id] || R().bSame[id] || id);
-  const TINT = {}; function tint(im, c) {   // 그림에 색을 곱한 것(한 번만 만든다)
+  const TINT = {}; function tint(im, c, K) {   // 그림에 색을 곱한 것(한 번만 만든다). K.trees: 반투명한 가장자리에 곱하는 색이 그대로 섞여 옅은 선이 남지 않게, 곱하기 전에 같은 그림을 여덟 번 겹쳐 가장자리를 거의 불투명하게 만든다
     const k = im.src + c; if (TINT[k]) return TINT[k]; const w = im.naturalWidth, h = im.naturalHeight, o = mk(w, h), g = o.getContext('2d');
-    g.drawImage(im, 0, 0); g.globalCompositeOperation = 'multiply'; g.fillStyle = c; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'destination-in'; g.drawImage(im, 0, 0); return TINT[k] = o;
+    g.drawImage(im, 0, 0); if (K && K.trees) for (let i = 0; i < 3; i++) g.drawImage(o, 0, 0); g.globalCompositeOperation = 'multiply'; g.fillStyle = c; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'destination-in'; g.drawImage(im, 0, 0); return TINT[k] = o;
   }
   let S = null, bad = '';   // 이 칸의 배치와 구운 그림 / 굽다가 오류가 난 칸(기존 화면으로 그린다)
 
@@ -25,7 +25,7 @@ const STREET = (() => {
   function art(k, pri = 0) {
     const b = k[0] === 'b' && k[1] === '_', K = b ? skin() : NOSKIN, src = b ? (K.bArt || {})[k.slice(2)] || R().bArt[k.slice(2)] : R().art[k]; if (!src) return null;
     let r = ART[k]; if (!r || r.file !== src) { r = ART[k] = imgLoad(new Image(), src, pri); r.file = src; }   // 읽기 대기열의 기록을 그대로 쓴다(따로 만들면 대기열이 끝난 줄 모르고 멈춘다)
-    need(r); const wc = K.wall && (typeof K.wall === 'string' ? K.wall : K.wall[k.slice(2)]); return r.st === 'ok' ? wc ? tint(r.im, wc) : r.im : null;
+    need(r); const wc = K.wall && (typeof K.wall === 'string' ? K.wall : K.wall[k.slice(2)]); return r.st === 'ok' ? wc ? tint(r.im, wc, K) : r.im : null;
   }
   // 대각선 담 1칸. 기준점 (0,0) = 화면 아래쪽 끝, 다음 조각은 (+100, -58). nw면 좌우 반전, front면 벽만 74 낮춘 앞담
   function diag(g, front, nw, lift) {   // lift: 새 크기의 임시 도형에서 지붕을 옮기는 만큼
@@ -69,6 +69,18 @@ const STREET = (() => {
     g.restore();
   }
   function postB(g, high) { const im = art(high ? 'b_post' : 'b_low'); if (im) { if (high) g.drawImage(im, -36, -390, 72, 405); else g.drawImage(im, -31, -59, 62, 72); } else post(g, high, high ? 360 : 32); }
+  // 숲(스킨의 trees): 1맵에서는 집이 담을 겸해 뒷담을 비워 둔 자리가 있다. 나무는 아래가 비어 길가가 뚫려 보이므로 그 자리에도 뒷담을 잇고, 나무는 담 뒤에 세운다. 칸 데이터는 그대로 둔다
+  const JOINED = {};
+  function joined(id) {
+    const D = R().stages[id]; if (!skin(id).trees || !D.big || !D.walls) return D; if (JOINED[id]) return JOINED[id];
+    const W = D.walls.map(w => w.slice()), H = D.houses.map(h => h.slice()), free = (x, y, q) => !W.some(w => w !== q && (w[1] === x && w[2] === y || w[3] === x && w[4] === y));
+    for (const w of W) {   // 아래 끝이 아무 데도 닿지 않은 뒷담 w → 4칸 아래에서 끊긴 담 p의 끝까지
+      if (w[0] !== 'back' || !free(w[1], w[2], w)) continue; const s = w[3] < w[1] ? -1 : 1, p = W.find(p => p !== w && p[0] !== 'front' && p[4] - w[2] === 4 && (w[1] - p[3]) * s === 4 && free(p[3], p[4], p)); if (!p) continue;
+      for (const h of H) if (Math.abs(h[1] - p[3]) < 2 && Math.abs(h[2] - p[4]) < 2) h[6] = Math.min(h[6], w[4] * 29 - 60 - h[2] * 29);   // 그 자리의 나무는 이은 담보다 먼저 그린다
+      if (p[0] === 'back') { p[3] = w[3]; p[4] = w[4]; p[6] = []; p[7] = w[7]; w[0] = ''; } else { w[1] = p[3]; w[2] = p[4]; w[6] = []; }
+    }
+    return JOINED[id] = Object.assign({}, D, { walls: W.filter(w => w[0]), houses: H });
+  }
   function buildB(D, items, posts) {   // 담 줄 → 1칸(대각선)·4분의 1칸(옆담) 조각
     const at = (x, y) => posts.some(p => Math.abs(p.x - x) + Math.abs(p.y - y) < 2);
     for (const [type, x0, y0, x1, y1, high, zs, cut] of D.walls) {
@@ -97,7 +109,7 @@ const STREET = (() => {
   const fid = it => [it.x, it.y, it.nw, it.high, !!it.post].join();
   const world = L => L.map(([x, y]) => { const u = x * 50, v = y * 29 / VIEW.tilt, c = Math.cos(VIEW.yaw), s = Math.sin(VIEW.yaw); return { x: u * c + v * s, y: v * c - u * s }; });   // 도면 격자 → 월드
   function build(vr = '') {
-    const D = R().stages[G.stage.id], X = R(), src = G.paths ? [G.paths.a, G.paths.b] : [{ M: MAP, P: PATH }];
+    const D = joined(G.stage.id), X = R(), src = G.paths ? [G.paths.a, G.paths.b] : [{ M: MAP, P: PATH }];
     // 길을 시작·끝 밖으로 곧게 늘린 그리기용 경로. 갈림길이면 두 갈래
     const ex = (p, h, k) => [p.x + h.ux * k, p.y + h.uy * k], roads = src.map(({ M: M0, P: P0 }, i) => {
       if (vr && 'ab'[i] !== vr) {
@@ -152,8 +164,9 @@ const STREET = (() => {
     const C = COL(), k = o.flip ? -1 : 1, x = o.x, y = o.y - 11, l = [x - 300 * k, y - 174], r = [x + 250 * k, y - 145], up = ([a, b], h) => [a, b - h], b = [x - 50 * k, y - 319];
     poly(g, [l, [x, y], [x, y - 640], up(l, 640)], C.wallLit); poly(g, [r, [x, y], [x, y - 640], up(r, 640)], C.wall); poly(g, [up(l, 620), [x, y - 620], up(r, 620), up(b, 820)], C.roof); seg(g, up(l, 620), [x, y - 620], C.line, 6); seg(g, [x, y - 620], up(r, 620), C.line, 6);
   }
+  const roundShade = id => !!skin().trees && !['lantern', 'gate'].includes((GD.bgImages.items[id] || {}).fb);   // 숲의 나무, 덤불, 바위: 밑동에 둥근 그림자
   function shades(g, y0, y1) {   // 새 크기 건물의 그림자(모양은 기획 11절). 길보다 먼저 그려서 담을 넘어 길 위로 떨어지지 않는다
-    g.fillStyle = 'rgba(0,0,0,0.3)'; for (const { house: o } of S.items) if (o && isHouse(o.id) && o.y > y0 - 400 && o.y < y1 + 1200 && bgImg(o.id)) { const w = bgSize(o.id, bgImg(o.id)).w * o.sc, x = o.x, y = o.y, q = w * 0.36, h = q * 0.58, a = w * 0.2, b = a * 0.3; poly(g, [[x - q, y - h], [x, y], [x + a, y + b], [x + q + a, y - h + b], [x + q + a * 0.4, y - h - b * 2], [x, y - h * 2]], g.fillStyle); }
+    const tree = skin().trees; g.fillStyle = 'rgba(0,0,0,0.3)'; for (const { house: o } of S.items) if (o && (isHouse(o.id) || roundShade(o.id)) && o.y > y0 - 400 && o.y < y1 + 1200 && bgImg(o.id)) { const w = bgSize(o.id, bgImg(o.id)).w * o.sc, x = o.x, y = o.y, q = w * 0.36, h = q * 0.58, a = w * 0.2, b = a * 0.3; if (tree) { g.beginPath(); g.ellipse(x + w * 0.03, y - w * tree.up, w * tree.rx, w * tree.rx * 0.45, 0, 0, 7); g.fill(); } else poly(g, [[x - q, y - h], [x, y], [x + a, y + b], [x + q + a, y - h + b], [x + q + a * 0.4, y - h - b * 2], [x, y - h * 2]], g.fillStyle); }
   }
 
   // ---------- 굽기 ----------
@@ -162,8 +175,9 @@ const STREET = (() => {
   function drawItem(g, it) {
     g.save();
     if (it.house && S.big && isHouse(it.house.id) && !bgImg(it.house.id)) { if (!bgWait(it.house.id)) boxB(g, it.house); }
-    else if (it.house && S.big && (skin().tint || NOSKIN)[it.house.id] && bgImg(it.house.id)) { const o = it.house, im = bgImg(o.id), z = bgSize(o.id, im), w = z.w * o.sc, h = z.h * o.sc; g.translate(o.x, o.y); if (o.flip) g.scale(-1, 1); g.drawImage(tint(im, skin().tint[o.id]), o.ax ? -o.ax : -w / 2, o.ax ? -o.ay : -h, w, h); }
-    else if (it.house) { const o = it.house; drawProp(Object.assign(imgProp(o.id, o.x, o.y, hash(o.n), o.n, o), { sc: o.sc, ax: o.ax, ay: o.ay, noShade: S.big && isHouse(o.id) }), 1); }
+    else if (it.house && S.big && (skin().tint || NOSKIN)[it.house.id] && bgImg(it.house.id)) { const o = it.house, im = bgImg(o.id), z = bgSize(o.id, im), w = z.w * o.sc, h = z.h * o.sc; g.translate(o.x, o.y); if (o.flip) g.scale(-1, 1); g.drawImage(tint(im, skin().tint[o.id], skin()), o.ax ? -o.ax : -w / 2, o.ax ? -o.ay : -h, w, h); }
+    else if (it.house) { const o = it.house, lamp = skin().trees && (GD.bgImages.items[o.id] || {}).fb === 'lantern', lw = lamp && bgSize(o.id, bgImg(o.id)).w * o.sc; if (lamp) { g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.ellipse(o.x, o.y - lw * 0.08, lw * 0.36, lw * 0.13, 0, 0, 7); g.fill(); }   // 숲의 등불: 밑동에 붙은 둥근 그림자(난간과 물 위에도)
+      drawProp(Object.assign(imgProp(o.id, o.x, o.y, hash(o.n), o.n, o), { sc: o.sc, ax: o.ax, ay: o.ay, noShade: lamp || S.big && (isHouse(o.id) || roundShade(o.id)) }), 1); }
     else if (it.wb) { g.translate(it.x, it.y); it.wb === 'side' ? sideB(g, it) : diagB(g, it); }
     else if (it.side) { const [x, y, h] = it.side; g.translate(x, y); if (h < 116) { g.beginPath(); g.moveTo(-30, -26); g.lineTo(0, -45); g.lineTo(30, -26); g.lineTo(30, -30 - h); g.lineTo(0, -47 - h); g.lineTo(-30, -30 - h); g.closePath(); g.clip(); } side(g); }
     else if (it.back || it.front) { g.translate(it.x, it.y); if (it.cut) { const k = it.nw ? -1 : 1, v = it.front ? 74 : 0; g.beginPath(); [[-80, -400], [50, -400], [50, v - 155], [50, v - 148], [71, v - 121], [60, v - 127], [60, -21], [60, 60], [-80, 60]].forEach(([a, b]) => g.lineTo(a * k, b)); g.closePath(); g.clip(); } diag(g, it.front, it.nw); }
@@ -328,5 +342,5 @@ const STREET = (() => {
     return D.walls.some(([t, ax, ay, bx, by]) => { const x0 = Math.min(ax, bx) * 50 - r, x1 = Math.max(ax, bx) * 50 + r; if (x < x0 || x > x1) return false; if (t === 'side') return y < ay * 29 + r / 2 && y > by * 29 - 166 - r / 2; if (t !== 'back') return false; const z = (ay + (by - ay) * clamp((x / 50 - ax) / (bx - ax), 0, 1)) * 29; return y < z + r / 2 && y > z - 395 - r / 2; });
   }
   const holes = () => { const o = O(), m = R().view; return S && S.tiles ? near(o, -m).filter(k => !S.tiles.has(k)).length : 0; };   // 검사용: 화면 안에 비어 있는 타일 수
-  return { on, skinned: () => !!(R().stages[G.stage.id] || NOSKIN).skin, warm, draw, keep, leave, drop, holes, hid, get info() { return S && S.tiles && { tiles: S.tiles.size + (S.next ? S.next.tiles.size : 0), made: S.made, vr: S.vr, busy: !!S.next, fade: fadeA(), MB: +((S.tiles.size + (S.next ? S.next.tiles.size : 0)) * (TS + PAD * 2) ** 2 * 4 / 1048576 + S.sprMB).toFixed(1), posts: S.posts, walls: S.walls, front: S.front.length, items: S.items.length }; } };
+  return { walls: joined, on, skinned: () => !!(R().stages[G.stage.id] || NOSKIN).skin, warm, draw, keep, leave, drop, holes, hid, get info() { return S && S.tiles && { tiles: S.tiles.size + (S.next ? S.next.tiles.size : 0), made: S.made, vr: S.vr, busy: !!S.next, fade: fadeA(), MB: +((S.tiles.size + (S.next ? S.next.tiles.size : 0)) * (TS + PAD * 2) ** 2 * 4 / 1048576 + S.sprMB).toFixed(1), posts: S.posts, walls: S.walls, front: S.front.length, items: S.items.length }; } };
 })();
