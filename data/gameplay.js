@@ -418,6 +418,7 @@ window.GAME_DATA = {
     sides: { top: 0.4, left: 0.2, right: 0.2, bottom: 0.2 },   // 가장자리별 등장 비중
     edgeMargin: 70,                  // 화면 밖에서 등장하는 거리
     clear: { near: 230, to: 460 },   // 스킨 칸(26~75칸 새 거리)에서만: 나오는 순간 near보다 가까우면 to만큼 앞으로 옮김(대장·정예 빼고)
+    past: { maps: ['map02'], to: 560 },   // 새 거리: 길 끝이 가까워 나올 거리가 모자라면 끝 문 앞(길 끝에서 to 너머)까지 쓴다. 지우면 끔
     clusterMin: 1, clusterMax: 4,    // 한 번에 나오는 무리 크기
     clusterSpread: 160,              // 무리 안 흩어짐(px)
     clusterStagger: 0.25,            // 무리 안 등장 시차(초)

@@ -39,7 +39,7 @@
   // ---------- 방패: AUTO가 쓴 스킬이 같은 적의 방패에 count번 막히면 깨진다. 0이면 끔 ----------
   D.shieldWear = { count: 3, maps: ['map01'] };
   // ---------- 길 끝에서 부르는 졸개: 주인공 자리 대신 끝 문 앞, 길 끝에서 최대 to 너머까지 ----------
-  D.spawn.past = { maps: ['map01'], to: 560 };
+  D.spawn.past = { maps: ['map01', 'map02'], to: 560 };
   // ---------- 적 겉모습: 구역마다 A벌·B벌. 그림이 오면 enemyArt에 이름을 적는다(assets/sprites/forest/<벌>_<종류>.webp). 종류: grunt runner shield archer, 대장 cap_<종류>, 200칸 대장 boss_forest ----------
   D.enemyLook = { f_bamboo: 'A', f_cedar: 'A', f_stream: 'B', f_deep: 'B' };
   D.enemyTint = { A: 'rgba(120,150,70,0.20)', B: 'rgba(60,170,160,0.24)' };   // 그림이 올 때까지 지금 그림에 옅게 덧칠하는 색

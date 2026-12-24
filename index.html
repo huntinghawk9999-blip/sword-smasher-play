@@ -15,8 +15,8 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<script src="data/asset-ver.js?v=6ba98299"></script>
-<script src="data/gameplay.js?v=44642d93"></script>
+<script src="data/asset-ver.js?v=da9f0e6f"></script>
+<script src="data/gameplay.js?v=cac558f3"></script>
 <script src="data/progression.js?v=8c58acb3"></script>
 <script src="data/segments.js?v=78255d99"></script>
 <script src="data/maps/index.js?v=d7645d22"></script>
@@ -30,7 +30,7 @@
 <script src="data/street-map02-canal.js?v=155094b0"></script>
 <script src="data/street-map02-yukaku.js?v=6a26c7f7"></script>
 <script>if (/^(canal|yukaku)(,|$)/.test(new URLSearchParams(location.search).get('skin') || '')) document.write('<script src="data/street-map02-b-canal.js?v=1bdedf30"><\/script><script src="data/street-map02-b-yukaku.js?v=7d98f627"><\/script>');   // 26~75칸 새 거리: 시험용 주소(?skin=canal,yukaku)에서만 읽는다</script>
-<script>if (/(^|,)forest(,|$)/.test(new URLSearchParams(location.search).get('skin') || '')) document.write('<script src="data/forest.js?v=4afa168b"><\/script><script src="data/street-map01-b-f_bamboo.js?v=9686e283"><\/script><script src="data/street-map01-b-f_cedar.js?v=882e8213"><\/script><script src="data/street-map01-b-f_stream.js?v=2cccc420"><\/script><script src="data/street-map01-b-f_deep.js?v=74d05370"><\/script>');   // 101~200칸 숲: 시험용 주소(?skin=forest)에서만 읽는다</script>
+<script>if (/(^|,)forest(,|$)/.test(new URLSearchParams(location.search).get('skin') || '')) document.write('<script src="data/forest.js?v=611b71ef"><\/script><script src="data/street-map01-b-f_bamboo.js?v=9686e283"><\/script><script src="data/street-map01-b-f_cedar.js?v=882e8213"><\/script><script src="data/street-map01-b-f_stream.js?v=2cccc420"><\/script><script src="data/street-map01-b-f_deep.js?v=74d05370"><\/script>');   // 101~200칸 숲: 시험용 주소(?skin=forest)에서만 읽는다</script>
 <script src="js/street.js?v=bda613ea"></script>
 <script>if (new URLSearchParams(location.search).get('tiletest') === '1') document.write('<script src="js/tileTest.js?v=aff63442"><\/script>');   // 기와지붕·나무다리 시험 구간</script>
 <script>
@@ -1256,8 +1256,9 @@ function pathPast(s, lat) { const o = s - PATH.len, q = pathOff(Math.min(s, PATH
 function spawnPoint(from) {   // from: 'ahead' 길 앞 | 'sides'·'left'·'right' 가장자리 | 'terrace' 길 밖 고지 | 없음 = 길 앞(map.pathSpawn 비율) 또는 앞·옆 가장자리
   if (MAP.tile) return MAP.tile.spawn();
   if (streetOn()) from = 'ahead';   // 양옆이 담인 거리: 가장자리·고지대 없이 길 앞에서만
-  const S = GD.spawn, M = MAP, B = L.battleBottom, mg = S.edgeMargin, vis = Math.max(200, aheadVis() - 60);
-  const X = pastEnd(), nearEnd = X && G.cam.s + M.spawnAhead[0] > PATH.len, A0 = nearEnd ? M.spawnAhead[0] : Math.min(M.spawnAhead[0], vis), A1 = nearEnd ? clamp(PATH.len + X.to - G.cam.s, A0, M.spawnAhead[1]) : Math.max(A0, Math.min(M.spawnAhead[1], vis));   // 시야보다 60px 짧게(화면 밖 스폰 방지)
+  const S = GD.spawn, M = MAP, B = L.battleBottom, mg = S.edgeMargin, see = aheadVis(), vis = Math.max(200, see - 60);
+  const X = pastEnd(), nearEnd = X && vis < M.spawnAhead[0] && PATH.len - G.cam.s - see < 50;   // 화면이 아니라 길 끝 때문에 나올 거리가 모자란 때만
+  const A0 = nearEnd ? M.spawnAhead[0] : Math.min(M.spawnAhead[0], vis), A1 = nearEnd ? clamp(PATH.len + X.to - G.cam.s, A0, M.spawnAhead[1]) : Math.max(A0, Math.min(M.spawnAhead[1], vis));   // 시야보다 60px 짧게(화면 밖 스폰 방지)
   const spot = (o, a) => { const q = (nearEnd ? pathPast : pathOff)(G.cam.s + a, o); return toScreen(q.x, q.y, G.cam); }, onPath = (o, a) => { const p = spot(o, a); return { x: clamp(p.x, 60, L.W - 60), y: clamp(p.y, L.hudH - mg, B - 200), nx: 1, ny: 1, path: true }; };
   const f = fwdScreen(), fwd = p => (p.x - G.pl.x) * f.x + (p.y - G.pl.y) * f.y > 0;
   const tryPath = lat => { for (let k = 0; k < 6; k++) { const a = rand(A0, A1), o = lat(a), p = onPath(o, a); if (fwd(p) && !(M.straight && from !== 'terrace' && Math.abs(spot(o, a).x - p.x) > 1)) return p; } return onPath(0, A1); };
