@@ -15,7 +15,7 @@
     8: { mixed: 0.3, shield: 0.4, archer: 0.3 }, 9: { mixed: 0.25, shield: 0.4, archer: 0.35 }, 10: { mixed: 0.25, shield: 0.4, archer: 0.35 }
   },
   midbosses: [   // 10·20·30·40… 순환. 50칸부터 호위 +escortAdd
-    { type: 'grunt', name: '졸개 대장' }, { type: 'runner', name: '러너 대장' },
+    { type: 'grunt', name: '졸개 대장', names: { machi: '건달 왕초' } }, { type: 'runner', name: '러너 대장', names: { machi: '파발 두령' } },   // names: 새 그림이 있는 구역의 이름
     { type: 'brute', name: '덩치 대장' }, { type: 'archer', name: '궁수 대장' }
   ],
   escort: 4, escortAdd: 3,

@@ -79,8 +79,8 @@
       const fl = lenOf(st.route), ci = (block - 1) % M.midbosses.length, mb = role === 'boss' ? M.boss : M.midbosses[ci];
       for (const p of place(st.route, 300, s0 - 300, 1, 0, [])) W(p.at, waveOf(R, M, block, p.d));
       const esc = role === 'boss' ? M.boss.escort : M.escort + (n >= B.mapSize / 2 ? M.escortAdd : 0);
-      st.bossKind = role; st.bossName = mb.name;
-      W(Math.min(fl - 200, s0 + 420), [{ type: mb.type, count: 1, interval: 1, from: 'ahead', kind: role, name: mb.name, dirs: ['h', 'v', 'd'] },
+      const nm = (mb.names || {})[zone] || mb.name; st.bossKind = role; st.bossName = nm;
+      W(Math.min(fl - 200, s0 + 420), [{ type: mb.type, count: 1, interval: 1, from: 'ahead', kind: role, name: nm, dirs: ['h', 'v', 'd'] },
         { type: 'grunt', count: esc, interval: 0.5, from: 'sides', delay: 1.5 }]);
     }
     st.name = role === 'midboss' || role === 'boss' ? st.bossName : Z.name + (role === 'branch' ? ' 갈림길' : '');

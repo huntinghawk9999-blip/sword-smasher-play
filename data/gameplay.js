@@ -131,6 +131,22 @@ window.GAME_DATA = {
     hunter_ring: { name: '사냥꾼 반지', effects: [{ trigger: 'calc', cond: { comboGte: 10 }, powerMul: 1.2 }] }
   },
 
+  // ---------- 새 적 도트: 보이는 그림만 바꾼다. 맞는 범위(r), 공격 거리, 수치는 그대로. 이 묶음을 지우면 예전 그림으로 돌아간다 ----------
+  // zones: '맵:구역' → 종류마다 쓸 그림(대장은 cap_종류). 없는 종류는 예전 그림
+  // pics: scale 배율(정수) · sole 발바닥 아래 줄 · top 머리(무기) 꼭대기 줄 · cx 두 발의 가운데 칸 · feet 두 발의 너비(그림자와 발밑 체력 줄) · back 뒷발이 앞발보다 올라간 칸
+  //   움직임이 오면 walk: { n: 장수, fps } 를 적고 assets/sprites/enemies/<이름>_walk.webp(정사각 칸을 가로로 이은 그림, 정지 그림과 같은 칸 크기)를 둔다
+  // chest: 대장만. 흑련의 공격이 맞는 범위를 발에서 이 높이까지 위로 늘인다(폭은 지금 맞는 반지름 그대로) · edge: 정예 졸개의 몸 둘레 테두리 [굵기, 색]. 크림색이 밝은 길과 섞이지 않게 바깥에 어두운 선 2
+  // foot: 적 좌표에서 발까지 · bar: 대장 머리 위 체력 줄 너비와, 머리가 화면 위로 나갔을 때 머무는 높이
+  enemyDots: { foot: 40, bar: { w: 300, minY: 285 }, edge: [[8, '#2a1c12'], [6, '#fff2c0']],
+    zones: { 'map02:machi': { grunt: 'thug', runner: 'courier', brute: 'big_rice', cap_grunt: 'thug_boss', cap_runner: 'courier_boss' } },
+    pics: {
+      thug:         { scale: 1, sole: 193, top: 13, cx: 104, feet: 96, back: 14 },
+      courier:      { scale: 1, sole: 248, top: 87, cx: 94, feet: 110, back: 9 },
+      big_rice:     { scale: 1, sole: 249, top: 13, cx: 129, feet: 104, back: 18 },
+      thug_boss:    { scale: 2, sole: 247, top: 13, cx: 133, feet: 100, back: 22, chest: 266 },
+      courier_boss: { scale: 2, sole: 248, top: 19, cx: 138, feet: 86, back: 16, chest: 222 }
+    } },
+
   // ---------- 스킨: 외형만. 성능 키가 있으면 로더가 지우고 경고한다 ----------
   skins: {
     default: { name: '기본', sprite: 'hero', filter: 'none' },
