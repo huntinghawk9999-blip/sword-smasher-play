@@ -127,7 +127,7 @@ window.GIANT = (() => {
     });
     W('applyHit', (o, e, i) => {
       if (!e.giant || e.dead) return o(e, i); const low = e.maxHp * T.finish.at;
-      if (seen()) { if (e.hp <= low && T.finish.grades.includes(i.grade) && G.thrust && i.dir !== 'BASIC') { pass('fast'); i.power = e.hp + 1; i.fin = true; } return o(e, i); }
+      if (seen()) { if (e.hp <= low && T.finish.grades.includes(i.grade) && G.thrust && i.dir !== 'BASIC') { pass('fast'); i.power = e.hp + 1; i.fin = true; i.crit = 0; } return o(e, i); }
       const h = e.hp; e.hp += 1e12; const r = o(e, i); e.hp = Math.max(Math.min(h, low + 1), e.hp - 1e12); return r;   // 세 공격을 다 보기 전에는 끝나지 않는다
     });
     W('drawWorld', o => { o(); if (live() && mine()) draw(); });

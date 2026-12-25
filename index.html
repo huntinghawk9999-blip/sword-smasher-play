@@ -16,16 +16,16 @@
 <body>
 <canvas id="c"></canvas>
 <script>window.MISSED = []; addEventListener('error', e => { const t = e.target; if (t && t.tagName === 'SCRIPT' && t.src) MISSED.push(decodeURIComponent(t.src.split('?')[0]).replace(/^.*\/(?=(data|js)\/)/, '')); }, true);   // 못 받은 코드 파일</script>
-<script src="data/asset-ver.js?v=28b8af82"></script>
-<script src="data/gameplay.js?v=7dbe8742"></script>
+<script src="data/asset-ver.js?v=ac1bc79c"></script>
+<script src="data/gameplay.js?v=55a362b1"></script>
 <script src="data/progression.js?v=c0ed2171"></script>
 <script src="data/segments.js?v=78255d99"></script>
 <script src="data/maps/index.js?v=d7645d22"></script>
 <script src="data/gacha.js?v=55e31bdd"></script>
 <script src="data/roof.js?v=2f6b5bf2"></script>
-<script src="js/roofTiles.js?v=bf826684"></script>
+<script src="js/roofTiles.js?v=ddce0e5f"></script>
 <script src="data/rules.js?v=d7bfaff3"></script>
-<script src="data/bosses.js?v=0d187fb1"></script>
+<script src="data/bosses.js?v=b105705b"></script>
 <script src="js/rules.js?v=725a3a32"></script>
 <script src="js/stageGen.js?v=0e575ac4"></script>
 <script src="data/street.js?v=a311b356"></script>
@@ -49,7 +49,7 @@
 <script src="js/roofPit.js?v=04f4302b"></script>
 <script src="data/giant.js?v=ed0055b4"></script>
 <script src="js/giantParts.js?v=0ccd5317"></script>
-<script src="js/giant.js?v=fea62d77"></script>
+<script src="js/giant.js?v=e49fa110"></script>
 <script>
 /* 꾸밈 파일을 못 받아도 싸움은 이어지게: 없는 것 대신 아무 일도 하지 않는 것을 둔다. 저장은 그대로 한다(tests/qa-missing.cjs) */
 if (MISSED.some(f => !/goalGate|gesture-trail|giant|tutorial|bosses|data\/street\.js|street-|forest|data\/look|streetLook|[rR]oof|asset-ver|tileTest/.test(f))) {   // 길, 규칙, 맵처럼 없으면 할 수 없는 파일: 멈춘 화면 대신 다시 불러오게 한다
@@ -1539,11 +1539,12 @@ function updateArcher(e, EA, k, d, reach, busy) {   // idle → windup(조준선
       for (let i = 0; i < n; i++) { const an = k.ang + (i - (n - 1) / 2) * (EA.spread || 0) * Math.PI / 180;
         G.proj.push({ x: e.x + Math.cos(an) * e.r, y: e.y + Math.sin(an) * e.r, vx: Math.cos(an) * PR.speed, vy: Math.sin(an) * PR.speed, r: PR.radius,
           dmg: enemyDmg(e, EA), life: PR.life, life0: PR.life, tip: tip && [tip.x - e.x - Math.cos(an) * e.r, tip.y - e.y - Math.sin(an) * e.r], from: e, fx: skillFx(e) || e.boss && e.boss.shot || null, cutBySkill: PR.cutBySkill, reflected: false, pierce: 0, held: false, dead: false, id: ++G.nextId }); }
+      if (tip && e.boss && e.boss.shot === 'dart') G.fx.push({ kind: 'puff', x: tip.x, y: tip.y, t: 0, life: 0.15 });   // 대롱 끝의 입김
       k.st = 'recover'; k.t = 0;
     }
   } else if (k.st === 'recover' && k.t >= EA.recover - 1e-9) { k.st = 'idle'; k.t = 0; k.cd = EA.cooldown; if (hasOrder(e)) bossNext(e); }
 }
-function arrowHit(a) { a.dead = true; a.held = false; if (G.invuln <= 0) { G.lastEnemyHit = { id: a.from.id, type: 'arrow', dmg: a.dmg, t: G.t }; hurt(a.dmg); } }
+function arrowHit(a) { a.dead = true; a.held = false; if (G.invuln <= 0) { G.lastEnemyHit = { id: a.from.id, type: 'arrow', dmg: a.dmg, t: G.t }; const hp = G.hp; hurt(a.dmg); if (a.fx === 'dart' && G.hp < hp) G.fx.push({ kind: 'juice', x: a.x, y: a.y, t: 0, life: 0.35 }); } }
 function arrowLeft(a) { const P = G.pl; return a.held ? -a.touch : Math.max(0, Math.hypot(a.x - P.x, a.y - P.y) - a.r - GD.combat.playerRadius) / Math.hypot(a.vx, a.vy); }   // 화살이 몸에 닿기까지 남은 초(닿은 뒤에는 음수)
 function arrowOn(a) {   // 이대로 가면 맞을 화살인가(대장 화살 3발의 양옆처럼 비껴갈 화살은 하얘지지도 패링되지도 않음)
   if (a.dead || a.reflected) return false; if (a.held) return true;
@@ -1656,10 +1657,17 @@ function parrySuccess(p) {
 }
 /* 작은 보스의 기술 그림(data/bosses.js의 fx). 예고의 모양과 색은 그대로이고, 날아가는 것과 맞는 순간만 바꾼다 */
 function bossShot(a, c) {   // 화살 대신 날아가는 것. 하얘지면 패링할 때인 것은 화살과 같다
+  if (a.fx === 'dart' && c === '#ffb060' && a.life0 - a.life < 0.05 - 1e-6) return;   // 독침은 입김 먼저, 침은 0.05초 뒤(오너 확정). 하얀 막기 신호는 숨기지 않는다. 맞는 길과 시간은 그대로
   const hot = c !== '#ffb060', an = Math.atan2(a.vy, a.vx), w = a.tip && !a.reflected ? Math.pow(1 - clamp((a.life0 - a.life) / 0.25, 0, 1), 2) * Math.min(1, arrowLeft(a) / 0.3) : 0; ctx.save(); ctx.translate(a.x + (w && a.tip[0] * w), a.y + (w && a.tip[1] * w));   // tip: 처음 0.25초는 붓끝에서 제 길로 모인다. 보이는 것만이고 맞는 길과 시간은 그대로
   if (a.fx === 'wolf') {   // 달려드는 늑대: 졸개 늑대의 도트 그대로, 맞는 점에 머리가 온다. 주황 테두리로 졸개와 구분한다. 못 읽으면 화살
     const im = DOTS.wolf.img, N = im.height, g = a.life0 - a.life, up = Math.round(Math.abs(Math.sin(g * 9)) * 10), E = edgeOf(im, c), put = (q, x, y) => ctx.drawImage(q, 0, 0, N, N, x - 205, y - 192, N, N);
     if (g > 0.05 || a.reflected) { if (a.vx < 0) ctx.scale(-1, 1); ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(-55, 52, 78, 13, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false; for (let i = 0; i < 8; i++) put(E, Math.round(Math.cos(i * Math.PI / 4) * 4), Math.round(Math.sin(i * Math.PI / 4) * 4) - up); put(im, 0, -up); if (hot) { ctx.globalAlpha = a.reflected ? 0.5 : 0.8; put(E, 0, -up); } }
+  } else if (a.fx === 'dart') {   // 머루물 든 독침: 앞끝이 맞는 점보다 18 앞(맞는 반지름), 뒤끝에 세 갈래로 풀린 솜깃. 처음 0.25초는 대롱 끝에서 옮겨 오는 쪽으로 기울인다
+    const q = clamp(1 - (a.life0 - a.life) / 0.25, 0, 1), left = arrowLeft(a), dw = w ? -8 * q * Math.min(1, left / 0.3) - (left < 0.3 ? q * q / 0.3 : 0) : 0, [body, tuft, edge] = hot ? [c, c, c] : ['#c79cf0', '#c8d886', '#2c1a3e'], poly = P => { ctx.beginPath(); P.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); };
+    const TUFT = [[-33, -3], [-57, -9], [-52, -4], [-58, 0], [-52, 4], [-57, 9], [-33, 3]], T = ctx.createLinearGradient(-58, 0, -106, 0); T.addColorStop(0, body + '80'); T.addColorStop(1, body + '00');
+    ctx.rotate(w ? Math.atan2(a.vy + a.tip[1] * dw, a.vx + a.tip[0] * dw) : an); ctx.lineJoin = 'round'; ctx.lineWidth = 5; ctx.fillStyle = T; poly([[-58, -2], [-106, 0], [-58, 2]]); ctx.fill();
+    ctx.shadowColor = body; ctx.fillStyle = ctx.strokeStyle = edge; for (const B of [hot ? 22 : 14, 0]) { ctx.shadowBlur = B; poly(TUFT); ctx.stroke(); ctx.fill(); poly([[-36, -5.5], [-5, -5.5], [18, 0], [-5, 5.5], [-36, 5.5]]); ctx.fill(); }
+    ctx.fillStyle = body; poly([[-36, -3], [-6, -3], [7, 0], [-6, 3], [-36, 3]]); ctx.fill(); ctx.fillStyle = tuft; poly(TUFT); ctx.fill();
   } else if (a.fx === 'cards') {   // 화투 크기의 크림색 패가 돌며 난다
     ctx.rotate(an + (a.life || 0) * 16); ctx.shadowColor = hot ? c : '#7a3b1a'; ctx.shadowBlur = hot ? 22 : 6; ctx.fillStyle = hot ? c : '#f3e6c4'; roundRect(-17, -26, 34, 52, 6); ctx.fill(); ctx.shadowBlur = 0;
     ctx.strokeStyle = hot ? '#ffffff' : '#a8322a'; ctx.lineWidth = 5; roundRect(-14, -23, 28, 46, 5); ctx.stroke(); if (!hot) { ctx.fillStyle = '#4d7a3a'; ctx.beginPath(); ctx.ellipse(0, 4, 5, 12, 0.5, 0, Math.PI * 2); ctx.fill(); }
@@ -1699,6 +1707,14 @@ function bossSlam(f, k) {   // 내려찍기가 맞는 순간
     const g = k < 0.3 ? 1 - k / 0.3 * 0.45 : 0.55 + (k - 0.3) / 0.7 * 0.75, al = k < 0.3 ? 0.42 : 0.42 * (1 - (k - 0.3) / 0.7); for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2 + hash(i) * 0.5 + k * 1.4, d = f.r * g * (0.72 + 0.4 * hash(i + 5)), R = 34 + 30 * hash(i + 3) + (k < 0.3 ? 0 : 34 * k); ctx.globalAlpha = al * (0.55 + 0.45 * hash(i + 1)); ctx.fillStyle = ['#c9b2ee', '#a98bdc', '#e4d8fa'][i % 3]; ctx.beginPath(); ctx.arc(Math.cos(a) * d, Math.sin(a) * d * 0.6 - 24 * k, R, 0, Math.PI * 2); ctx.fill(); }
   }
   ctx.restore();
+}
+function drawDartFx(kind) {   // 독침의 입김(대롱 끝, 침보다 먼저)과 맞은 자리의 머루물 방울(주인공 위). 난수는 쓰지 않는다
+  for (const f of G.fx) if (f.kind === kind) {
+    const k = f.t / f.life, u = 1 - (1 - k) * (1 - k); ctx.save(); ctx.translate(f.x, f.y);
+    if (kind === 'puff') { ctx.fillStyle = '#e3edc0'; for (const [x, y, r, al] of [[0, 4, 20, .5], [-20, 10, 13, .42], [19, 8, 14, .42], [-7, 24, 14, .4], [14, 25, 11, .32], [-27, -4, 8, .3], [28, -5, 8, .3]]) { const s = 0.5 + 0.5 * u; ctx.globalAlpha = al * Math.min(1, (1 - k) * 2); ctx.beginPath(); ctx.arc(x * s, y * s, r * s, 0, Math.PI * 2); ctx.fill(); } }
+    else for (let i = 0; i < 8; i++) { const a = -Math.PI / 2 + (i - 3.5) * 0.62 + (hash(i + 3) - 0.5) * 0.24, d = (300 + 260 * hash(i + 11)) * f.t + 14, n = (14 + 10 * hash(i + 19)) / 2.02, W = n * 0.42; ctx.save(); ctx.globalAlpha = Math.min(1, (1 - k) * 2.5); ctx.translate(Math.cos(a) * d, Math.sin(a) * d * 0.9); ctx.rotate(a); ctx.beginPath(); ctx.moveTo(-n * 1.3, 0); ctx.arc(n * 0.3, 0, W, -2.1, 2.1); ctx.closePath(); ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = '#2c1a3e'; ctx.stroke(); ctx.fillStyle = '#a878dc'; ctx.fill(); ctx.restore(); }
+    ctx.restore();
+  }
 }
 function drawProj() {
   const top = a => a.fx === 'wolf' && !a.reflected && arrowWhite(a) ? 1 : 0;   // 하얀 늑대(지금 막으라는 신호)는 다른 늑대에 가리지 않게 맨 앞에. 하얀 동안만
@@ -2011,7 +2027,7 @@ function migrate4(S) {
   if (window.GAME_TUTORIAL.on && !(S.tut && S.tut.v === 2)) S.tut = { v: 2, all: Object.keys(S.cleared || {}).length > 0, seen: {}, skip: false };   // 해금이 들어온 판을 처음 켤 때 한 번만: 깬 칸이 있으면 이미 하던 사람이라 모두 열어 둔다
   return S;
 }
-const TRY_F = /(^|,)forest(,|$)/.test(new URLSearchParams(location.search).get('skin') || ''), TRY_1 = /^(canal|yukaku)(,|$)/.test(new URLSearchParams(location.search).get('skin') || ''), TRY = TRY_1 || TRY_F;   // TRY_F: 숲을 미리 보는 시험용 주소(둘째 맵을 모두 열고 저장하지 않는다)
+const TRY_F = /(^|,)forest(,|$)/.test(new URLSearchParams(location.search).get('skin') || ''), TRY_1 = /^(canal|yukaku)(,|$)/.test(new URLSearchParams(location.search).get('skin') || ''), TRY_R = /(^|,)roof(,|$)/.test(new URLSearchParams(location.search).get('skin') || ''), TRY = TRY_1 || TRY_F || TRY_R;   // TRY_F: 숲을 미리 보는 시험용 주소(둘째 맵을 모두 열고 저장하지 않는다). TRY_R: 지붕길(첫 맵을 100칸까지 모두 열고 저장하지 않는다)
 // TRY_1:   // 26~75칸 시험용 주소: 첫 맵 75칸까지 열고, 저장은 읽기만 한다(저장은 아래 writeSave 한 곳뿐)
 function writeSave() { if (window.TILE_TEST || TRY || RULES.test || TUT.off || GIANT.test) return; try { localStorage.setItem(GD.save.key, JSON.stringify(SAVE, (k, v) => !TESTER_ITEMS.length ? v : Array.isArray(v) && /^(inv|fresh|locked)$/.test(k) ? v.filter(x => !TESTER_ITEMS.includes(x)) : (k === 'weapon' && TESTER_ITEMS.includes(v) ? TESTER_PREV : (k === 'lv' && v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([x]) => !TESTER_ITEMS.includes(x))) : v)))); } catch (e) { console.warn('save write failed', e.message); } }
 let SAVE = loadSave();
@@ -2968,7 +2984,7 @@ function drawWarn() {   // 주인공과 베기 빛 위에: 피해 숫자 → 공
   ctx.save(); { const T0 = ctx.getTransform(); if (BASE_T) ctx.setTransform(BASE_T); ctx.beginPath(); ctx.rect(0, 0, L.W, L.battleBottom); ctx.clip(); ctx.setTransform(T0); }
   ctx.save(); drawTextList(G.texts.filter(t => t.num || t.under).sort((a, b) => !!a.crit - !!b.crit)); ctx.restore();   // 치명타가 맨 위
   for (const e of G.enemies.slice().sort((a, b) => a.y - b.y)) drawEnemyAtk(e);
-  drawProj(); drawOffArchers();
+  drawDartFx('puff'); drawProj(); drawDartFx('juice'); drawOffArchers();
   ctx.restore();
 }
 function drawEnemy(e) {
@@ -3001,7 +3017,7 @@ function drawEnemy(e) {
   }
   if (e.type === 'shield') {
     if (e.wear || !e.shieldOn) drawCrack(e, d, bob);   // 깨진 방패에는 굵은 금이 남는다
-    if (e.shieldOn) drawDirIcon(e.x, e.y - S / 2 - 34 + bob, e.shieldDir, e.iconFlash > 0);
+    if (e.shieldOn) drawDirIcon(e.x, (d && !d.old ? d.top + ((d.D.shield || {}).sign || -44) : e.y - S / 2 - 34) + bob, e.shieldDir, e.iconFlash > 0);   // 새 도트는 머리 위나 투구 위(sign). 얼굴과 방패의 금을 가리지 않게
     else if (e.stun > 0) {
       ctx.fillStyle = '#ffe14a'; ctx.font = 'bold 34px ' + FONT; ctx.textAlign = 'center'; const y = d && !d.old ? d.top : e.y - S / 2;   // 새 도트는 머리 위
       ctx.fillText('★', e.x + Math.cos(e.age * 12) * 30, y - 10); ctx.fillText('★', e.x - Math.cos(e.age * 12) * 30, y - 22);
@@ -3626,7 +3642,7 @@ function weaponInfo(wid) {   // 무기 데이터에서 바로 읽는 사거리·
 function stageInfo(id) { return GD.stages.find(st => st.id === id) || (/^map\d+:\d+$/.test(id || '') ? buildStage(...id.split(':')) : null); }   // 'map01:37' = 산길의 37칸(id는 순서와 상관없음)
 function stageOpen(id) {   // 1칸은 열림(다음 맵은 앞 맵 보스를 깨야), 나머지는 앞 칸을 깨야 열림. 이미 깬 칸은 맵 순서가 바뀌어도 늘 열림
   if (SAVE.cleared[id]) return true;
-  const st = stageInfo(id); if (!st || !st.n) return !!st; if (TRY_1 && st.mapId === GAME_MAP_ORDER[0] && st.n <= 75 || TRY_F && st.mapId === GAME_MAP_ORDER[1]) return true; if (st.n > 1) return !!SAVE.cleared[st.mapId + ':' + (st.n - 1)];
+  const st = stageInfo(id); if (!st || !st.n) return !!st; if (st.mapId === GAME_MAP_ORDER[0] && (TRY_R || TRY_1 && st.n <= 75) || TRY_F && st.mapId === GAME_MAP_ORDER[1]) return true; if (st.n > 1) return !!SAVE.cleared[st.mapId + ':' + (st.n - 1)];
   const i = GAME_MAP_ORDER.indexOf(st.mapId); return i <= 0 || GP.block.devOpenMaps || !!SAVE.cleared[GAME_MAP_ORDER[i - 1] + ':' + GP.block.mapSize];
 }
 function drawTabBar(active) { withPaint(() => drawTabBar0(active)); }
@@ -4751,7 +4767,21 @@ function drawPrep(k) {
   uiText('준비 중', 540, 1130, 56, '#efedf2', 'center', true); ctx.fillStyle = '#2a2733'; ctx.fillRect(290, 1190, 500, 10); ctx.fillStyle = '#c9a35a'; ctx.fillRect(290, 1190, 500 * k, 10);
   if (PREP.t > 8) uiText('네트워크가 느려 그림을 받고 있어요', 540, 1270, 32, '#a8a2b2', 'center');
 }
+let WARM = 0, LOBF = 0;   // 미리 그려 본 조각의 수, 대기실이 다 뜬 뒤 지난 장면의 수
+const WARM_N = 27, WARM_T = [0, 0.017, 0.034, 0.05, 0.067];
+function warmNums() {   // 게임을 켠 뒤 첫 타격의 한 장에 처음 하는 일이 몰려 멈칫하던 것: 대기실이 다 뜬 뒤 한 장에 한 조각씩(숫자의 크기 다섯 × 글자 넷, 콤보 넷, 단추, 그리고 모두 두 번) 미리 해 둔다. 들어오자마자 출격하면 준비 화면에서 무거운 앞의 셋만 하고 나머지는 다음 대기실에서 잇는다. render가 바로 뒤에 까맣게 덮으므로 보이지 않는다. 글자와 콤보는 되돌리고 난수는 쓰지 않는다
+  const T = G.texts, c = G.combo, N = GP.damage.nums, add = (text, k, o) => { const i = G.texts.length, t = Object.assign({ text, x: 400 + i * 30, y: 900 + i * 20, color: N[k][0], size: N[k][1], t: 0, life: 0.5 }, o); G.texts.push(t); return t; }, q = WARM++, all = q > 24; G.texts = []; ctx.save();
+  try {
+    if (q < 20 || all) { for (let i = 0; i < 9; i++) if (all || (i / 3 | 0) === (q & 3)) numPlace(add(120 + i * 37 + (i % 3 ? '' : '!'), i % 3 ? 'normal' : 'crit', { num: true, crit: !(i % 3) })); if (all || (q & 3) === 3) { numPlace(add('합계 1234', 'normal', { num: true, sum: true })); keyPlace(add(GD.skills.sword_thrust.name + ' S', 'hurt')); }
+      for (const t of all ? WARM_T : [WARM_T[q >> 2]]) { for (const x of G.texts) x.t = t; drawTextList(G.texts); } }
+    for (const n of all ? [1, 6, 12, 30] : [[1], [6], [12], [30]][q - 20] || []) { G.combo = n; hudCombo(); }
+    const R = slotRect(0); if (q > 23 && PT.img.skill_slot) withPaint(() => nine('skill_slot', R.x, R.y, R.w, R.h));   // 스킬을 쓴 뒤의 어두운 단추 바탕
+  } finally { ctx.restore(); G.texts = T; G.combo = c; }
+}
 function render() {
+  LOBF = app === 'lobby' && !prepHold() ? LOBF + 1 : 0; const late = LOBF > 10;   // 미리 하는 일은 대기실의 무거운 첫 장들이 지난 뒤에
+  while (WARM < (late ? WARM_N : app === 'play' && prepHold() ? 3 : 0)) { warmNums(); if (late) break; }
+  if (window.ROOFTILE) { if (app === 'lobby') { const t = !!curStage().tile; if (!t || late) ROOFTILE.warm(t); } else if (app === 'stage' && (stageInfo(UI.stageSel) || {}).tile) ROOFTILE.warm(true); }
   PREP.need.length = 0; PREP.draw = true;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);

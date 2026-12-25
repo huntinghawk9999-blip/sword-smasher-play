@@ -183,8 +183,16 @@ function bake(H, x, y, spare) {   // 한 장을 굽는다: 지붕 벽 → 기둥
 // 화면의 실제 픽셀에 맞춰 옮긴다: 걸을 때 줄 무늬가 매 프레임 다르게 뭉개져 자글거리는 것을 막음
 function snapper(ctx) { const M = ctx.getTransform(), flat = !M.b && !M.c, f = (v, a, e) => (Math.round(v * a + e) - e) / a; const W = ctx.canvas.width, H = ctx.canvas.height; return [v => flat ? f(v, M.a, M.e) : v, v => flat ? f(v, M.d, M.f) : v, (x, y, w, h) => !flat || (x + w) * M.a + M.e > 0 && x * M.a + M.e < W && (y + h) * M.d + M.f > 0 && y * M.d + M.f < H]; }   // 셋째: 화면에 걸치는지(둘레의 여분은 화면이 흔들릴 때만 보인다)
 let IMG = null, TOWN = null;   // 지금 칸의 타일(한 칸 것만 둔다) · 아래 마을 한 장
+// 마을 원본 다섯 장은 게임을 켠 뒤 처음 그릴 때 푸는 데 오래 걸린다. 이어 할 칸이 지붕길이면 대기실에서 한 장씩 미리 풀어 둔다. 크기를 줄여 두면 그림이 달라지므로 원래 크기로 둔다. 실패하면 원본을 쓴다
+let RAW = {}, busy = false;
+function warm(on) {   // 화면이 정지해 있는 대기실과 칸 고르기에서 매 장면 부른다. on이 false면 내려놓는다
+  if (!on) { for (const n in RAW) if (RAW[n]) RAW[n].close(); RAW = {}; return; } if (busy || !window.createImageBitmap) return;
+  const n = [...new Set(R0.town.imgs)].filter(n => !(n in RAW) && bgImg(n))[0], to = RAW; if (!n) return; busy = true; to[n] = null;
+  const im = bgImg(n), own = () => createImageBitmap(im);   // 받아 둔 파일을 다시 읽어 풀면 화면을 멈추지 않는다. 파일로 연 화면처럼 읽을 수 없으면 그림에서 바로(한 장에 몇십 ms)
+  (/^http/.test(im.src) ? fetch(im.src, { cache: 'force-cache' }).then(r => r.ok ? r.blob() : Promise.reject(new Error(r.status))).then(createImageBitmap).catch(own) : own()).then(b => { if (to === RAW) to[n] = b; else b.close(); }).catch(e => console.warn('마을 그림을 미리 풀지 못해 원본으로', n, e.message)).then(() => { busy = false; });
+}
 function townPic() {
-  if (TOWN) return TOWN; const D = R0.town, im = {}; let wait = false; for (const n of new Set(D.imgs)) { im[n] = bgImg(n); if (!im[n] && bgWait(n)) wait = true; } const N = D.imgs.filter(n => im[n]); if (wait || !N.length) return null;
+  if (TOWN) return TOWN; const D = R0.town, im = {}; let wait = false; for (const n of new Set(D.imgs)) { im[n] = bgImg(n); if (!im[n] && bgWait(n)) wait = true; if (im[n] && RAW[n]) im[n] = RAW[n]; } const N = D.imgs.filter(n => im[n]); if (wait || !N.length) return null;
   const [DX, DY] = D.cell, [NX, NY] = D.n, W = DX * NX, H = DY * NY, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.fillStyle = D.base; x.fillRect(0, 0, W, H);
   const L = []; for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) L.push([(i + (j % 2) * 0.5) * DX + (hash(i * 7 + j * 3) - .5) * 50, j * DY + (hash(i * 5 + j * 11) - .5) * 40, im[N[(i * 3 + j * 5) % N.length]], hash(i * 13 + j) < 0.25]);
   for (let oy = -1; oy <= 2; oy++) for (const [px, py, m, flip] of L) for (const ox of [-W, 0, W]) { const w = m.width * D.k, h = m.height * D.k, X = px + ox, Y = py + oy * H; if (Y - h > H || Y < 0 || X - w > W || X + w < 0) continue; x.save(); x.translate(X, Y); if (flip) x.scale(-1, 1); x.drawImage(m, -w / 2, -h, w, h); x.restore(); }
@@ -290,5 +298,5 @@ function stage(st) {
   if (B) { o.route = r[0].slice(0, 1); o.branch = Object.assign({}, B, { at: r[0][0][1], a: Object.assign({}, B.a, { route: r[0].slice(1) }), b: Object.assign({}, B.b, { route: r[1].slice(1) }), after: [] }); } else o.route = r[0];
   return o;
 }
-window.ROOFTILE = { make, stage: st => { try { return stage(st); } catch (e) { console.warn('지붕길 자료를 쓰지 못해 기존 길로', st.id, e); return st; } }, drop: () => { IMG = TOWN = null; }, DIR };
+window.ROOFTILE = { make, stage: st => { try { return stage(st); } catch (e) { console.warn('지붕길 자료를 쓰지 못해 기존 길로', st.id, e); return st; } }, drop: () => { IMG = TOWN = null; }, warm, DIR };
 })();

@@ -13,7 +13,7 @@ window.GAME_BOSSES = {
     //   skill: 'slash',           // 대표 기술: slash 베기 · slam 내려찍기 · volley 화살 3발
     //   fx: 'line',               // 기술의 그림(예고는 그대로): cards 패 · moon 긴 화살 · ink 먹 방울 · weight 쇠추 · lantern 등불 · twin 두 줄 · line 곧은 선 · fork 짚빛 세 줄 · anchor 닻 · smoke 연기
     //   cut: 'ripple',            // 베기가 맞는 순간의 붉은 직선 대신 쓸 그림. 일반 공격까지 모두: ripple 물결
-    //   shot: 'wolf',             // 화살 대신 날아갈 그림. 일반 공격까지 모두: wolf 늑대 도트
+    //   shot: 'wolf',             // 화살 대신 날아갈 그림. 일반 공격까지 모두: wolf 늑대 도트 · dart 머루물 든 독침
     //   type: 'grunt',            // 바탕이 되는 적(움직임, 기본 체력과 공격): grunt · runner · brute · archer · shield. 없으면 그 칸의 지금 대장(이름과 그림도. name과 pic을 적으면 그것만 바뀜)
     //   name: '설송',
     //   pic: 'thug_boss',         // 그림: gameplay.enemyDots.pics의 이름(배율, 발 자리, 맞는 높이도 거기). 없으면 그 구역 대장의 그림
@@ -34,7 +34,7 @@ window.GAME_BOSSES = {
     seolsong: { type: 'grunt', name: '설송', pic: 'seolsong', skill: 'slash', fx: 'line' },
     // 숲(docs/handoff/plans/map2-villains.md 8장, 9장). 바탕 적은 대표 기술이 화살이면 궁수, 아니면 졸개. 그림이 올 때까지 이름은 그 대장의 이름
     eoksae:    { type: 'grunt',  name: '억새', pic: 'eoksae', skill: 'slash', fx: 'fork' },
-    meoru:     { type: 'archer', name: '궁수 대장', skill: 'volley' },   // 머루
+    meoru:     { type: 'archer', name: '머루', pic: 'meoru', skill: 'volley', shot: 'dart' },   // 독침(오너 확정 2026-12-25, docs/handoff/plans/meoru-dart.md)
     iri:       { type: 'archer', name: '이리', pic: 'iri', skill: 'volley', shot: 'wolf', order: { first: ['skill', 'basic'], again: ['skill', 'basic'] } },                    // 이리
     jagwi:     { type: 'grunt',  name: '졸개 대장', skill: 'slash',  order: { first: ['skill', 'basic'], again: ['skill', 'basic'] } },                    // 자귀
     yeoul:     { type: 'grunt',  name: '여울', pic: 'yeoul', skill: 'slam', cut: 'ripple', order: { first: ['skill', 'slash', 'basic'], again: ['skill', 'slash', 'basic'] } },  // 여울

@@ -148,8 +148,8 @@ window.GAME_DATA = {
       'map02:roof':   { grunt: 'hood_grunt', runner: 'sickle', archer: 'hood_archer', brute: 'big_hood' },
       'map01:f_bamboo': { grunt: 'bandit', runner: 'wolf' },   // 숲 앞 50칸(101~150). 값: art/enemies/forest_game_values.md
       'map01:f_cedar':  { grunt: 'bandit', runner: 'wolf' },
-      'map01:f_stream': { grunt: 'moss_guard', runner: 'shade_wolf' },   // 숲 뒤 50칸(151~200). 값: art/enemies/moss_guard/dot, shade_wolf/dot의 game_values.md
-      'map01:f_deep':   { grunt: 'moss_guard', runner: 'shade_wolf' }
+      'map01:f_stream': { grunt: 'moss_guard', runner: 'shade_wolf', shield: 'bark_shield' },   // 숲 뒤 50칸(151~200). 값: art/enemies/moss_guard/dot, shade_wolf/dot, bark_shield/dot의 game_values.md
+      'map01:f_deep':   { grunt: 'moss_guard', runner: 'shade_wolf', shield: 'bark_shield' }
     },
     pics: {
       thug:         { scale: 1, sole: 193, top: 13, cx: 104, feet: 96, back: 14 },
@@ -171,6 +171,7 @@ window.GAME_DATA = {
       wolf:         { scale: 1, sole: 248, top: 101, cx: 177, feet: 74, back: 6, hit: [[-5, -42], [-55, -62], [-100, -85]] },   // cx는 두 앞발의 가운데(몸은 왼쪽 위로 뻗음). hit: 머리, 등, 엉덩이(오너 확정 2026-12-25)
       moss_guard:   { scale: 1, sole: 248, top: 57, cx: 137, feet: 76, back: 13 },   // top은 창끝(투구 꼭대기는 67). 그림의 맨 아래(251)는 창 자루 끝이라 sole은 신발에 맞춘다
       shade_wolf:   { scale: 1, sole: 248, top: 100, cx: 130, feet: 74, back: 40 },   // 러너. 맞는 점은 하나(베기 폭 130을 전제로 오너가 정함)
+      bark_shield:  { scale: 1, sole: 248, top: 12, cx: 132, feet: 90, back: 17, shield: { at: [133, 155], size: 190, crack: '#cda06c', sign: 8 } },   // 나무껍질 방패병(오너 확정 2026-12-25). sign: 막는 방향 표시의 가운데를 머리 꼭대기에서 이만큼 아래(투구 위)에. 없으면 머리 위 44
       thug_boss:    { scale: 2, sole: 247, top: 13, cx: 133, feet: 100, back: 22, chest: 266 },
       courier_boss: { scale: 2, sole: 248, top: 19, cx: 138, feet: 86, back: 16, chest: 222 },
       seolsong:     { scale: 2, sole: 251, top: 39, cx: 143, feet: 82, back: 19, chest: 300, walk: { n: 8, fps: 8 } },   // top은 걷는 그림의 가장 높은 장(정지 도트는 40). walk: 걷는 그림 seolsong_walk.webp(8장). 멈추면 정지 도트
@@ -182,6 +183,7 @@ window.GAME_DATA = {
       deunghwa:     { scale: 2, sole: 253, top: 44, cx: 123, feet: 76, back: 1, chest: 300 },   // top은 삿대의 굽은 끝(정수리는 47)
       nagaeng:      { scale: 2, sole: 253, top: 26, cx: 167, feet: 136, back: 22, chest: 300 },   // top은 세운 칼끝(정수리는 58). 뻗은 칼은 맞는 폭에 넣지 않는다
       eoksae:       { scale: 2, sole: 253, top: 17, cx: 158, feet: 120, back: 1, chest: 300 },   // top은 가운데 창끝. 날리는 머리는 맞는 폭에 넣지 않는다
+      meoru:        { scale: 2, sole: 254, top: 4, cx: 128, feet: 86, back: 2, chest: 300, tip: [200, 214] },   // top은 바구니에 든 잎의 끝(정수리는 46). 바구니와 대롱은 맞는 폭에 넣지 않는다. tip은 대롱 끝
       iri:          { scale: 2, sole: 253, top: 105, cx: 130, feet: 110, back: 1, chest: 200 },   // 한쪽 무릎을 꿇은 그림이라 키가 낮고, 맞는 높이도 낮다
       yeoul:        { scale: 2, sole: 253, top: 43, cx: 128, feet: 84, back: 5, chest: 300 },   // 왼쪽으로 뻗은 피리는 맞는 폭에 넣지 않는다
       eoseureum:    { scale: 2, sole: 253, top: 37, cx: 128, feet: 84, back: 8, chest: 300, tip: [45, 240] },   // top은 갓의 꼭대기. 붓과 갓의 테는 맞는 폭에 넣지 않는다
