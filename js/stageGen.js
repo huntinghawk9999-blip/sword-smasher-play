@@ -86,6 +86,7 @@
     st.name = role === 'midboss' || role === 'boss' ? st.bossName : Z.name + (role === 'branch' ? ' 갈림길' : '');
     st.enemies = [...new Set(st.waves.flatMap(w => w.spawns.map(s => s.type)))];
     noShield(Object.assign(st, M.overrides && M.overrides[n]), M.noShield);
+    const mb1 = role === 'midboss' && window.RULES && RULES.boss(st); if (mb1) st.name = mb1.name;   // 클리어 규칙: 실제로 나올 대장의 이름
     return (cache[key] = window.ROOFTILE && (GAME_DATA.map.straight || {}).street ? ROOFTILE.stage(st) : st);   // 지붕길: 타일 길로
   }
   Object.assign(window, { buildStage, curveAt, dmgOn, stageRole: roleOf });

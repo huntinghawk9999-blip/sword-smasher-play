@@ -32,7 +32,7 @@ window.GAME_PROG = {
   waveGrow: 0.04,   // 묶음 하나 오를 때마다 웨이브 마릿수 +4%
   kindMul: {        // 적 종류 배율(체력·피해·크기)
     elite:   { hp: 2,  dmg: 1.15, size: 1.15, knock: 0.5 },   // knock: 넉백 배율   // 보상 길 정예
-    midboss: { hp: 4,  dmg: 1.3,  size: 1.35, knock: 0.5 },
+    midboss: { hp: 4,  dmg: 1.3,  size: 1.35, knock: 0.5 },   // 클리어 규칙에서는 대장·보스의 hp·dmg 대신 data/rules.js의 midHp·midDmg·bigHp·bigDmg를 쓴다
     boss:    { hp: 30, dmg: 1.6,  size: 1.8,  knock: 0.1 }
   },
   boss: { phase2At: 0.5, summon: { type: 'grunt', count: 6, from: 'sides' },   // 체력 50%에서 2단계: 졸개 소환 + 패턴 1개 추가

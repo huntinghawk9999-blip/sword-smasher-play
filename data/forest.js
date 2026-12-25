@@ -28,7 +28,7 @@
     const deep = z === 'f_deep', front = z === 'f_bamboo' || z === 'f_cedar', g = front ? 'fa' : 'fb', w = p => dir + p + '.webp';
     add(z + '_tree_a', deep ? { h: 1053, fb: 'house', ax: 392.7, ay: 1050.3 } : A); add(z + '_small_a', { h: front ? 484 : 485, fb: 'tree' }); add(z + '_lamp', { h: 450, fb: 'lantern' });
     add(z + '_gate', Object.assign({ fb: 'gate' }, front ? { h: 765, ax: 558.1, ay: 732.7, half: 400 } : deep ? { h: 826, ax: 528.8, ay: 812, half: 449.8 } : { h: 855, ax: 523, ay: 793, half: 450 })); I[z + '_far'] = { lazy: 1, dir };
-    S.skins[z] = { trees: { up: 0.17, rx: 0.28 }, gate: 'b_' + z + '_gate', tint: {}, bArt: { back: w(z + '_wall_back'), side: w(z + '_wall_side'), post: w(z + '_wall_post'), front: w(g + '_wall_front'), low: w(g + '_wall_low') },
+    S.skins[z] = { edge: 1, trees: { up: 0.17, rx: 0.28 }, gate: 'b_' + z + '_gate', tint: {}, bArt: { back: w(z + '_wall_back'), side: w(z + '_wall_side'), post: w(z + '_wall_post'), front: w(g + '_wall_front'), low: w(g + '_wall_low') },
       same: Object.assign({ chochin: z + '_lamp', machiya_b: g + '_grove', kura: g + '_rock', rice_bags: g + '_bush', yanagi: z + '_small_a', laundry: z + '_small_a' }, front ? { machiya: z + '_tree_a', machiya_c: 'fa_tree_b', well: 'fa_small_b', tub: 'fa_stump' } : deep ? { chaya_2: z + '_tree_a', chaya: 'fb_tree_b', sakura: 'fb_small_b' } : { machiya_night: z + '_tree_a', chaya: 'fb_tree_b' }) };
   }
   S.skins.f_stream.deck = 'b_f_stream_bridge'; add('f_stream_bridge', { h: 385, fb: 'gate', ax: 393, ay: 345 });
@@ -37,7 +37,7 @@
   // 두 구역이 나눠 쓰는 그림에 구역마다 곱하는 색. wall은 담 종류마다
   const shade = (z, g, c) => { for (const k of ['tree_b', 'grove', 'bush', 'small_b', 'rock']) S.skins[z].tint['b_' + g + '_' + k] = c; S.skins[z].wall = { front: c }; };
   shade('f_bamboo', 'fa', '#e8f6c8'); shade('f_cedar', 'fa', '#cfe2e6'); shade('f_stream', 'fb', '#cdeec0'); shade('f_deep', 'fb', '#c6c4f0'); S.skins.f_deep.tint.b_fb_rock = '#a4a8d8';   // 고목숲의 바위만 더 푸르고 어둡게
-  // ---------- 방패: AUTO가 쓴 스킬이 같은 적의 방패에 count번 막히면 깨진다. 0이면 끔 ----------
+  // ---------- 방패: 스킬(손과 AUTO 모두)이 같은 적의 방패에 count번 막히면 깨진다. 0이면 끔 ----------
   D.shieldWear = { count: 3, maps: ['map01'] };
   // ---------- 길 끝에서 부르는 졸개: 주인공 자리 대신 끝 문 앞, 길 끝에서 최대 to 너머까지 ----------
   D.spawn.past = { maps: ['map01', 'map02'], to: 560 };

@@ -138,14 +138,52 @@ window.GAME_DATA = {
   // chest: 대장만. 흑련의 공격이 맞는 범위를 발에서 이 높이까지 위로 늘인다(폭은 지금 맞는 반지름 그대로) · edge: 정예 졸개의 몸 둘레 테두리 [굵기, 색]. 크림색이 밝은 길과 섞이지 않게 바깥에 어두운 선 2
   // foot: 적 좌표에서 발까지 · bar: 대장 머리 위 체력 줄 너비와, 머리가 화면 위로 나갔을 때 머무는 높이
   enemyDots: { foot: 40, bar: { w: 300, minY: 285 }, edge: [[8, '#2a1c12'], [6, '#fff2c0']],
-    zones: { 'map02:machi': { grunt: 'thug', runner: 'courier', brute: 'big_rice', cap_grunt: 'thug_boss', cap_runner: 'courier_boss' } },
+    zones: {
+      'map02:machi':  { grunt: 'thug', runner: 'courier', brute: 'big_rice', cap_grunt: 'thug_boss', cap_runner: 'courier_boss' },
+      'map02:canal':  { grunt: 'boatman', runner: 'diver', archer: 'hat_archer', brute: 'big_mallet' },
+      'map02:yukaku': { grunt: 'ronin', runner: 'mask_runner', archer: 'mask_archer', brute: 'big_mask' },
+      'map02:roof':   { grunt: 'hood_grunt', runner: 'sickle', archer: 'hood_archer', brute: 'big_hood' },
+      'map01:f_bamboo': { grunt: 'bandit', runner: 'wolf' },   // 숲 앞 50칸(101~150). 값: art/enemies/forest_game_values.md
+      'map01:f_cedar':  { grunt: 'bandit', runner: 'wolf' }
+    },
     pics: {
       thug:         { scale: 1, sole: 193, top: 13, cx: 104, feet: 96, back: 14 },
       courier:      { scale: 1, sole: 248, top: 87, cx: 94, feet: 110, back: 9 },
       big_rice:     { scale: 1, sole: 249, top: 13, cx: 129, feet: 104, back: 18 },
+      boatman:      { scale: 1, sole: 193, top: 15, cx: 104, feet: 96, back: 14 },
+      diver:        { scale: 1, sole: 248, top: 100, cx: 106, feet: 96, back: 12 },
+      hat_archer:   { scale: 1, sole: 248, top: 58, cx: 124, feet: 96, back: 16 },
+      big_mallet:   { scale: 1, sole: 248, top: 12, cx: 140, feet: 104, back: 14 },
+      ronin:        { scale: 1, sole: 248, top: 63, cx: 139, feet: 96, back: 15 },
+      mask_runner:  { scale: 1, sole: 248, top: 99, cx: 113, feet: 96, back: 13 },
+      mask_archer:  { scale: 1, sole: 248, top: 55, cx: 119, feet: 96, back: 6 },
+      big_mask:     { scale: 1, sole: 253, top: 12, cx: 136, feet: 104, back: 16 },
+      hood_grunt:   { scale: 1, sole: 248, top: 56, cx: 135, feet: 96, back: 17 },
+      sickle:       { scale: 1, sole: 249, top: 99, cx: 112, feet: 110, back: 12 },
+      hood_archer:  { scale: 1, sole: 247, top: 68, cx: 133, feet: 96, back: 20 },
+      big_hood:     { scale: 1, sole: 248, top: 10, cx: 139, feet: 110, back: 18 },
+      bandit:       { scale: 1, sole: 248, top: 69, cx: 136, feet: 68, back: 6 },
+      wolf:         { scale: 1, sole: 248, top: 101, cx: 177, feet: 74, back: 6 },   // cx는 두 앞발의 가운데(몸은 왼쪽 위로 뻗음)
       thug_boss:    { scale: 2, sole: 247, top: 13, cx: 133, feet: 100, back: 22, chest: 266 },
-      courier_boss: { scale: 2, sole: 248, top: 19, cx: 138, feet: 86, back: 16, chest: 222 }
-    } },
+      courier_boss: { scale: 2, sole: 248, top: 19, cx: 138, feet: 86, back: 16, chest: 222 },
+      seolsong:     { scale: 2, sole: 251, top: 39, cx: 143, feet: 82, back: 19, chest: 300, walk: { n: 8, fps: 8 } },   // top은 걷는 그림의 가장 높은 장(정지 도트는 40). walk: 걷는 그림 seolsong_walk.webp(8장). 멈추면 정지 도트
+      moran:        { scale: 2, sole: 251, top: 20, cx: 166, feet: 70, back: 8, chest: 300 },
+      uryu:         { scale: 2, sole: 251, top: 11, cx: 123, feet: 90, back: 12, chest: 300 },   // top은 우산 꼭대기(정수리는 42)
+      changpo:      { scale: 2, sole: 251, top: 11, cx: 142, feet: 100, back: 5, chest: 300 },   // top은 닻 꼭대기(정수리는 42)
+      hyeonwol:     { scale: 2, sole: 253, top: 2, cx: 119, feet: 60, back: 2, chest: 300 },   // top은 활의 위 끝(정수리는 61)
+      chuguk:       { scale: 2, sole: 253, top: 48, cx: 130, feet: 80, back: 2, chest: 300 },   // 저울대와 쇠추, 접시는 맞는 폭에 넣지 않는다
+      deunghwa:     { scale: 2, sole: 253, top: 44, cx: 123, feet: 76, back: 1, chest: 300 },   // top은 삿대의 굽은 끝(정수리는 47)
+      nagaeng:      { scale: 2, sole: 253, top: 26, cx: 167, feet: 136, back: 22, chest: 300 },   // top은 세운 칼끝(정수리는 58). 뻗은 칼은 맞는 폭에 넣지 않는다
+      eoksae:       { scale: 2, sole: 253, top: 17, cx: 158, feet: 120, back: 1, chest: 300 },   // top은 가운데 창끝. 날리는 머리는 맞는 폭에 넣지 않는다
+      iri:          { scale: 2, sole: 253, top: 105, cx: 130, feet: 110, back: 1, chest: 200 }   // 한쪽 무릎을 꿇은 그림이라 키가 낮고, 맞는 높이도 낮다
+    },
+    // 새 도트가 아직 없는 첫 맵의 작은 보스: 옛 그림을 임시로 키운다(오너 확정 2026-12-24). 새 도트가 들어온 칸은 저절로 쓰지 않는다. 맞는 범위는 그대로
+    // 지금은 첫 맵의 여덟 보스가 모두 새 도트라 쓰는 칸이 없다.
+    // 값은 pics와 같고, 칸은 그림을 64칸으로 본 것. 키는 졸개·덩치 378, 러너 304(옆으로 긴 그림이라 더 키우면 길을 덮는다), 궁수 364. 가장 큰 졸개는 241
+    old: { maps: ['map02'], pics: {
+      grunt:  { scale: 7, sole: 59, top: 5, cx: 32, feet: 29, back: 2 }, brute: { scale: 7, sole: 59, top: 5, cx: 32, feet: 29, back: 2 },
+      runner: { scale: 8, sole: 51, top: 13, cx: 34, feet: 26, back: 4 }, archer: { scale: 6.125, sole: 59.5, top: 0, cx: 32, feet: 36, back: 2 }
+    } } },
 
   // ---------- 스킨: 외형만. 성능 키가 있으면 로더가 지우고 경고한다 ----------
   skins: {
@@ -172,7 +210,8 @@ window.GAME_DATA = {
     basic: { killVib: 9 },
     audio: { compThreshold: -18, compRatio: 4, compAttack: 0.003, compRelease: 0.12, maxVoices: 12, voiceLife: 0.3, pitchJitter: 0.04 }
   },
-  basicAttack: { enabled: true, aim: 'target-in-area', skillCancelsWindup: true, grade: 'C', showArea: 'engaged' },
+  // skillWait: 기본공격을 휘두르는 중에 쓴 스킬은 그 동작이 끝난 틈에 나간다. 담아 두는 수(가안 2). 0이면 스킬이 동작을 끊는다(전 방식, skillCancelsWindup)
+  basicAttack: { enabled: true, aim: 'target-in-area', skillWait: 2, skillCancelsWindup: true, grade: 'C', showArea: 'engaged' },
   // 기본공격 카메라 밀기·복귀(가안 2026-12-22, 기획 B안). 그리기 전용·실제 시간. push/zoom/ret는 [헛스윙, 적중], 3타는 밀기 없이 살짝 물러남
   camKick: { lead: 0.04, pushTime: 0.06, margin: 160, maxPush: 80, zoomMin: 0.96, zoomMax: 1.08, repeatWin: 0.8, repeatMul: 0.5, autoMul: 0.6, levels: [1, 0.5, 0],
     hits: [{ pull: -12, push: [30, 46], zoom: [1.02, 1.04], ret: [0.20, 0.28] }, { pull: 0, push: [16, 16], zoom: [1, 1], ret: [0.16, 0.20] }, { pull: 0, push: [0, 0], zoom: [0.97, 0.97], ret: [0.20, 0.24] }],
@@ -322,27 +361,14 @@ window.GAME_DATA = {
     tabs: [['char', '캐릭터'], ['bag', '장비'], ['lobby', '출격'], ['gacha', '뽑기'], ['quest', '도전']],
     // 캐릭터 모음: own 없는 칸은 실루엣 + 획득처. 장비는 계정 공용 4칸. skins는 GD.skins 키
     // lv·lvMax·star: 캐릭터 창 표시용(올리는 방법은 추후 결정). illust: 캐릭터 창 일러스트(없으면 도트 확대)
-    // 캐릭터 창 큰 칸 원화 움직임(2026-12-22 기획 '원화 한 장을 코드로 변형', 세기 기본). 진폭은 칸(0.74배)에서 보이는 px
-    portrait: { heroine: { dir: 'assets/portrait/heiren/', w: 832, h: 1216,
-      on: { petal: true, cloth: true, hair: true, bust: true },
-      amp: { hair: 12, hairY: 0.45, cloth: 10, clothY: 0.55, bust: 3.3, bustX: 0.9, breath: 4.0, lag: 0.22 },
-      // 움직임 방식: 'parts' = 부위 그림 9장 + 관절 사슬(2026-12-22 사용자 선택), 'warp' = 한 장 휘기(예전 방식, 한 줄로 되돌림)
-      mode: 'parts',
-      // 부위 방식: 그림은 dir+'parts/'+이름.webp, box = 원화(832×1216) 안 자리. 사슬 p = 관절(뿌리→끝), amp = 휘는 각도(°), T = 고유 주기(초), lag = 바람 늦음(초), par = 따라가는 사슬, head = 고개 돌림 끌림
-      // neck = 고개 축, foot = 몸 기울임 축, breath = 몸통 숨 높이(px). 가슴 스프링은 넣지 않음(몸통은 한 덩어리로 숨)
-      parts: { order: ["pony","inner","wisp","sleeveL","cord","body","tasR","sleeveR","head"], box: {"pony":[423,157,708,652],"inner":[528,369,659,553],"wisp":[676,475,775,567],"sleeveL":[89,16,305,899],"cord":[236,692,288,934],"body":[242,9,559,1213],"sleeveR":[294,348,819,1213],"tasR":[563,807,605,843],"head":[309,42,475,390]}, ver: '641ccff', neck: [432, 352], foot: [372, 1195], breath: 4, headLift: 4.5,
-        chains: {
-          pony: { p: [[462, 212], [520, 285], [572, 375], [628, 455], [662, 545], [628, 636]], amp: [0.6, 0.95, 1.4, 1.9, 2.8], T: [2.9, 2.5, 2.1, 1.8, 1.5], lag: [0.05, 0.2, 0.38, 0.58, 0.8], head: 1.0 },
-          inner: { p: [[535, 340], [562, 410], [606, 480], [600, 540]], amp: [1.0, 2.2, 4.0], T: [2.2, 1.7, 1.35], lag: [0.3, 0.5, 0.75], par: 'pony', head: 0.5 },
-          wisp: { p: [[680, 538], [725, 548], [768, 500]], amp: [3.2, 5.2], T: [1.6, 1.15], lag: [0.75, 0.95], par: 'pony', head: 0.4 },
-          sleeveR: { p: [[505, 548], [540, 650], [610, 735], [705, 770], [808, 800]], amp: [0.55, 1.1, 1.8, 2.6], T: [3.1, 2.6, 2.1, 1.7], lag: [0.2, 0.42, 0.68, 0.95], head: 0 },
-          sleeveL: { p: [[262, 545], [243, 640], [200, 740], [110, 875]], amp: [0.5, 1.1, 1.9], T: [2.8, 2.3, 1.9], lag: [0.35, 0.6, 0.9], head: 0 },
-          cord: { p: [[282, 696], [270, 750], [255, 818]], amp: [2.4, 4.5], T: [1.45, 1.05], lag: [0.3, 0.45], head: 0 },
-          tasR: { p: [[582, 806], [582, 838]], amp: [7], T: [0.95], lag: [0.6], par: 'sleeveR', head: 0 } } },
-      petals: [[529, 94, 16], [348, 157, 10], [241, 189, 23], [603, 205, 49], [602, 258, 19], [716, 271, 20], [631, 293, 17], [711, 398, 18], [151, 422, 16], [95, 440, 46], [741, 452, 16], [138, 479, 30], [789, 587, 45], [709, 620, 23], [686, 617, 10], [109, 638, 29], [88, 656, 9], [651, 920, 50], [112, 984, 54], [651, 983, 26], [587, 999, 32], [630, 1007, 13], [132, 1018, 17], [177, 1040, 29], [503, 1095, 16]] } },
+    // 캐릭터 창 큰 칸(오너 확정 2026-12-24): 에셋 보관소의 '흑련 컨셉 작화 · 와라지 수정'(2026-12-25, 짚신이 바뀐 판). 칸의 아래 끝이 무릎에 오게 놓았다(오너 지시 2026-12-25). 선과 색은 그대로 두고 칸 크기로 줄여 자리만 옮긴 그림이다. 꽃잎과 배경색도 그 원화의 것
+    // mode 'still' = 정지 그림 + 날리는 꽃잎. 머리카락·소매·끈·숨은 새 원화의 부위 그림이 오면 'parts'로 되살린다(부위 자리와 관절 값의 보기는 cfb346c의 이 자리)
+    // w·h = 꽃잎 자리의 단위, face = 앞쪽 꽃잎이 비켜 가는 얼굴 [x, y, 안 그리는 반지름, 옅어지는 폭]
+    portrait: { heroine: { dir: 'assets/portrait/kokuren/', w: 832, h: 1062, mode: 'still', on: { petal: true }, face: [489, 262, 142, 68],
+      petals: [[636, 50, 28], [684, 119, 33], [233, 125, 34], [237, 211, 46], [744, 206, 26], [772, 303, 32], [149, 299, 23], [212, 343, 22], [846, 455, 28], [144, 471, 43], [853, 564, 36], [800, 693, 39], [778, 801, 22], [152, 834, 36], [832, 896, 25], [737, 928, 56], [207, 937, 26], [674, 989, 20], [243, 988, 20], [623, 1047, 26], [654, 1093, 36]] } },
     portraitPerf: { fps: [30, 20], scale: [1, 0.5], budgetMs: 7, window: 20, warmup: 12, retrySec: 8, retries: 2 },   // 단계 0 → 1(해상도 절반·20fps) → 정지 그림. 창을 연 직후 warmup장은 재지 않음, 정지로 내려가도 retrySec 뒤 단계 1로 retries번 다시 시도. 주소 ?plv=0|1|still 고정, ?pdbg 단계 표시
-    characters: [ { id: 'heroine', name: '흑련', weaponType: '대태도', skins: ['default', 'crimson'], own: true, lv: 1, lvMax: 50, star: 1,
-                    illust: 'assets/concepts/main_character/odachi_female_final_i2i_s55_107212499.png' },
+    characters: [ { id: 'heroine', name: '흑련', trail: { style: 'blade' }, weaponType: '대태도', skins: ['default', 'crimson'], own: true, lv: 1, lvMax: 50, star: 1,
+                    illust: 'assets/portrait/kokuren/still.webp' },
                   { id: 'hero_m', name: '남자 주인공', from: '준비 중' } ],
     hiddenSkins: ['crimson'],   // 목록에서 숨길 스킨(GD.skins 키). 비우면([]) 다시 보임. 착용 중이던 저장값은 지우지 않고 기본으로만 보임
     // 메뉴 배경(대기실·장비·캐릭터·뽑기·출격창): 구역 → 그림. 없는 구역은 단색. dim: 음영(전체 all, 구역별 예외) / crop: 출격창 풍경 창에서 보여 줄 세로 가운데(비율)
