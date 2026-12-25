@@ -19,5 +19,6 @@ const GOAL_GATE = (() => {
     if (!o.over) for (const p of [o.l, o.r]) { ctx.fillStyle = 'rgba(0,0,0,0.38)'; ctx.beginPath(); ctx.ellipse(p.x + 10, p.y + 2, 58, 58 * VIEW.tilt * 0.5, 0, 0, Math.PI * 2); ctx.fill(); }
     ctx.translate((o.l.x + o.r.x) / 2, (o.l.y + o.r.y) / 2); ctx.scale(m.k, m.k); ctx.drawImage(m.c, -m.cx, -FOOT); ctx.restore(); return true;
   }
-  return { on, ready, draw };
+  const warm = half => { if (ready() && !MADE.has(Math.round(half))) make(half); };   // 준비 화면 동안 미리 만든다(문이 처음 보일 때 끊기지 않게)
+  return { on, ready, draw, warm, made: MADE };
 })();

@@ -45,7 +45,8 @@ window.GAME_RULES = {
     'map01:22': { enemyHp: 0.7 }, 'map01:29': { enemyHp: 0.5 }, 'map01:35': { enemyHp: 0.4, midHp: 12 }, 'map01:44': { enemyHp: 0.45 }, 'map01:45': { enemyHp: 0.4 }, 'map01:49': { enemyHp: 0.35 }, 'map01:50': { enemyHp: 0.4, midHp: 6 }, 'map01:52': { enemyHp: 0.4 }, 'map01:64': { enemyHp: 0.45 }, 'map01:67': { enemyHp: 0.45 }, 'map01:71': { enemyHp: 0.45 }, 'map01:78': { enemyHp: 0.4 }, 'map01:88': { enemyHp: 0.45 }, 'map01:92': { enemyHp: 0.4 }, 'map01:94': { enemyHp: 0.45 }, 'map01:96': { enemyHp: 0.4 }, 'map01:99': { enemyHp: 0.45 },   // 방패병이 20마리 안팎이거나 더 많은 칸. 1초에 한 번 긋는 손으로 세 판에 두 판은 이기게(가안)
     // 바탕 적을 바꾼 숲의 작은 보스(data/bosses.js): 기본 체력이 달라진 만큼 배율을 바꿔 칸마다의 체력은 전과 똑같다. 러너였던 칸 6, 방패병이었던 칸 12(35·50칸은 위에)
     'map01:10': { midHp: 6 }, 'map01:30': { midHp: 6 }, 'map01:70': { midHp: 6 }, 'map01:90': { midHp: 6 }, 'map01:15': { midHp: 12 }, 'map01:55': { midHp: 12 }, 'map01:75': { midHp: 12 }, 'map01:95': { midHp: 12 },
-    'map02:5': { midHp: 5 }, 'map02:15': { midHp: 5 },   // 장비도 강화도 열리기 전이라 지면 세질 길이 없다(docs/handoff/plans/unlock-tutorial.md 13장)
-    'map02:100': { bigHp: 21 }, 'map01:100': { bigHp: 21 }   // 30이면 낮은 장비가 보스에 22초를 써서 시간이 끝난다. 21이면 16초
+    'map02:10': { midHp: 6 }, 'map02:30': { midHp: 6 }, 'map02:50': { midHp: 6 }, 'map02:70': { midHp: 6 }, 'map02:90': { midHp: 6 }, 'map02:35': { midHp: 12 }, 'map02:65': { midHp: 16 / 3 },   // 바탕 적을 바꾼 칸(bosses.js의 type). 최대 체력이 바꾸기 전과 같다
+    'map02:5': { midHp: 5 }, 'map02:15': { midHp: 7.5 },   // 장비도 강화도 열리기 전이라 지면 세질 길이 없다(docs/handoff/plans/unlock-tutorial.md 13장)
+    'map02:100': { bigHp: 15.75 }, 'map01:100': { bigHp: 21 }   // 30이면 낮은 장비가 보스에 22초를 써서 시간이 끝난다. 21이면 16초. 첫 맵 100칸은 느린 손으로도 깨게 21의 75%(오너 2026-12-25)
   }                                 // 칸 하나. 예: 'map02:1': { kills: 30 }. boss: 'mid' · 'big' · 'none'으로 보스가 나오는지만 바꿀 수도 있다. 누가 나오는지는 data/bosses.js
 };

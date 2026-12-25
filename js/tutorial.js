@@ -15,9 +15,9 @@ const TUT = (() => {
   const dotOn = k => !all() && O[k].card && got(k) && !seen()['dot:' + k], used = id => { const k = DOT[id] || (O[id] ? id : null); if (k && !all() && got(k)) mark('dot:' + k); };
   function shut(n) { const k = SHUT[n]; if (!k) return false; if (!got(k)) { tell(k); return true; } used('tab:' + n); return false; }   // 장비와 뽑기 화면으로 가는 길은 모두 goScreen을 지난다
   function tab(k, x, y, icon) { const f = SHUT[k]; if (!f || got(f)) return false; tutLockTab(x, y, icon, O[f].after); return true; }
-  const dot = (k, x, y) => { if (dotOn(k)) tutDot(x, y, UI.t); }, tabDot = (k, x, y) => { if (SHUT[k]) dot(SHUT[k], x + 188, y + 28); };
-  function gate(k, id, x, y, w, h, draw) {   // 메뉴의 단추: 잠겼으면 자물쇠, 열렸으면 draw
-    if (got(k)) { draw(); dot(k, x + w - 18, y + 18); return; } tutLockBtn(x, y, w, h, O[k].name, O[k].after); hit(id, x, y, w, h, () => { UI.shakeT = .25; vib(15); return tell(k); });
+  const dot = (k, x, y) => { const on = dotOn(k); if (on) tutDot(x, y, UI.t); return on; }, tabDot = (k, x, y) => !!SHUT[k] && dot(SHUT[k], x + 188, y + 28);
+  function gate(k, id, x, y, w, h, draw) {   // 메뉴의 단추: 잠겼으면 자물쇠, 열렸으면 draw(false를 돌려주면 금빛 점을 붙이지 않는다)
+    if (got(k)) { if (draw() !== false) dot(k, x + w - 18, y + 18); return; } tutLockBtn(x, y, w, h, O[k].name, O[k].after); hit(id, x, y, w, h, () => { UI.shakeT = .25; vib(15); return tell(k); });
   }
   const openAt = (st, stop) => all() ? null : Object.keys(O).find(k => O[k].card && O[k].after === st.N && !!O[k].stop === stop) || null;   // 이 칸을 처음 깨면 열리는 기능
   const autoMsg = st => got('auto') && (all() || st.N !== O.auto.after), gift = N => D.on && D.gift[N] || null;
@@ -92,7 +92,7 @@ const TUT = (() => {
     if (far && s.next !== 'act:fork') { endStroke(false); return; } stroke = null; if (far) wrong(); else S.t = 0;   // 톡 치거나 너무 짧으면 없던 일로
   }
   function judge(g, pts, m) {   // 다 그었다. true면 스킬이 나간다: 알려 준 대로 그었거나, giveUp번째 틀렸을 때
-    const s = S.step, T = GD.thrust, P = G.pl, a = Math.atan2(pts[pts.length - 1].y - pts[0].y, pts[pts.length - 1].x - pts[0].x), H = { pts: T.range.map(r => ({ x: P.x + Math.cos(a) * r, y: P.y + Math.sin(a) * r })), hb: { width: T.width }, closed: false }, k = shapeOf(g.id);
+    const s = S.step, T = GD.thrust, P = G.pl, a = Math.atan2(pts[pts.length - 1].y - pts[0].y, pts[pts.length - 1].x - pts[0].x), H = { pts: T.range.map(r => ({ x: P.x + Math.cos(a) * r, y: P.y + Math.sin(a) * r })), hb: { width: thrustW() }, closed: false }, k = shapeOf(g.id);
     const ok = s.next === 'hit:LINE' ? k === 'LINE' && G.enemies.some(e => !e.dead && hitIn(H, e)) : s.next === 'act:CIRCLE' ? k === 'CIRCLE' : k === 'LINE' && m.gi >= CONFIG.speed.grades.findIndex(x => x.g === 'B'); if (ok) done(true); else wrong(); return ok || !S.step;
   }
 
@@ -118,6 +118,8 @@ const TUT = (() => {
   const need = () => { if (live()) { PT.img.tut_hand; PT.img.btn_small_navy; if (S.card && TUT_ICON[S.card.k]) PT.img[TUT_ICON[S.card.k]]; } };   // 시작 전에 읽어 둘 그림
   const quiet = () => live() && !!S.card && S.card.t >= 0;   // 알림이 떠 있는 동안은 콤보 현판을 띄우지 않는다
 
+  const talking = () => live() && (!!S.step || !!(S.lone && S.lone.n) || quiet());   // 설명이나 알림이 떠 있는 동안
+
   // ---------- 1칸의 시간 초과 창 ----------
   const late = () => live() && G.rule.late && isFirst(G.stage.id);
   const foe = (x, y) => { const E = S.foe; if (!E) return; const o = Object.assign({}, E); Object.assign(E, { x, y, dead: false, hp: E.maxHp, burn: null, flash: 0, z: 0 }); drawEnemy(E); Object.assign(E, o); };
@@ -127,7 +129,7 @@ const TUT = (() => {
   const where = () => app === 'stage' ? 'stage' : app === 'bag' ? (UI.bulk ? null : UI.sel ? 'sheet' : 'gear') : app === 'gacha' && !UI.rates && !UI.shop ? 'gacha' : null;
   const ABLE = {   // 이 화면에서 지금 해 볼 수 있는가. null이면 이미 해 본 것
     auto: () => !!SAVE.cleared[UI.stageSel] && (SAVE.autoOn ? null : true), gear: () => { const id = D.gift[STEP.gear.at - 1]; return SAVE.inv.includes(id) && (equippedIn(id) ? null : true); }, equip: () => !!seen().gear && !equippedIn(UI.sel), best: () => UI.from !== 'result',
-    upgrade: () => { const u = upCost(UI.sel); return !u.max && SAVE.cur.gold >= u.gold && SAVE.cur.steel >= (u.steel || 0); }, promote: () => !!GP.upgrade.promoteSeal[itemOf(UI.sel).rarity], salvage: () => true, gacha: () => !(UI.gachaRes || []).length
+    upgrade: () => { const u = upCost(UI.sel); return canUp(UI.sel) && !u.max && SAVE.cur.gold >= u.gold && SAVE.cur.steel >= (u.steel || 0); }, promote: () => !!GP.upgrade.promoteSeal[itemOf(UI.sel).rarity], salvage: () => true, gacha: () => !(UI.gachaRes || []).length
   };
   function menu() {   // 메뉴 화면을 그린 뒤마다
     const w = where(); if (!w || all() || SAVE.tut.skip) { M = null; return; } const key = w + (w === 'sheet' ? UI.sel : ''); if (!M || M.key !== key) M = { key, at: UI.t, s: null, over: false, miss: 0 };
@@ -149,5 +151,5 @@ const TUT = (() => {
     if (s.finger === 'line') tutLine(-Math.PI / 2, t); if (s.finger === 'circle') tutCircle(t); if (s.finger === 'hold') tutHold(t); if (s.finger === 'tap') tutTap(540, 1830, t); return true;
   }
   const closeReplay = () => { R = null; };
-  return { off, begin, on, tick, wait, down, up, judge, draw, need, late, drawLate, got, has, shut, tab, tabDot, dot, gate, used, openAt, autoMsg, gift, opened, solo, sim, slow, parried, quiet, menu, menuDown, learned, replayBtn, replay, closeReplay, fighting };
+  return { off, begin, on, tick, wait, down, up, judge, draw, need, late, drawLate, got, has, shut, tab, tabDot, dot, gate, used, openAt, autoMsg, gift, opened, solo, sim, slow, parried, quiet, talking, menu, menuDown, learned, replayBtn, replay, closeReplay, fighting };
 })();

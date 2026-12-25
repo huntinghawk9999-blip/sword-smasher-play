@@ -11,33 +11,38 @@ window.GAME_BOSSES = {
   list: {
     // 이름표: {
     //   skill: 'slash',           // 대표 기술: slash 베기 · slam 내려찍기 · volley 화살 3발
-    //   fx: 'line',               // 기술의 그림(예고는 그대로): cards 패 · moon 긴 화살 · weight 쇠추 · lantern 등불 · twin 두 줄 · line 곧은 선 · anchor 닻 · smoke 연기
+    //   fx: 'line',               // 기술의 그림(예고는 그대로): cards 패 · moon 긴 화살 · ink 먹 방울 · weight 쇠추 · lantern 등불 · twin 두 줄 · line 곧은 선 · fork 짚빛 세 줄 · anchor 닻 · smoke 연기
+    //   cut: 'ripple',            // 베기가 맞는 순간의 붉은 직선 대신 쓸 그림. 일반 공격까지 모두: ripple 물결
+    //   shot: 'wolf',             // 화살 대신 날아갈 그림. 일반 공격까지 모두: wolf 늑대 도트
     //   type: 'grunt',            // 바탕이 되는 적(움직임, 기본 체력과 공격): grunt · runner · brute · archer · shield. 없으면 그 칸의 지금 대장(이름과 그림도. name과 pic을 적으면 그것만 바뀜)
     //   name: '설송',
     //   pic: 'thug_boss',         // 그림: gameplay.enemyDots.pics의 이름(배율, 발 자리, 맞는 높이도 거기). 없으면 그 구역 대장의 그림
-    //   size: 1, hp: 1, dmg: 1,   // 맞는 크기, 체력, 피해. 규칙(rules.js)의 midHp·midDmg·bigHp·bigDmg에 더 곱함
+    //   size: 1, hp: 1, dmg: 1,   // 맞는 크기, 체력, 피해. 규칙(rules.js)의 midHp·midDmg·bigHp·bigDmg에 더 곱함. r은 맞는 반지름(px)만 직접 정함
     //   order: { first: ['skill', 'slam', 'basic'], again: ['skill', 'slam'] },   // skill과 함께: 이 보스만의 차례. slash, volley, slam도 섞을 수 있다. 없으면 위의 order
-    //   order: { p1: ['slash'], p2: ['slash'] }   // skill 대신 큰 보스처럼 기술을 돌려 쓸 때의 차례
+    //   order: { p1: ['slash'], p2: ['slash'] }   // skill 대신 큰 보스처럼 기술을 돌려 쓸 때의 차례(p2는 체력 절반 뒤)
+    //   attacks: { slam: { breakPct: 1 } },   // order의 p1, p2와 함께: 이 보스만의 기술 값. progression.boss.attacks 위에 덮어쓴다
     //   atk: { windup: 0.8 }      // skill도 order도 없을 때 바탕 적의 공격에서 바꿀 값
     // }
-    // 그림이 오면 type, name, pic을 더한다
-    uryu:     { name: '우류', pic: 'uryu', skill: 'volley', fx: 'cards' },   // type 없음: 5·25칸은 졸개, 15칸은 덩치로 전과 같게 싸운다
-    chuguk:   { name: '추국', pic: 'chuguk', skill: 'slash', fx: 'weight' },   // type 없음: 10·20칸의 바탕 적 그대로 전과 같게 싸운다
-    changpo:  { name: '창포', pic: 'changpo', skill: 'slam', fx: 'anchor' },   // type 없음: 30·50칸은 러너, 40칸은 궁수로 전과 같게 싸운다
-    deunghwa: { name: '등화', pic: 'deunghwa', skill: 'slash', fx: 'lantern' },   // type 없음: 35·45칸의 바탕 적 그대로 전과 같게 싸운다
-    moran:    { name: '모란', pic: 'moran', skill: 'slam', fx: 'smoke' },   // type 없음: 55·75칸은 덩치, 65칸은 졸개로 전과 같게 싸운다
-    nagaeng:  { name: '낙앵', pic: 'nagaeng', skill: 'slash', fx: 'twin' },   // type 없음: 60·70칸의 바탕 적 그대로 전과 같게 싸운다
-    hyeonwol: { name: '현월', pic: 'hyeonwol', skill: 'volley', fx: 'moon' },   // type 없음: 80·90칸의 바탕 적 그대로 전과 같게 싸운다
+    // 성하 마을(docs/handoff/plans/map1-bosses-dev.md 6장). 바탕 적은 대표 기술이 화살이면 궁수, 모란은 덩치(졸개로 하면 75칸이 느린 손에 어려워진다), 나머지는 졸개. 바탕 적이 바뀐 만큼의 체력은 rules.js의 midHp로 맞춘다
+    uryu:     { type: 'archer', name: '우류', pic: 'uryu', skill: 'volley', fx: 'cards', r: 54 },   // r: 맞는 크기. 15칸이 덩치였을 때와 같다. 궁수의 40이면 처음 온 사람이 15칸에서 더 진다(오너 2026-12-25)
+    chuguk:   { type: 'grunt', name: '추국', pic: 'chuguk', skill: 'slash', fx: 'weight' },
+    changpo:  { type: 'grunt', name: '창포', pic: 'changpo', skill: 'slam', fx: 'anchor' },
+    deunghwa: { type: 'grunt', name: '등화', pic: 'deunghwa', skill: 'slash', fx: 'lantern' },
+    moran:    { type: 'brute', name: '모란', pic: 'moran', skill: 'slam', fx: 'smoke' },
+    nagaeng:  { type: 'grunt', name: '낙앵', pic: 'nagaeng', skill: 'slash', fx: 'twin' },
+    hyeonwol: { type: 'archer', name: '현월', pic: 'hyeonwol', skill: 'volley', fx: 'moon' },
     seolsong: { type: 'grunt', name: '설송', pic: 'seolsong', skill: 'slash', fx: 'line' },
     // 숲(docs/handoff/plans/map2-villains.md 8장, 9장). 바탕 적은 대표 기술이 화살이면 궁수, 아니면 졸개. 그림이 올 때까지 이름은 그 대장의 이름
-    eoksae:    { type: 'grunt',  name: '억새', pic: 'eoksae', skill: 'slash' },
+    eoksae:    { type: 'grunt',  name: '억새', pic: 'eoksae', skill: 'slash', fx: 'fork' },
     meoru:     { type: 'archer', name: '궁수 대장', skill: 'volley' },   // 머루
-    iri:       { type: 'archer', name: '이리', pic: 'iri', skill: 'volley', order: { first: ['skill', 'basic'], again: ['skill', 'basic'] } },                    // 이리
+    iri:       { type: 'archer', name: '이리', pic: 'iri', skill: 'volley', shot: 'wolf', order: { first: ['skill', 'basic'], again: ['skill', 'basic'] } },                    // 이리
     jagwi:     { type: 'grunt',  name: '졸개 대장', skill: 'slash',  order: { first: ['skill', 'basic'], again: ['skill', 'basic'] } },                    // 자귀
-    yeoul:     { type: 'grunt',  name: '졸개 대장', skill: 'slam',   order: { first: ['skill', 'slash', 'basic'], again: ['skill', 'slash', 'basic'] } },  // 여울
+    yeoul:     { type: 'grunt',  name: '여울', pic: 'yeoul', skill: 'slam', cut: 'ripple', order: { first: ['skill', 'slash', 'basic'], again: ['skill', 'slash', 'basic'] } },  // 여울
     gobi:      { type: 'grunt',  name: '졸개 대장', skill: 'slash',  order: { first: ['skill', 'slam', 'basic'], again: ['skill', 'slam', 'basic'] } },    // 고비
-    eoseureum: { type: 'archer', name: '궁수 대장', skill: 'volley', order: { first: ['skill', 'slam'], again: ['skill', 'slam', 'slash'] } },             // 어스름
-    bandi:     { type: 'grunt',  name: '졸개 대장', skill: 'slam',   order: { first: ['skill', 'volley'], again: ['skill', 'volley', 'slash'] } }          // 반디
+    eoseureum: { type: 'archer', name: '어스름', pic: 'eoseureum', skill: 'volley', fx: 'ink', order: { first: ['skill', 'slam'], again: ['skill', 'slam', 'slash'] } },             // 어스름
+    bandi:     { type: 'grunt',  name: '졸개 대장', skill: 'slam',   order: { first: ['skill', 'volley'], again: ['skill', 'volley', 'slash'] } },         // 반디
+    // 200칸 큰 보스(map2-villains.md 10장). 내려찍기로 시작하고, 내려찍기는 피해로 끊기지 않는다(올려베기로 끊는다). 화살은 쏘지 않는다. damage 8: 큰 보스의 16이면 직선만 긋는 느린 손이 거의 진다(오너 2026-12-25)
+    supjigi:   { type: 'grunt',  name: '고목의 숲지기', pic: 'supjigi', order: { p1: ['slam', 'slash'], p2: ['slam', 'slash'] }, attacks: { slam: { breakPct: 1, damage: 8 } } }
   },
   stages: {   // 칸: 이름표
     'map02:5': 'uryu', 'map02:10': 'chuguk', 'map02:15': 'uryu', 'map02:20': 'chuguk', 'map02:25': 'uryu',
@@ -47,6 +52,7 @@ window.GAME_BOSSES = {
     'map01:5': 'eoksae', 'map01:10': 'meoru', 'map01:15': 'eoksae', 'map01:20': 'meoru', 'map01:25': 'eoksae',
     'map01:30': 'iri', 'map01:35': 'jagwi', 'map01:40': 'iri', 'map01:45': 'jagwi', 'map01:50': 'iri',
     'map01:55': 'yeoul', 'map01:60': 'gobi', 'map01:65': 'yeoul', 'map01:70': 'gobi', 'map01:75': 'yeoul',
-    'map01:80': 'eoseureum', 'map01:85': 'bandi', 'map01:90': 'eoseureum', 'map01:95': 'bandi'
+    'map01:80': 'eoseureum', 'map01:85': 'bandi', 'map01:90': 'eoseureum', 'map01:95': 'bandi',
+    'map01:100': 'supjigi'
   }
 };

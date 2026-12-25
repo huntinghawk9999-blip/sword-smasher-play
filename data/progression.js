@@ -16,12 +16,16 @@ window.GAME_PROG = {
     arena: { midboss: 900, boss: 1000, width: 720 },   // 공터 길이·폭
     branchAt: 1000                                     // 갈림길: 1000에서 갈라져 1200 뒤(2200) 같은 동선으로
   },
-  damage: {   // 데미지 식(docs/handoff/plans/damage-system-step.md의 "가"). on: false나 주소 ?dmg=0이면 전 식
+  damage: {   // 데미지 식(docs/handoff/plans/damage-system-step.md, 치명타와 숫자는 confirmed-three.md 2장). on: false나 주소 ?dmg=0이면 전 식
     on: true, atkMin: 10,
     length: true,        // 손으로 그은 스킬에 길이 계수(CONFIG.length의 mul)를 곱함. AUTO·버튼·기본공격은 1
     burnMul: 0.3,        // 화상: 1초에 공격력 × 0.3
     reflectMul: 1,       // 화살 반사: 공격력 × 1
     defK: 100, hurtCap: 0.6,   // 받는 피해 = 적 피해 × 100 ÷ (100 + 방어력), 한 번에 최대 체력의 60%까지
+    crit: true, critMul: 1.5, critBase: 0.05,   // 치명타: 스킬과 기본공격에만, 맞은 적마다 따로. false면 숫자 표시만 새것
+    critGrade: { A: 0.10, S: 0.20 },            // 손으로 그은 스킬에만(AUTO·버튼·기본공격은 0)
+    critRarity: { 2: 0.03, 3: 0.06, 4: 0.10 },  // 낀 무기의 등급
+    nums: { max: 12, over: 4, perHit: 3, normal: ['#ffffff', 40], crit: ['#ffd24a', 56], hurt: ['#ffb070', 64] },   // 숫자 [색, 크기]. 화면에 max개까지. 한 번의 공격에 over마리 넘게 맞으면 perHit개만 보이고 나머지는 합계
     // 적 체력·공격력 곡선. curves.hp·curves.dmg 대신. [그 칸부터, 한 칸마다 곱하는 비율]. 700번째 칸까지 쉽게(오너 2026-12-23, docs/handoff/plans/stage-difficulty-700.md)
     hpRate:  [[1, 1.03],  [100, 1.004], [200, 1.0004], [700, 1.003], [800, 1.005], [900, 1.007]],
     dmgRate: [[1, 1.012], [100, 1.003], [200, 1.0008], [700, 1.003], [800, 1.005], [900, 1.007]],

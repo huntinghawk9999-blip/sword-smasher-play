@@ -136,6 +136,9 @@ window.GAME_DATA = {
   // pics: scale 배율(정수) · sole 발바닥 아래 줄 · top 머리(무기) 꼭대기 줄 · cx 두 발의 가운데 칸 · feet 두 발의 너비(그림자와 발밑 체력 줄) · back 뒷발이 앞발보다 올라간 칸
   //   움직임이 오면 walk: { n: 장수, fps } 를 적고 assets/sprites/enemies/<이름>_walk.webp(정사각 칸을 가로로 이은 그림, 정지 그림과 같은 칸 크기)를 둔다
   // chest: 대장만. 흑련의 공격이 맞는 범위를 발에서 이 높이까지 위로 늘인다(폭은 지금 맞는 반지름 그대로) · edge: 정예 졸개의 몸 둘레 테두리 [굵기, 색]. 크림색이 밝은 길과 섞이지 않게 바깥에 어두운 선 2
+  // hit: 졸개만. 적 좌표 하나에 더해 맞는지 볼 자리 [x, y](적 좌표에서). 반지름, 공격 거리, 체력은 그대로. 지우면 좌표 하나로 돌아간다
+  // tip: 쏘는 것과 조준선이 시작하는 자리(붓끝) [칸, 줄]. 맞는 길과 시간은 그대로
+  // shield: 방패병만 { at: [칸, 줄] 방패 앞면의 가운데, size: 금의 크기(칸), crack: 금의 색 }. crack이 없으면 짙은 남색에 흰 테
   // foot: 적 좌표에서 발까지 · bar: 대장 머리 위 체력 줄 너비와, 머리가 화면 위로 나갔을 때 머무는 높이
   enemyDots: { foot: 40, bar: { w: 300, minY: 285 }, edge: [[8, '#2a1c12'], [6, '#fff2c0']],
     zones: {
@@ -144,7 +147,9 @@ window.GAME_DATA = {
       'map02:yukaku': { grunt: 'ronin', runner: 'mask_runner', archer: 'mask_archer', brute: 'big_mask' },
       'map02:roof':   { grunt: 'hood_grunt', runner: 'sickle', archer: 'hood_archer', brute: 'big_hood' },
       'map01:f_bamboo': { grunt: 'bandit', runner: 'wolf' },   // 숲 앞 50칸(101~150). 값: art/enemies/forest_game_values.md
-      'map01:f_cedar':  { grunt: 'bandit', runner: 'wolf' }
+      'map01:f_cedar':  { grunt: 'bandit', runner: 'wolf' },
+      'map01:f_stream': { grunt: 'moss_guard', runner: 'shade_wolf' },   // 숲 뒤 50칸(151~200). 값: art/enemies/moss_guard/dot, shade_wolf/dot의 game_values.md
+      'map01:f_deep':   { grunt: 'moss_guard', runner: 'shade_wolf' }
     },
     pics: {
       thug:         { scale: 1, sole: 193, top: 13, cx: 104, feet: 96, back: 14 },
@@ -163,7 +168,9 @@ window.GAME_DATA = {
       hood_archer:  { scale: 1, sole: 247, top: 68, cx: 133, feet: 96, back: 20 },
       big_hood:     { scale: 1, sole: 248, top: 10, cx: 139, feet: 110, back: 18 },
       bandit:       { scale: 1, sole: 248, top: 69, cx: 136, feet: 68, back: 6 },
-      wolf:         { scale: 1, sole: 248, top: 101, cx: 177, feet: 74, back: 6 },   // cx는 두 앞발의 가운데(몸은 왼쪽 위로 뻗음)
+      wolf:         { scale: 1, sole: 248, top: 101, cx: 177, feet: 74, back: 6, hit: [[-5, -42], [-55, -62], [-100, -85]] },   // cx는 두 앞발의 가운데(몸은 왼쪽 위로 뻗음). hit: 머리, 등, 엉덩이(오너 확정 2026-12-25)
+      moss_guard:   { scale: 1, sole: 248, top: 57, cx: 137, feet: 76, back: 13 },   // top은 창끝(투구 꼭대기는 67). 그림의 맨 아래(251)는 창 자루 끝이라 sole은 신발에 맞춘다
+      shade_wolf:   { scale: 1, sole: 248, top: 100, cx: 130, feet: 74, back: 40 },   // 러너. 맞는 점은 하나(베기 폭 130을 전제로 오너가 정함)
       thug_boss:    { scale: 2, sole: 247, top: 13, cx: 133, feet: 100, back: 22, chest: 266 },
       courier_boss: { scale: 2, sole: 248, top: 19, cx: 138, feet: 86, back: 16, chest: 222 },
       seolsong:     { scale: 2, sole: 251, top: 39, cx: 143, feet: 82, back: 19, chest: 300, walk: { n: 8, fps: 8 } },   // top은 걷는 그림의 가장 높은 장(정지 도트는 40). walk: 걷는 그림 seolsong_walk.webp(8장). 멈추면 정지 도트
@@ -175,12 +182,16 @@ window.GAME_DATA = {
       deunghwa:     { scale: 2, sole: 253, top: 44, cx: 123, feet: 76, back: 1, chest: 300 },   // top은 삿대의 굽은 끝(정수리는 47)
       nagaeng:      { scale: 2, sole: 253, top: 26, cx: 167, feet: 136, back: 22, chest: 300 },   // top은 세운 칼끝(정수리는 58). 뻗은 칼은 맞는 폭에 넣지 않는다
       eoksae:       { scale: 2, sole: 253, top: 17, cx: 158, feet: 120, back: 1, chest: 300 },   // top은 가운데 창끝. 날리는 머리는 맞는 폭에 넣지 않는다
-      iri:          { scale: 2, sole: 253, top: 105, cx: 130, feet: 110, back: 1, chest: 200 }   // 한쪽 무릎을 꿇은 그림이라 키가 낮고, 맞는 높이도 낮다
+      iri:          { scale: 2, sole: 253, top: 105, cx: 130, feet: 110, back: 1, chest: 200 },   // 한쪽 무릎을 꿇은 그림이라 키가 낮고, 맞는 높이도 낮다
+      yeoul:        { scale: 2, sole: 253, top: 43, cx: 128, feet: 84, back: 5, chest: 300 },   // 왼쪽으로 뻗은 피리는 맞는 폭에 넣지 않는다
+      eoseureum:    { scale: 2, sole: 253, top: 37, cx: 128, feet: 84, back: 8, chest: 300, tip: [45, 240] },   // top은 갓의 꼭대기. 붓과 갓의 테는 맞는 폭에 넣지 않는다
+      supjigi:      { scale: 2, sole: 253, top: 43, cx: 128, feet: 90, back: 2, chest: 300 }   // 200칸 큰 보스. 빗장은 맞는 폭에 넣지 않는다
     },
-    // 새 도트가 아직 없는 첫 맵의 작은 보스: 옛 그림을 임시로 키운다(오너 확정 2026-12-24). 새 도트가 들어온 칸은 저절로 쓰지 않는다. 맞는 범위는 그대로
-    // 지금은 첫 맵의 여덟 보스가 모두 새 도트라 쓰는 칸이 없다.
+    // 새 도트가 아직 없는 보스: 옛 그림을 임시로 키우고 가슴까지 맞게 한다(오너 확정 2026-12-24, 25). 새 도트가 들어온 칸은 저절로 쓰지 않는다. 맞는 반지름, 공격 거리, 체력은 그대로
+    // maps: 작은 보스를 키울 맵. 지금 쓰는 칸은 숲의 머루(110, 120), 자귀(135, 145), 고비(160, 170), 반디(185, 195) 여덟 칸 · chest: 발에서 키의 이 비율까지 맞는다
+    // boss: 큰 보스는 칸마다 따로. 100칸 임시 보스는 키 456(백련을 켜면 쓰지 않는다). 200칸은 숲지기의 도트가 들어올 때까지 예전 크기
     // 값은 pics와 같고, 칸은 그림을 64칸으로 본 것. 키는 졸개·덩치 378, 러너 304(옆으로 긴 그림이라 더 키우면 길을 덮는다), 궁수 364. 가장 큰 졸개는 241
-    old: { maps: ['map02'], pics: {
+    old: { maps: ['map02', 'map01'], chest: 0.6, boss: { 'map02:100': { scale: 456 / 54, sole: 59, top: 5, cx: 32, feet: 29, back: 2 } }, pics: {
       grunt:  { scale: 7, sole: 59, top: 5, cx: 32, feet: 29, back: 2 }, brute: { scale: 7, sole: 59, top: 5, cx: 32, feet: 29, back: 2 },
       runner: { scale: 8, sole: 51, top: 13, cx: 34, feet: 26, back: 4 }, archer: { scale: 6.125, sole: 59.5, top: 0, cx: 32, feet: 36, back: 2 }
     } } },
@@ -222,7 +233,11 @@ window.GAME_DATA = {
   //   dash: 찌를 때 전진 거리(화면 px, 배경이 움직이는 양. 적 기준으로는 × groundLock 0.4라 판정 끝은 600+120=720) · dashTime: 전진에 걸리는 시간(초) · tail: 전진 뒤 판정 유지(초) · drawTime: 발도 시간(초, 이미 뽑았으면 0)
   //   draw: 발도 판정 — mul 찌르기 위력 대비 데미지(0이면 맞았는지만 기록, 숫자 하나로 켜짐) · from 발도 진행도 이 값부터 판정 · knock 넉백 · hitstop · breaks 방패 파훼
   //   발도 범위는 기본공격 1타(발도 우로베기) 호를 그대로 씀
-  thrust: { range: [60, 600], width: 70, hits: 1, dash: 300, dashTime: 0.12, tail: 0.06, drawTime: 0.12,
+  // 확정된 셋(docs/handoff/plans/confirmed-three.md)의 스위치. 1 켬, 0 끔. 하나를 꺼도 나머지는 그대로. 시험용 주소 ?hit3=wide:0,fly:0
+  hit3: { wide: 1, fly: 1 },   // wide: 발도섬광의 폭을 thrust.wide로(끄면 thrust.width) · fly: 날아가 치기
+  // 날아가 치기: 스킬·기본공격으로 쓰러진 적이 주인공 반대쪽으로 dist(px)를 time(초) 동안 날아가며, 적의 크기 × 1.35 + pad 안에 닿은 적을 공격력 × mul로 한 번 친다. knock 넉백
+  fly: { dist: 260, time: 0.15, pad: 20, mul: 0.5, knock: 40 },
+  thrust: { range: [60, 600], width: 70, wide: 130, hits: 1, dash: 300, dashTime: 0.12, tail: 0.06, drawTime: 0.12,
             draw: { mul: 0, from: 0, knock: 0, hitstop: 20, breaks: [] } },
   move: {
     speed: 300,        // 방향키 최대 이동 속도(월드 px/s)
@@ -355,7 +370,7 @@ window.GAME_DATA = {
                  deco: { floor: ['gear'], floorH: 238, fadeX: 0.28, fadeY: 0.35, floorAlpha: 1, knots: ['roster'], knotSize: 66 },
                  bust: { on: false,   /* 1판 확정으로 끔(코드는 남김) */ amp: 1.5, period: 'loop', lag: 0.15, rect: [111, 102, 49, 27] } },
     // 아이템 창(세로 목업 2026-12-22): 분류 탭 + 오른쪽 세로 필터 줄. icon = 필터 칸 그림(전용 아이콘 부품이 오면 교체)
-    bagCats: [['gear', '장비'], ['material', '재료'], ['consume', '소모품']],
+    bagCats: [],   // 분류 탭 줄. 재료와 소모품이 늘 비어 있어 뺐다(오너 확정 2026-12-25). 다시 넣으면 index.html의 GRID를 100 내린다
     bagFilters: [['all', '전체'], ['weapon', '무기', 'filter_weapon'], ['armor', '방어구', 'filter_armor'], ['accessory', '장신구', 'filter_accessory'], ['lock', '잠금', 'icon_lock']],
     bulkMax: 20,   // 분해 목록 최대 개수
     tabs: [['char', '캐릭터'], ['bag', '장비'], ['lobby', '출격'], ['gacha', '뽑기'], ['quest', '도전']],
@@ -477,7 +492,7 @@ window.GAME_DATA = {
     path: [[0, 0], [0, -1600], [1131, -2731], [1131, -3931], [282, -4780], [-1118, -4780], [-2249, -3649], [-3249, -3649], [-3956, -4356]],   // 월드 좌표 꼭짓점(시작→끝)
     smooth: 3,                 // 꺾임 다듬기 횟수(클수록 완만한 곡선)
     // 꺾이는 길을 곧은 대각선 + 뾰족한 모서리로(위 smooth 대신). maps: 맵 전체('map02') · zones: 맵의 한 구역('map02:machi') · stages: 칸 하나('map02:1')
-    straight: { street: false, maps: [], zones: [], stages: Array.from({ length: 25 }, (_, i) => 'map02:' + (i + 1)) },   // 상점가 1~25칸(블록으로 조립한 새 크기). street: true면 옛 크기 자료가 있는 26~100칸(data/street-map02-*.js, data/roof-map02.js)도 켠다. 새 크기로 다시 만들 때까지 꺼 둔다(오너 2026-12-23)
+    straight: { street: false, roof: true, maps: [], zones: [], stages: Array.from({ length: 25 }, (_, i) => 'map02:' + (i + 1)) },   // 상점가 1~25칸(블록으로 조립한 새 크기). roof: 지붕길 76~100칸의 기와지붕·나무다리(data/roof.js). street: true면 옛 크기 자료가 있는 26~75칸(data/street-map02-*.js)도 켠다. 새 크기로 다시 만들 때까지 꺼 둔다(오너 2026-12-23)
     width: 640,                // 길 폭(월드 px)
     view: { yaw: 45, tilt: 0.58 },   // 쿼터뷰: 바닥 회전각(°)·세로 눕힘 비율(작을수록 더 눕힘)
     speedMul: 1.0,             // 카메라 전진 속도 = 웨이브 벨트 속도 × 이 값

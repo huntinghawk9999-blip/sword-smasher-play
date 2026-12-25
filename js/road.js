@@ -1,6 +1,6 @@
 // 끝없는 길(클리어 규칙, 오너 결정 2026-12-24): 적을 다 잡을 때까지 그 칸의 거리가 이어지고, 다 잡으면 앞쪽 화면 밖에 골인 지점(큰 보스 칸은 공터)이 생긴다
 // 길은 앞에 이어 붙이고 진행도(cam.s)와 이미 지나온 좌표는 바꾸지 않는다. 그래서 적·주인공·구운 그림이 튀지 않는다
-// 거리 배치 칸(1~25, 숲 101~200, 시험용 주소의 26~75): 칸마다 고른 구간(data/street-loop.js)을 도면째 이어 붙이고, 지나간 구간은 도면에서 뺀다 · 그 밖의 칸: 길의 방향 목록만 이어 붙인다(길가의 그림은 진행도에서 저절로 나온다)
+// 거리 배치 칸(1~25, 숲 101~200, 시험용 주소의 26~75): 칸마다 고른 구간(data/street-loop.js)을 도면째 이어 붙이고, 지나간 구간은 도면에서 뺀다 · 그 밖의 칸: 길의 방향 목록만 이어 붙인다(길가의 그림은 진행도에서 저절로 나온다) · 지붕길(76~100): 칸을 시작할 때 한꺼번에 만든 타일 길(js/roofTiles.js)을 그대로 달리고 문 자리만 고른다
 const ROAD = (() => {
   const AHEAD = 4500, BACK = 80, U500 = ['U', 500], STEP = { U: [0, -1 / 50], NW: [-Math.SQRT1_2 / 50, -Math.SQRT1_2 / 50], NE: [Math.SQRT1_2 / 50, -Math.SQRT1_2 / 50] }, R2 = v => Math.round(v * 100) / 100;
   const flat = d => d === 'E' || d === 'W', X = () => G.road;
@@ -95,15 +95,15 @@ const ROAD = (() => {
 
   // ---------- 바깥에서 부르는 것 ----------
   function start() {   // 칸을 시작할 때 한 번. 이어 붙일 자료가 없는 칸(시험용 주소의 스킨 칸 등)은 원래 길 끝을 골인 지점으로 쓴다
-    G.road = null; const st = G.stage; if (!G.rule || !G.rule.v.loop || !st.route || st.tile) return; const D = GD.street && (GD.street.stages || {})[st.id] && STREET.walls(st.id), C = (GD.streetLoop || {})[st.id];
+    G.road = null; const st = G.stage; if (!G.rule || !G.rule.v.loop || !st.route) return; if (st.tile) { G.road = { tile: true, k: G.paths ? '' : 'a', len0: PATH.len }; return; } const D = GD.street && (GD.street.stages || {})[st.id] && STREET.walls(st.id), C = (GD.streetLoop || {})[st.id];
     if (streetOn()) { if (!D.big || !C) return; STREET.leave(''); street(D, C); } else if (!MAP.straight) plain(st); G.cam = newCam();
   }
   function tick() {   // 움직이기 전마다: 갈래가 정해졌으면 그 갈래를, 아니면 길 끝을 잇는다
-    const W = X(); if (!W || W.done) return; if (G.paths && !W.k) { if (!G.branch.locked) return; W.k = G.branch.pick; if (W.street) { const v = W.line[W.k], q = W.segs[1]; Object.assign(q, { v, lo: W.cut[W.k], rest: true }); add(W, v, W.C[W.k], { near: true }); lay(W); return; } }
-    if (PATH.len - G.cam.s > AHEAD) return; if (W.street) { add(W, W.line[W.k], W.C[W.k], { near: !!G.stage.branch }); lay(W); } else { grow(W); redo(W); }
+    const W = X(); if (!W || W.done) return; if (G.paths && !W.k) { if (!G.branch.locked) return; W.k = G.branch.pick; if (W.tile) MAP.tile.pick(); if (W.street) { const v = W.line[W.k], q = W.segs[1]; Object.assign(q, { v, lo: W.cut[W.k], rest: true }); add(W, v, W.C[W.k], { near: true }); lay(W); return; } }
+    if (W.tile || PATH.len - G.cam.s > AHEAD) return; if (W.street) { add(W, W.line[W.k], W.C[W.k], { near: !!G.stage.branch }); lay(W); } else { grow(W); redo(W); }
   }
   function goal() {   // 다 잡았다: 골인 지점(큰 보스 칸은 공터)을 화면 밖에 놓고 달려가기 시작한다
-    const U = G.rule, W = X(), big = U.v.boss === 'big' && !U.bossOut; G.thrust = null; G.proj = []; G.hurtQ = []; if (W) { if (G.paths && !W.k) { G.branch.locked = true; tick(); } W.done = !(big && W.street); if (W.street) (big ? streetBoss : streetGoal)(W); else { const s = big ? offAhead() : flatFrom(offAhead()); if (!big) W.gate = s + 60; chop(s, big ? 1000 : 3200); if (big && W.plaza) { MAP = Object.assign({}, MAP, { widthAt: (MAP.widthAt || []).concat([[s - 2, s + 1002, W.plaza]]) }); } } }
+    const U = G.rule, W = X(), big = U.v.boss === 'big' && !U.bossOut; G.thrust = null; G.proj = []; G.hurtQ = []; if (W) { if (G.paths && !W.k) { G.branch.locked = true; tick(); } W.done = !(big && (W.street || W.tile)); if (W.street) (big ? streetBoss : streetGoal)(W); else if (W.tile) { W[big ? 'stop' : 'gate'] = MAP.tile.goal(big); } else { const s = big ? offAhead() : flatFrom(offAhead()); if (!big) W.gate = s + 60; chop(s, big ? 1000 : 3200); if (big && W.plaza) { MAP = Object.assign({}, MAP, { widthAt: (MAP.widthAt || []).concat([[s - 2, s + 1002, W.plaza]]) }); } } }
     const q = projPath(G.cam.x, G.cam.y); U.goal = { from: q.s, to: big ? W && W.stop || PATH.len - GD.arrival.stop : W && W.gate ? Math.min(PATH.len, W.gate + U.v.goalPast) : PATH.len, t: 0, T: Math.max(0.1, U.v.goalTime), big };
   }
   function run(dt) {   // 골인 지점까지 저절로 달려간다. 처음 goalRamp만큼 빨라진 뒤 그 빠르기로 문을 지나간다. 큰 보스의 공터에서만 끝에서 느려져 멈춘다

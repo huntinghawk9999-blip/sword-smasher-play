@@ -19,6 +19,7 @@ const STREET = (() => {
     const k = im.src + c; if (TINT[k]) return TINT[k]; const w = im.naturalWidth, h = im.naturalHeight, o = mk(w, h), g = o.getContext('2d');
     g.drawImage(im, 0, 0); if (K && K.edge) for (let i = 0; i < 3; i++) g.drawImage(o, 0, 0); g.globalCompositeOperation = 'multiply'; g.fillStyle = c; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'destination-in'; g.drawImage(im, 0, 0); return TINT[k] = o;
   }
+  const LK = typeof STREETLOOK === 'undefined' ? null : STREETLOOK;   // 담 뒤와 바닥의 새 모습(js/streetLook.js). 없으면 예전 모습
   let S = null, bad = '';   // 이 칸의 배치와 구운 그림 / 굽다가 오류가 난 칸(기존 화면으로 그린다)
 
   // ---------- 담 그림: 파일(GD.street.art)이 있으면 그 그림, 없거나 실패하면 임시 도형 ----------
@@ -154,7 +155,7 @@ const STREET = (() => {
     if (D.gate) for (const [gx, gy, w, im] of D.gate) { const x = gx * 50, y = gy * 29; items.push({ z: y, gate: { x, y, w, im: im && gateId(im) }, box: [x - w - 180, y - (im ? Math.ceil(Math.max(740, GD.bgImages.items[gateId(im)].ay + 4) * gateK(gateId(im), w)) : 400), x + w + 180, y + 70] }); }
     else if (X.gate && D.gate !== 0) for (const { end: e } of roads) if (e) items.push({ z: e.y - X.gate.after * VIEW.tilt, gate: { x: e.x, y: e.y - X.gate.after * VIEW.tilt }, box: [e.x - 380, e.y - 520, e.x + 380, e.y] });
     items.sort((a, b) => a.z - b.z);
-    return { id: G.stage.id, D, big: !!D.big, len: size(), vr, next: null, roads, walls, posts, items, front: FRONT.splice(0).sort((a, b) => a.z - b.z), ids: [...new Set(hs.map(h => D.big ? same(h[0][0]) : h[0][0]).concat((D.gate || []).filter(q => q[3]).map(q => gateId(q[3])), D.decks && skin().deck || []))], tiles: null, pool: [], lv: bgLevel(), sig: '', made: 0 };
+    return { id: G.stage.id, D, big: !!D.big, len: size(), vr, next: null, roads, walls, posts, items, front: FRONT.splice(0).sort((a, b) => a.z - b.z), ids: [...new Set(hs.map(h => D.big ? same(h[0][0]) : h[0][0]).concat((D.gate || []).filter(q => q[3]).map(q => gateId(q[3])), D.decks && skin().deck || [], LK && D.big ? LK.ids(G.stage.zone, G.stage.id) : []))], tiles: null, pool: [], lv: bgLevel(), sig: '', made: 0 };
   }
   const size = () => (G.paths ? G.paths.a.P : PATH).len;   // 같은 배치인지 보는 값(갈래를 바꿔도 그대로)
   const FRONT = [], it0 = (type, y, sy) => type === 'back' ? y + sy : y;
@@ -187,10 +188,10 @@ const STREET = (() => {
     else if (it.gate) { const { x, y } = it.gate, C = COL(), w = it.gate.w || R().wall; for (const k of [-1, 1]) { g.fillStyle = C.gateDark; g.fillRect(x + k * w - 26, y - 6, 52, 16); g.fillStyle = C.gate; g.fillRect(x + k * w - 20, y - 300, 40, 300); } g.fillStyle = C.gate; g.fillRect(x - w - 40, y - 262, w * 2 + 80, 26); g.fillStyle = C.gateDark; g.fillRect(x - w - 64, y - 326, w * 2 + 128, 34); if (S.big && skin() !== NOSKIN) note(g, '임시: 끝 문', x, y - 198); }   // 끝 문 자리(임시)
     g.restore();
   }
-  function ground(g, y0, y1) {   // 바닥 → 배수로·경계석 → 길 → 돌바닥. 두 갈래는 층마다 같이 그려 한 길의 선이 다른 길 위로 지나가지 않게 한다
-    const X = R(), Z = MAP.zone, C = COL();
-    g.fillStyle = C.lot; g.fillRect(-4000, y0, 8000, y1 - y0);
-    g.strokeStyle = C.lotLine; g.lineWidth = 2; g.beginPath(); for (let k = Math.floor((y0 - 2400) / 116) * 116; k < y1 + 2400; k += 116) { g.moveTo(-2000, k - 1160); g.lineTo(2000, k + 1160); g.moveTo(-2000, k + 1160); g.lineTo(2000, k - 1160); } g.stroke(); if (S.big) shades(g, y0, y1);
+  function ground(g, x0, y0, N) {   // 담 뒤 → 바닥 → 배수로·경계석 → 길 → 돌바닥. 두 갈래는 층마다 같이 그려 한 길의 선이 다른 길 위로 지나가지 않게 한다
+    const X = R(), Z = MAP.zone, C = COL(), y1 = y0 + N;
+    if (!(LK && S.big && LK.behind(g, G.stage.zone, x0, y0, N, S.items))) { g.fillStyle = C.lot; g.fillRect(-4000, y0, 8000, y1 - y0);
+    g.strokeStyle = C.lotLine; g.lineWidth = 2; g.beginPath(); for (let k = Math.floor((y0 - 2400) / 116) * 116; k < y1 + 2400; k += 116) { g.moveTo(-2000, k - 1160); g.lineTo(2000, k + 1160); g.moveTo(-2000, k + 1160); g.lineTo(2000, k - 1160); } g.stroke(); } if (S.big) shades(g, y0, y1);
     g.save(); g.scale(1, VIEW.tilt); g.rotate(VIEW.yaw); g.lineJoin = 'miter'; g.lineCap = 'butt';
     const E = S.roads[0].edge, ring = q => { g.beginPath(); line(q[0]); [...q[1]].reverse().forEach(p => g.lineTo(p.x, p.y)); g.closePath(); }, sides = q => { for (const l of q) { g.beginPath(); line(l); g.stroke(); } };
     const line = pts => pts.forEach((q, i) => i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)), area = (r, k) => { const [a, z, b] = rim(r, k); g.beginPath(); line(a.concat(z, b.reverse())); g.closePath(); };
@@ -199,6 +200,7 @@ const STREET = (() => {
     const W = S.roads[0].water; if (W) { const all = f => S.roads.forEach(f), I = S.D.inner; g.fillStyle = C.bank; all(r => { ring(r.wall); g.fill(); }); g.fillStyle = C.water; all(r => { ring(r.water.bank); g.fill(); }); for (const q of [I, S.D.pond]) if (q) { g.beginPath(); line(world(q)); g.closePath(); g.fill(); } g.strokeStyle = C.stone; g.lineWidth = 12; all(r => sides(r.water.shore)); g.fillStyle = C.yard; all(r => { ring(r.water.shore); g.fill(); }); channel(g, C); }   // 둑길 → 물 → 석축 → 마당
     else if (E) { g.fillStyle = C.shade; if (S.roads[1]) { g.save(); g.beginPath(); for (const r of S.roads) { line(r.wall[0]); [...r.wall[1]].reverse().forEach(p => g.lineTo(p.x, p.y)); g.closePath(); } g.fill('nonzero'); g.restore(); } else { ring(S.roads[0].wall); g.fill(); } } else {
     g.strokeStyle = C.shade; g.lineWidth = (S.D.wall || X.wall) * 2 + 60; g.beginPath(); const caps = []; for (const r of S.roads) { const z = r.tip && tip(r.tip, X.wall + 30, 0); line(z ? r.P.p.slice(0, -1).concat([z.base]) : r.P.p); if (z) caps.push(z.pts); } g.stroke(); g.fillStyle = C.shade; for (const p of caps) { g.beginPath(); line(p); g.fill(); } }   // 반투명이라 한 번에 그어 겹친 곳이 진해지지 않게
+    if (LK && S.big && LK.floor(g, G.stage.zone, x0, y0, N, { S, C, Z, width: S.D.width || MAP.width, walls: (S.vr ? S.D.dead[S.vr] : S.D).walls || [], st, curb, area, line, rim, loc })) { g.restore(); return; }
     st(C.gutter, 66); st(Z.edge, 18); curb(); st(Z.road, 0);
     for (const r of S.roads) { const { M, P, fork: F } = r;
       let a = P.len, b = 0; for (let s = 0; s <= P.len; s += 40) { const y = loc(pathAt(s, P)).y; if (y > y0 - 260 && y < y1 + 260) { a = Math.min(a, s); b = Math.max(b, s); } } if (b <= a) continue; MAP = M; PATH = P; g.save(); if (E) { ring(r.edge); g.clip(); } else if (r.h) { area(r, -4); g.clip(); }
@@ -262,7 +264,7 @@ const STREET = (() => {
     const [tx, ty] = key.split(',').map(Number), N = TS + PAD * 2, x = tx * TS - PAD, y = ty * TS - PAD; let c = S.pool.pop() || null;
     if (!c && S.tiles.size + (S.next ? S.next.tiles.size : 0) >= cap()) { let far = null, d = -1; for (const [k, t] of S.tiles) { const v = Math.hypot(t.x - x, t.y - y); if (!keep.includes(k) && v > d) { d = v; far = k; } } if (far) { c = S.tiles.get(far).c; S.tiles.delete(far); } }
     c = c || mk(N, N); const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, -x, -y);
-    const S0 = S, lv = S.lv; try { S = V; S.lv = lv; paint(() => { ctx = g; MAP = S.roads[0].M; PATH = S.roads[0].P; ground(g, y, y + N); MAP = S.roads[0].M; rails(g, y, y + N); night(g, x, y, N); PATH = S.roads[0].P; for (const it of S.items) if (it.box[0] < x + N && it.box[2] > x && it.box[1] < y + N && it.box[3] > y) drawItem(g, it); }); } finally { S = S0; }
+    const S0 = S, lv = S.lv; try { S = V; S.lv = lv; paint(() => { ctx = g; MAP = S.roads[0].M; PATH = S.roads[0].P; ground(g, x, y, N); MAP = S.roads[0].M; rails(g, y, y + N); night(g, x, y, N); PATH = S.roads[0].P; for (const it of S.items) if (it.box[0] < x + N && it.box[2] > x && it.box[1] < y + N && it.box[3] > y) drawItem(g, it); }); } finally { S = S0; }
     V.tiles.set(key, { c, x, y }); S.made++;
   }
   // 새 크기의 높은 담은 뒤쪽 앞담 자리까지 올라온다(낮은 옆담은 빼고 본다). 앞담은 구운 것보다 늘 나중에 그려지므로, 더 앞에 있는 담과 기둥이 가리는 만큼을 앞담 조각에서 미리 지운다
@@ -292,9 +294,9 @@ const STREET = (() => {
     const N = S.next, { tiles, pool, made, sig, lv } = S; for (const [k, t] of tiles) if (hit(k, N.boxes)) { pool.push(t.c); tiles.delete(k); } for (const [k, t] of N.tiles) tiles.set(k, t);
     S = Object.assign(N, { tiles, pool, made, sig, lv, next: null }); sprites(); S.pool.length = Math.min(S.pool.length, Math.max(0, room() - S.tiles.size));
   }
-  function stock(o) {   // 화면에 걸친 것은 바로, 둘레는 한 장면에 한 장씩. 준비 화면 동안은 12ms씩 나눠 둘레까지 채운다
+  function stock(o) {   // 화면에 걸친 것은 바로, 둘레는 한 장면에 한 장씩. 준비 화면 동안은 40ms씩 나눠 둘레까지 채운다(한 장마다 뒤의 장면도 그리므로 너무 잘게 나누면 준비가 길어진다)
     const must = near(o, 0), mid = k => { const [x, y] = k.split(','); return Math.hypot((x - -0.5) * TS + o.x - L.W / 2, (y - -0.5) * TS + o.y - (TOP + L.battleBottom) / 2); }, all = [...new Set(must.concat(near(o, R().lead).sort((a, b) => mid(a) - mid(b))))].slice(0, room()), lack = k => !S.tiles.has(k), held = prepHold() && !WAIT.late, t0 = performance.now();
-    if (held) { for (const k of all) if (lack(k)) { if (performance.now() - t0 > 12) { PREP.idle = 0; need(WAIT); break; } tile(k, all); } return; }
+    if (held) { for (const k of all) if (lack(k)) { if (performance.now() - t0 > 40) { PREP.idle = 0; need(WAIT); break; } tile(k, all); } return; }
     let n = 0; for (const k of must) if (lack(k)) { if (S.next && !S.pool.length && S.tiles.size + S.next.tiles.size >= cap() && [...S.tiles.keys()].every(q => must.includes(q))) swap(); if (lack(k)) { tile(k, S.next ? must : all); n++; } }   // 바꾸는 중에 장수가 다 차면 먼저 바꿔서 캔버스를 비운다
     if (S.next) { const N = S.next, k = must.find(k => hit(k, N.boxes) && !N.tiles.has(k)); if (k && S.tiles.size + N.tiles.size < cap() + S.pool.length || k && [...S.tiles.keys()].some(q => !must.includes(q))) { if (!n) tile(k, must, N); return; } if (R().forkEnd.mode === 'fade' && !k) { if (N.t0 == null) { N.t0 = G.t; const S0 = S; S = N; try { sprites(); } finally { S = S0; } } if (fadeA() < 1) return; } swap(); for (const q of must) if (lack(q)) tile(q, all); return; }   // 장수가 다 차면 만든 것까지 바꾸고 나머지는 비워진 캔버스로 바로 만든다
     if (!n) { const k = all.find(lack); if (k) tile(k, all); }
@@ -310,7 +312,8 @@ const STREET = (() => {
     const o = O(), MG = R().view, out = [];
     for (const t of S.tiles.values()) { const x = o.x + t.x, y = o.y + t.y; if (x < L.W + MG && x + TS > -MG && y < L.battleBottom + MG && y + TS > -MG) ctx.drawImage(t.c, x, y); }
     const fa = fadeA(); if (fa) { ctx.save(); ctx.globalAlpha *= fa; for (const [k, t] of S.next.tiles) if (hit(k, S.next.boxes)) ctx.drawImage(t.c, o.x + t.x, o.y + t.y); ctx.restore(); }
-    ctx.save(); ctx.translate(o.x, o.y); ctx.scale(1, VIEW.tilt); ctx.rotate(VIEW.yaw); drawDecals(MAP.zone, Math.max(0, G.cam.s - 1500), Math.min(PATH.len, G.cam.s + 2500)); ctx.restore();
+    if (LK) LK.drawPlaza(ctx);
+    ctx.save(); ctx.translate(o.x, o.y); ctx.scale(1, VIEW.tilt); ctx.rotate(VIEW.yaw); drawDecals(LK ? LK.zone(MAP.zone) : MAP.zone, Math.max(0, G.cam.s - 1500), Math.min(PATH.len, G.cam.s + 2500)); ctx.restore();
     ripple(o); smoke(o); if ((MAP.zone || {}).night) halo();
     { const q0 = R().stages[G.stage.id].omon; if (q0 && Math.abs(q0 - G.cam.s) < 2600) { const q = pathAt(q0), p = toScreen(q.x, q.y, G.cam); out.push(imgProp(MAP.zone.gate.img, p.x, p.y + 30, 0, 0)); } }   // 유곽 대문
     const fs = S.front.map(it => [it, 1]); if (fa) { const A = new Set(S.front.map(fid)), B = new Set(S.next.front.map(fid)); for (const q of fs) if (!B.has(fid(q[0]))) q[1] = 1 - fa; for (const it of S.next.front) if (!A.has(fid(it))) fs.push([it, fa]); }
@@ -346,7 +349,7 @@ const STREET = (() => {
     const L = R() ? Object.keys(R().stages).filter(id => R().stages[id].big && isStraight({ id, mapId: id.split(':')[0] })) : []; if (!L.length) return;
     for (const id of new Set(L.flatMap(id => R().stages[id].houses.map(h => same(h[0], id)).concat((R().stages[id].gate || []).filter(q => q[3]).map(q => gateId(q[3], id)), R().stages[id].decks && skin(id).deck || [])))) if (GD.bgImages.items[id]) bgImg(id); for (const k in R().bArt) art('b_' + k, 2);   // 2 = 다른 배경과 같은 순서(주인공·버튼 그림보다 뒤)
   }
-  const drop = () => { S = null; };   // 전투에서 메뉴로 나가면 구운 그림을 놓아 준다("다시 출격"은 메뉴를 거치지 않아 남아 있는 타일을 그대로 쓰고 모자란 것만 굽는다)
+  const drop = () => { S = null; if (LK) LK.drop(); };   // 전투에서 메뉴로 나가면 구운 그림을 놓아 준다("다시 출격"은 메뉴를 거치지 않아 남아 있는 타일을 그대로 쓰고 모자란 것만 굽는다)
   const leave = id => { if (S && S.id !== id) S = null; };   // 다른 칸으로 가면 구운 그림을 놓아 준다(같은 칸을 다시 하면 그대로 쓴다)
   function hid(wx, wy, r) {   // 스킨 칸: 이 바닥 자리(반지름 r)가 높은 담의 앞면이나 옆담에 가리는지. 바닥 무늬는 구운 담 위에 그려지므로 가린 자리는 빼야 한다
     const D = R().stages[G.stage.id]; if (!D || !D.skin) return false; const c = Math.cos(VIEW.yaw), s = Math.sin(VIEW.yaw), x = wx * c - wy * s, y = (wx * s + wy * c) * VIEW.tilt;
