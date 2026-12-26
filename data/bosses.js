@@ -11,7 +11,7 @@ window.GAME_BOSSES = {
   list: {
     // 이름표: {
     //   skill: 'slash',           // 대표 기술: slash 베기 · slam 내려찍기 · volley 화살 3발
-    //   fx: 'line',               // 기술의 그림(예고는 그대로): cards 패 · moon 긴 화살 · ink 먹 방울 · weight 쇠추 · lantern 등불 · twin 두 줄 · line 곧은 선 · fork 짚빛 세 줄 · anchor 닻 · smoke 연기
+    //   fx: 'line',               // 기술의 그림(예고는 그대로): cards 패 · moon 긴 화살 · ink 먹 방울 · weight 쇠추 · lantern 등불 · twin 두 줄 · line 곧은 선 · fork 짚빛 세 줄 · anchor 닻 · smoke 연기 · saw 톱니
     //   cut: 'ripple',            // 베기가 맞는 순간의 붉은 직선 대신 쓸 그림. 일반 공격까지 모두: ripple 물결
     //   shot: 'wolf',             // 화살 대신 날아갈 그림. 일반 공격까지 모두: wolf 늑대 도트 · dart 머루물 든 독침
     //   type: 'grunt',            // 바탕이 되는 적(움직임, 기본 체력과 공격): grunt · runner · brute · archer · shield. 없으면 그 칸의 지금 대장(이름과 그림도. name과 pic을 적으면 그것만 바뀜)
@@ -36,7 +36,7 @@ window.GAME_BOSSES = {
     eoksae:    { type: 'grunt',  name: '억새', pic: 'eoksae', skill: 'slash', fx: 'fork' },
     meoru:     { type: 'archer', name: '머루', pic: 'meoru', skill: 'volley', shot: 'dart' },   // 독침(오너 확정 2026-12-25, docs/handoff/plans/meoru-dart.md)
     iri:       { type: 'archer', name: '이리', pic: 'iri', skill: 'volley', shot: 'wolf', order: { first: ['skill', 'basic'], again: ['skill', 'basic'] } },                    // 이리
-    jagwi:     { type: 'grunt',  name: '졸개 대장', skill: 'slash',  order: { first: ['skill', 'basic'], again: ['skill', 'basic'] } },                    // 자귀
+    jagwi:     { type: 'grunt',  name: '자귀', pic: 'jagwi', skill: 'slash', fx: 'saw', order: { first: ['skill', 'basic'], again: ['skill', 'basic'] } },
     yeoul:     { type: 'grunt',  name: '여울', pic: 'yeoul', skill: 'slam', cut: 'ripple', order: { first: ['skill', 'slash', 'basic'], again: ['skill', 'slash', 'basic'] } },  // 여울
     gobi:      { type: 'grunt',  name: '졸개 대장', skill: 'slash',  order: { first: ['skill', 'slam', 'basic'], again: ['skill', 'slam', 'basic'] } },    // 고비
     eoseureum: { type: 'archer', name: '어스름', pic: 'eoseureum', skill: 'volley', fx: 'ink', order: { first: ['skill', 'slam'], again: ['skill', 'slam', 'slash'] } },             // 어스름

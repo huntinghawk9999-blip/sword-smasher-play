@@ -148,8 +148,8 @@ window.GAME_DATA = {
       'map02:roof':   { grunt: 'hood_grunt', runner: 'sickle', archer: 'hood_archer', brute: 'big_hood' },
       'map01:f_bamboo': { grunt: 'bandit', runner: 'wolf' },   // 숲 앞 50칸(101~150). 값: art/enemies/forest_game_values.md
       'map01:f_cedar':  { grunt: 'bandit', runner: 'wolf' },
-      'map01:f_stream': { grunt: 'moss_guard', runner: 'shade_wolf', shield: 'bark_shield' },   // 숲 뒤 50칸(151~200). 값: art/enemies/moss_guard/dot, shade_wolf/dot, bark_shield/dot의 game_values.md
-      'map01:f_deep':   { grunt: 'moss_guard', runner: 'shade_wolf', shield: 'bark_shield' }
+      'map01:f_stream': { grunt: 'moss_guard', runner: 'shade_wolf', archer: 'thorn_archer', shield: 'bark_shield' },   // 숲 뒤 50칸(151~200). 값: art/enemies/moss_guard/dot, shade_wolf/dot, thorn_archer/dot, bark_shield/dot의 game_values.md
+      'map01:f_deep':   { grunt: 'moss_guard', runner: 'shade_wolf', archer: 'thorn_archer', shield: 'bark_shield' }
     },
     pics: {
       thug:         { scale: 1, sole: 193, top: 13, cx: 104, feet: 96, back: 14 },
@@ -171,6 +171,7 @@ window.GAME_DATA = {
       wolf:         { scale: 1, sole: 248, top: 101, cx: 177, feet: 74, back: 6, hit: [[-5, -42], [-55, -62], [-100, -85]] },   // cx는 두 앞발의 가운데(몸은 왼쪽 위로 뻗음). hit: 머리, 등, 엉덩이(오너 확정 2026-12-25)
       moss_guard:   { scale: 1, sole: 248, top: 57, cx: 137, feet: 76, back: 13 },   // top은 창끝(투구 꼭대기는 67). 그림의 맨 아래(251)는 창 자루 끝이라 sole은 신발에 맞춘다
       shade_wolf:   { scale: 1, sole: 248, top: 100, cx: 130, feet: 74, back: 40 },   // 러너. 맞는 점은 하나(베기 폭 130을 전제로 오너가 정함)
+      thorn_archer: { scale: 1, sole: 248, top: 68, cx: 116, feet: 63, back: 17 },   // 가시 활잡이(오너 확정 2026-12-26). top은 두건 꼭대기. 화살은 다른 궁수처럼 몸 가운데에서 나간다
       bark_shield:  { scale: 1, sole: 248, top: 12, cx: 132, feet: 90, back: 17, shield: { at: [133, 155], size: 190, crack: '#cda06c', sign: 8 } },   // 나무껍질 방패병(오너 확정 2026-12-25). sign: 막는 방향 표시의 가운데를 머리 꼭대기에서 이만큼 아래(투구 위)에. 없으면 머리 위 44
       thug_boss:    { scale: 2, sole: 247, top: 13, cx: 133, feet: 100, back: 22, chest: 266 },
       courier_boss: { scale: 2, sole: 248, top: 19, cx: 138, feet: 86, back: 16, chest: 222 },
@@ -184,13 +185,14 @@ window.GAME_DATA = {
       nagaeng:      { scale: 2, sole: 253, top: 26, cx: 167, feet: 136, back: 22, chest: 300 },   // top은 세운 칼끝(정수리는 58). 뻗은 칼은 맞는 폭에 넣지 않는다
       eoksae:       { scale: 2, sole: 253, top: 17, cx: 158, feet: 120, back: 1, chest: 300 },   // top은 가운데 창끝. 날리는 머리는 맞는 폭에 넣지 않는다
       meoru:        { scale: 2, sole: 254, top: 4, cx: 128, feet: 86, back: 2, chest: 300, tip: [200, 214] },   // top은 바구니에 든 잎의 끝(정수리는 46). 바구니와 대롱은 맞는 폭에 넣지 않는다. tip은 대롱 끝
+      jagwi:        { scale: 2, sole: 254, top: 23, cx: 128, feet: 86, back: 10, chest: 300 },   // top은 비녀로 꽂은 먹칼의 끝(정수리는 44). 톱은 맞는 폭에 넣지 않는다
       iri:          { scale: 2, sole: 253, top: 105, cx: 130, feet: 110, back: 1, chest: 200 },   // 한쪽 무릎을 꿇은 그림이라 키가 낮고, 맞는 높이도 낮다
       yeoul:        { scale: 2, sole: 253, top: 43, cx: 128, feet: 84, back: 5, chest: 300 },   // 왼쪽으로 뻗은 피리는 맞는 폭에 넣지 않는다
       eoseureum:    { scale: 2, sole: 253, top: 37, cx: 128, feet: 84, back: 8, chest: 300, tip: [45, 240] },   // top은 갓의 꼭대기. 붓과 갓의 테는 맞는 폭에 넣지 않는다
       supjigi:      { scale: 2, sole: 253, top: 43, cx: 128, feet: 90, back: 2, chest: 300 }   // 200칸 큰 보스. 빗장은 맞는 폭에 넣지 않는다
     },
     // 새 도트가 아직 없는 보스: 옛 그림을 임시로 키우고 가슴까지 맞게 한다(오너 확정 2026-12-24, 25). 새 도트가 들어온 칸은 저절로 쓰지 않는다. 맞는 반지름, 공격 거리, 체력은 그대로
-    // maps: 작은 보스를 키울 맵. 지금 쓰는 칸은 숲의 머루(110, 120), 자귀(135, 145), 고비(160, 170), 반디(185, 195) 여덟 칸 · chest: 발에서 키의 이 비율까지 맞는다
+    // maps: 작은 보스를 키울 맵. 지금 쓰는 칸은 숲의 고비(160, 170), 반디(185, 195) 네 칸 · chest: 발에서 키의 이 비율까지 맞는다
     // boss: 큰 보스는 칸마다 따로. 100칸 임시 보스는 키 456(백련을 켜면 쓰지 않는다). 200칸은 숲지기의 도트가 들어올 때까지 예전 크기
     // 값은 pics와 같고, 칸은 그림을 64칸으로 본 것. 키는 졸개·덩치 378, 러너 304(옆으로 긴 그림이라 더 키우면 길을 덮는다), 궁수 364. 가장 큰 졸개는 241
     old: { maps: ['map02', 'map01'], chest: 0.6, boss: { 'map02:100': { scale: 456 / 54, sole: 59, top: 5, cx: 32, feet: 29, back: 2 } }, pics: {

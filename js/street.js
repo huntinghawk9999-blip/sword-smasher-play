@@ -99,10 +99,10 @@ const STREET = (() => {
   const want = () => { const D = SD(); return R().forkEnd.mode !== 'open' && D.dead && G.branch && G.branch.locked ? G.branch.pick : ''; };
   const tip = (F, o, d = 17) => { const b = -Math.SQRT2 * (F.c - o - d), at = (u, v) => ({ x: F.x + F.ux * v - F.uy * u, y: F.y + F.uy * v + F.ux * u }); return { base: at(0, b - o), pts: [at(-o, b - o - 1), at(0, b), at(o, b - o - 1)] }; };   // 가운데 선에서 o만큼 떨어진 "∧". d = 곧은 길과 대각선의 담 간격 차이(20 - 3)
   // 갈림길 바닥: 걷는 폭과 상관없이 1칸처럼 담 밑동까지 채운다. 다리마다 반폭 h(곧은 길 = 담 자리 - 20, 대각선 = 기본 폭의 절반)로 가장자리 선을 긋고 모서리는 두 선의 교점에서 만난다
-  const fill = (P, M, B, T) => P.g.map((g, i) => T && i === P.g.length - 1 ? T.c - 20 : Math.abs(g.ux - g.uy) < 0.01 ? Math.ceil((roadW(g.S + g.L / 2, M) / 2 + 2) / 50) * 50 - 20 : B / 2);
+  const brim = w => Math.ceil((w / 2 + 2) / 50) * 50 - 20, fill = (P, M, B, T) => P.g.map((g, i) => T && i === P.g.length - 1 ? T.c - 20 : Math.abs(g.ux - g.uy) < 0.01 ? brim(roadW(g.S + g.L / 2, M)) : B / 2);   // brim: 곧은 길의 폭 → 돌바닥 반폭(728 → 380, 832 → 430, 공터 720 → 380)
   function rim(r, k) {   // [왼쪽 점들, 막힌 끝의 꼭대기, 오른쪽 점들]. k = 가장자리에서 더 나가는 만큼
     const { g } = r.P, n = g.length, side = s => { const o = i => s * (r.h[i] + k), out = [{ x: g[0].x - g[0].uy * o(0), y: g[0].y + g[0].ux * o(0) }];
-      for (let i = 1; i < n; i++) { const a = g[i - 1], b = g[i], d = a.ux * b.uy - a.uy * b.ux; out.push({ x: b.x + (o(i - 1) * b.ux - o(i) * a.ux) / d, y: b.y + (o(i - 1) * b.uy - o(i) * a.uy) / d }); }
+      for (let i = 1; i < n; i++) { const a = g[i - 1], b = g[i], d = a.ux * b.uy - a.uy * b.ux; if (Math.abs(d) < 1e-6) { for (const j of [i - 1, i]) out.push({ x: b.x - b.uy * o(j), y: b.y + b.ux * o(j) }); continue; } out.push({ x: b.x + (o(i - 1) * b.ux - o(i) * a.ux) / d, y: b.y + (o(i - 1) * b.uy - o(i) * a.uy) / d }); }
       const e = g[n - 1], z = r.tip && tip(r.tip, r.h[n - 1] + k); out.push(z ? z.pts[s < 0 ? 0 : 2] : { x: e.x + e.ux * e.L - e.uy * o(n - 1), y: e.y + e.uy * e.L + e.ux * o(n - 1) }); return out; };
     return [side(-1), r.tip ? [tip(r.tip, r.h[n - 1] + k).pts[1]] : [], side(1)];
   }
@@ -119,9 +119,11 @@ const STREET = (() => {
         const M = Object.assign({}, M0, { path: W, bridges: [], widthAt: [[M0.widthAt[0][0] + X.back, 1e9, w]], zone: Object.assign({}, M0.zone, { ambient: {} }) }), P = buildPath(M), runs = roadRuns(P, M, 0, P.len), r = runs[runs.length - 1];
         r.pts.pop(); r.tip = { x: T[0], y: T[1], ux: h.ux, uy: h.uy, c: Math.ceil((w / 2 + 2) / 50) * 50 }; const H = fill(P, M, M0.width, r.tip); return { M: Object.assign(M, { widthAt: [] }), P, h: H, tip: r.tip };
       }
-      const V = P0.p.map(p => [p.x, p.y]), n = V.length - 1; V[0] = ex(P0.p[0], P0.g[0], -X.back); V[n] = ex(P0.p[n], P0.g[n - 1], X.ahead);
+      const n = P0.p.length - 1, V = P0.p.map(p => [p.x, p.y]); V[0] = ex(P0.p[0], P0.g[0], -X.back); V[n] = ex(P0.p[n], P0.g[n - 1], X.ahead);
+      const half = w => w === M0.width ? D.floor[0] : brim(w);
+      if (D.floor) for (const s of (M0.widthAt || []).flatMap(w => [w[1], w[0]]).sort((a, b) => b - a)) if (s < P0.len && !P0.s.some(t => Math.abs(t - s) < 2) && half(roadW(s - 1, M0)) !== half(roadW(s + 1, M0))) { const e = s + 2 * 29 / VIEW.tilt * Math.sign(half(roadW(s - 1, M0)) - half(roadW(s + 1, M0))), q = pathAt(e, P0); V.splice(P0.s.findIndex(t => t > e), 0, [q.x, q.y]); }   // 곧은 길에서 폭이 바뀌는 자리(보스 공터)도 꼭짓점으로 나눠, 돌바닥 폭을 따로 준다. 담은 그 자리에서 한 줄(29) 더 가서야 안쪽으로 꺾이므로, 돌바닥은 두 줄 더 가서 좁혀 이음매를 담 기둥 뒤에 숨긴다. half: 돌바닥 반폭 = 보통 길은 칸의 값(floor), 공터는 승인 값 380
       const M = Object.assign({}, M0, { path: V, bridges: [], widthAt: (M0.widthAt || []).map(([a, b, w]) => [a + X.back, b + X.back + (b > P0.len - 1 ? 1e9 : 0), w]), zone: Object.assign({}, M0.zone, { ambient: {} }) }), P = buildPath(M);   // 연기는 움직이므로 굽지 않고 smoke()에서
-      if (D.floor) { const hs = P.g.map(g => D.floor[Math.abs(g.ux - g.uy) < 0.01 ? 0 : 1]); return { M: Object.assign(M, { widthAt: [], wAt: s => 2 * hs[Math.max(0, P.g.findIndex(g => s <= g.S + g.L))] }), P, h: hs, end: loc(P0.p[n]) }; }   // 폭을 넓힌 칸: 돌바닥을 담 밑동까지 채운다(걷는 폭은 길 폭 그대로)
+      if (D.floor) { const hs = P.g.map(g => Math.abs(g.ux - g.uy) < 0.01 ? half(roadW(g.S + g.L / 2, M)) : D.floor[1]); return { M: Object.assign(M, { widthAt: [], wAt: s => 2 * hs[Math.max(0, P.g.findIndex(g => s <= g.S + g.L))] }), P, h: hs, end: loc(P0.p[n]) }; }   // 폭을 넓힌 칸: 돌바닥을 담 밑동까지 채운다(걷는 폭은 길 폭 그대로)
       if (G.paths && !D.edge) { const h = fill(P, M, M0.width); return { M: Object.assign(M, { widthAt: [] }), P, h, end: loc(P0.p[n]) }; }
       if (D.edge) { const A = i ? D.b : D; if (D.water) M.bridges = (D.bridges || []).map(([a, b]) => [a + X.back, b + X.back]); return { M, P, edge: A.edge.map(world), wall: A.wall.map(world), water: A.water && Object.fromEntries(Object.entries(A.water).map(([k, q]) => [k, q.map(world)])) }; }
       return { M, P, end: loc(P0.p[n]), runs: M.widthAt.length ? roadRuns(P, M, 0, P.len) : [{ w: roadW(0, M), pts: P.p }] };
